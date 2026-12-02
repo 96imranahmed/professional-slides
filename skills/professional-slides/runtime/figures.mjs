@@ -67,6 +67,13 @@ const listCeiling = (layout, rowsOf = (L) => L.rows.length) => (frame, props) =>
 // number is the figure, so it is set in the metric type and the sentence beside
 // it at body size. Rows share the height they are given, capped so a short list
 // does not turn into four islands.
+//
+// Each figure and its sentence are one group, and the rows are the groups: the figures are set right-aligned in a
+// column as wide as the widest of them, so every figure ends the same small step (`space.4`) before its sentence and
+// the step inside a row stays under the gap between rows (`space.5` at least). Left-aligned in a column sized to the
+// widest, a short figure floated: the Retell deck's "30+" and "22" stood 88px and 116px off their sentences while
+// "4,000+" stood 24px off its own, and on a page with a picture to the left the short figures read as belonging to
+// the picture (FIGURE_ADRIFT, gates/scene_gates.py).
 function normalizeStats(props) {
   return between(props.items, 2, 6, "A stat list").map((item, i) => {
     if (!clean(item?.value)) throw new Error(`Stat ${i + 1} needs a value`);
@@ -85,7 +92,7 @@ export function statListLayout(frame, props) {
   const inset = props.tone === "dark" ? v("space.3") : 0;
   const colWidth = (frame.width - 2 * inset - colGap * (columns - 1)) / columns;
   const values = items.map((item) => set("figure", item.value, colWidth, { size: "type.metric" }));
-  const valueWidth = Math.min(colWidth * 0.42, Math.max(...values.map((m) => m.width)) + v("space.2"));
+  const valueWidth = Math.min(colWidth * 0.42, Math.max(...values.map((m) => m.width)));
   const textWidth = colWidth - valueWidth - v("space.4");
   if (textWidth < 120) throw new Error("A stat list is too narrow for its sentences; widen it or shorten the values");
   const texts = items.map((item) => set("body", item.text, textWidth));
@@ -112,7 +119,7 @@ export function statListNodes({ id, frame, props }) {
     const x = frame.x + L.inset + c * (L.colWidth + L.colGap);
     rows.forEach((r, i) => {
       const rid = stableId(id, "stat", c * L.perColumn + i);
-      nodes.push(put(stableId(rid, "value"), "stat-value", { x, y, width: L.valueWidth }, r.value, dark ? WHITE : ACCENT));
+      nodes.push(put(stableId(rid, "value"), "stat-value", { x, y, width: L.valueWidth }, r.value, dark ? WHITE : ACCENT, "right"));
       nodes.push(put(stableId(rid, "text"), "stat-text", { x: x + L.valueWidth + v("space.4"), y: y + Math.max(0, (r.value.height - r.text.height) / 2), width: L.textWidth }, r.text, dark ? WHITE : INK));
       y += r.height;
       if (i < rows.length - 1) {
