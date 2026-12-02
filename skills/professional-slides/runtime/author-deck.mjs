@@ -57,6 +57,7 @@ import { buildDeck } from "./build-deck.mjs";
 import { isRefusal } from "./errors.mjs";
 import { bindDeck, withPlaceholders } from "./bind.mjs";
 import { deckKeyProblems, deckSchema } from "./deck-keys.mjs";
+import { copyAdvisories, copyProblem } from "./copy-floor.mjs";
 import { logSources, registryProblems } from "./sources-registry.mjs";
 
 export { registryProblems } from "./sources-registry.mjs";
@@ -150,6 +151,9 @@ export function compileDeck(docIn, { insights = null, partial = false } = {}) {
     let slide;
     try { slide = compilePage(authored, index, { ...options, ...(measured.size ? { sourcePrimary: primaryCitations(page, measured) } : {}) }); }
     catch (error) { return refuse(index, error.message, { stage: error.stage ?? null, ...(error.code ? { code: error.code } : {}) }); }
+    // What the page says, held to how the deck is read (copy-floor.mjs): a pre-read's evidence page carries its meaning in words.
+    const copy = copyProblem(authored, doc.deck.density, { appendix: offset > 0 });
+    if (copy) return refuse(index, copy.message, { code: copy.code });
     const unknown = Object.keys(slide).filter((key) => !(key in SLIDE_KEYS));
     if (unknown.length) return refuse(index, `${slide.id ?? `page ${index + 1}`}: unknown page key${unknown.length === 1 ? "" : "s"} ${unknown.map((k) => `\`${k}\``).join(", ")} - a key the composer does not read (an exhibit's own props go inside the exhibit)`);
     return slide;
@@ -274,6 +278,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   add(tableTasteFindings(spec));
   // A number typed on a page that no measure of the log holds: advised, with the token that prints the recorded one.
   if (insights) add(untracedFindings(doc, insights));
+  add(copyAdvisories(doc));
   const revised = imported ? revisionChanges(spec, imported) : null;
   add(consistencyFindings(doc, insights, { spec, inventory: imported, changed: revised?.content ?? null }));
   const gates = composed.deck ? sceneGateFindings(composed.deck, python) : { ran: false, findings: [], advisories: [], reason: composed.error };

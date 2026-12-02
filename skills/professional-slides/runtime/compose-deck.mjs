@@ -18,6 +18,7 @@ import { imageProps, playerMarks, pictureCredits, sourcedPicture } from "./compo
 import { composeSlide } from "./compose-page.mjs";
 import { chooseLayout } from "./compose-layouts.mjs";
 import { agendaStyleFor } from "./panels.mjs";
+import { playerEntries } from "./players.mjs";
 
 const V3 = "professional-slides.deck/v3";
 
@@ -338,12 +339,16 @@ function composeDeckWith(spec, baseDir) {
     // `image` with `layout: "full"` puts the title on a card over a full-bleed
     // photograph; otherwise the photo takes the right half and `tone: "dark"`
     // paints the title half navy (a classic split cover).
-    // The players the deck compares, by their marks, where the logos are on
-    // disk (the player's own `logo`, or assets/logos/ as the build fetches it). A logo or a place's outline reads in a
-    // cover's small tile; a photograph or a screenshot does not - the Spacebar cover set four app captures as thumbnails
-    // over its title - so a cover with no photograph of its own stays type.
-    const marks = playerMarks(spec, baseDir).filter((mark) => mark.mark !== "image");
-    if (marks.length >= 2 && !spec.cover.image) cover.marks = marks;
+    // The players the cover introduces by their marks, only where the deck asks for them: `cover.marks` names them,
+    // in the order the tiles are drawn. `players` lists every company a chart's axis or a table marks, and a cover that
+    // took them all unasked misread the deck: a 50-page IPO deck that declared nine players for its charts opened on
+    // four logo tiles - Anthropic, OpenAI, Google, Amazon - as if it compared them. A head-to-head deck names its two;
+    // most covers name none and stay type. The logo is the one on disk (the player's own `logo`, or assets/logos/ as
+    // the build fetches it). A logo or a place's outline reads in a cover's small tile; a photograph or a screenshot
+    // does not - the Spacebar cover set four app captures as thumbnails over its title - so those never go on a cover.
+    const named = coverPlayers(spec);
+    const marks = named.length ? playerMarks({ ...spec, players: named }, baseDir).filter((mark) => mark.mark !== "image") : [];
+    if (marks.length && !spec.cover.image) cover.marks = marks;
     // A cover photograph planned and not fetched yet is the build's to fill (fetch-pictures.mjs): until then the cover composes without it.
     if (spec.cover.image && sourcedPicture(spec.cover.image)) { cover.variant = spec.cover.layout === "full" ? "full-image" : "half-image"; cover.image = imageProps(spec.cover.image, baseDir); if (spec.cover.tone) cover.tone = spec.cover.tone; }
     else cover.variant = spec.cover.tone === "light" ? "plain" : "dark";
@@ -467,6 +472,29 @@ function composeDeckWith(spec, baseDir) {
  * answer different questions - what the deck covers, and where you are in it
  * - so they are two settings, and neither defaults from the other.
  */
+/** The cover's tiles hold this many marks at most (registry-chrome.mjs). */
+const COVER_MARKS_MAX = 4;
+
+/**
+ * The players `cover.marks` names, in its order, each matched by its name, short name or an alias. None when the cover
+ * names none: a cover's logos are the author's choice, never every declared player. A name that is not a declared
+ * player, or more than the tiles hold, is refused rather than quietly dropped.
+ */
+function coverPlayers(spec) {
+  const asked = spec.cover?.marks;
+  if (asked === undefined || asked === null || asked === false) return [];
+  const names = (Array.isArray(asked) ? asked : [asked]).map((name) => String(name).trim()).filter(Boolean);
+  if (names.length > COVER_MARKS_MAX) throw new Error(`cover.marks names ${names.length} players; the cover holds ${COVER_MARKS_MAX} at most - name the ones the deck is about`);
+  const players = Array.isArray(spec.players) ? spec.players : [];
+  const entries = playerEntries(players);
+  return names.map((name) => {
+    const want = name.toLowerCase();
+    const at = entries.findIndex((entry) => [entry.name, entry.short, ...(entry.aliases ?? [])].some((known) => typeof known === "string" && known.trim().toLowerCase() === want));
+    if (at < 0) throw new Error(`cover.marks names "${name}", which is not one of the deck's players${entries.length ? ` (${entries.map((entry) => entry.name).join(", ")})` : " (it declares none)"}; declare it in \`players\` or take it off the cover`);
+    return players[at];
+  });
+}
+
 function navigationOf(spec) {
   const sections = spec.slides.filter((s) => s.kind === "section").length;
   if (spec.tracker !== undefined && ![...TRACKER_NAMES, "repeat-contents", false].includes(spec.tracker)) {

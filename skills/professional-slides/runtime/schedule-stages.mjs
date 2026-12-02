@@ -149,7 +149,9 @@ function down(frame, stages, roadmap, stacked = false) {
     const dated = !roadmap && when && !stacked ? Math.max(when + since, (label.lineHeight + when) / 2 + since) : when + since;
     return { when: whens[index], elapsed: elapsed[index], label, text, block, height: Math.max(block, body, marker, dated) };
   });
-  const rowGap = v("space.3"), growth = (stages.length - 1) * (v("space.5") - rowGap);
+  // The rows open toward the height their frame gives them, up to the widest gap a schedule keeps between stages: held
+  // to the step from space.3 to space.5, six dated rows sat packed in the top half of a page with the rest of it empty.
+  const rowGap = v("space.3"), growth = (stages.length - 1) * (v("space.8") - rowGap);
   const natural = cells.reduce((sum, cell) => sum + cell.height, 0) + rowGap * (stages.length - 1);
   return { orientation: "down", stacked, cells, gap, inset, marker, whenWidth, headX, blockWidth, textX, textWidth, beside, besideWidth, detailX, detailWidth, rowGap, growth, natural };
 }

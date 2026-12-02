@@ -33,6 +33,29 @@ const KINDS = Object.freeze({
 export const FOOTER_LINE_WORDS = 5;
 const key = (type, accepts, about, test = null) => Object.freeze({ type, accepts: Object.freeze(accepts), about, ...(test ? { test } : {}) });
 
+// A cover's logos are the author's decision, made from what the deck is about, and a deck that declares `players` makes
+// it in words: the runtime cannot tell a head-to-head deck, whose cover names its two companies, from a deck about one
+// company or a market that declares players only so its charts and tables carry their marks. Taking every player unasked
+// opened a 50-page IPO deck on four logo tiles, a four-way comparison it was not; taking none, or the first, would be
+// the runtime guessing the other way.
+const COVER_MARKS_MAX = 4;
+function coverMarksProblem(cover, deck) {
+  const players = Array.isArray(deck?.players) ? deck.players : [];
+  const named = players.map((player) => (typeof player === "string" ? player : player?.name)).filter(Boolean);
+  const marks = cover?.marks;
+  if (marks === undefined) {
+    if (!named.length || cover?.image) return null;
+    return `does not say which logos it shows, and the deck declares ${named.length} player${named.length === 1 ? "" : "s"} (${named.slice(0, 6).join(", ")}${named.length > 6 ? ", ..." : ""}). Decide from what the deck is about, not from the list: name the companies the deck is about - two or three compared head to head, the parties to a deal, the brands of a portfolio - in \`cover.marks\` (up to ${COVER_MARKS_MAX}, in order); set \`cover.marks: false\` where the deck is about one company or a market and the players are marked on its pages, where their logos stay (COVER_MARKS_UNCHOSEN)`;
+  }
+  if (marks === false) return null;
+  const list = Array.isArray(marks) ? marks : [marks];
+  if (!list.every((name) => typeof name === "string" && name.trim())) return "names `marks` as player names, a list of strings, or false for none";
+  if (list.length > COVER_MARKS_MAX) return `names ${list.length} players in \`marks\`; the cover holds ${COVER_MARKS_MAX} at most - name the ones the deck is about`;
+  const known = new Set(players.flatMap((player) => (typeof player === "string" ? [player] : [player?.name, player?.short, ...(player?.aliases ?? [])])).filter(Boolean).map((name) => String(name).trim().toLowerCase()));
+  const unknown = list.filter((name) => !known.has(name.trim().toLowerCase()));
+  return unknown.length ? `names ${unknown.map((name) => `"${name}"`).join(", ")} in \`marks\`, not among the deck's players${named.length ? ` (${named.join(", ")})` : ""}; declare ${unknown.length === 1 ? "it" : "them"} in \`players\` or take ${unknown.length === 1 ? "it" : "them"} off the cover` : null;
+}
+
 /** Every key `deck` takes: its `type` as an author reads it, the kinds of value it `accepts`, and what it is `about` in a line. */
 const DECK_KEYS = Object.freeze({
   // what the deck is
@@ -77,7 +100,7 @@ const DECK_KEYS = Object.freeze({
     (value) => (/\.json$/i.test(value) ? null : "names a house profile `.json` beside the pages file (run runtime/import-template.py on the template .pptx first); to record which storyline template or decision architecture the deck follows, use `brief`")),
   layouts: key("{ <name>: { columns, rows, areas } }", ["object"], "the house's own page grids, written as CSS grid writes one - `columns: \"2fr 1fr 1fr\"`, `rows: \"1fr 1fr\"`, `areas: [\"hero a\", \"hero b\"]` - for a page to take by name (`grid: \"<name>\"`): its content sits in the areas of those names, and on a dashboard each exhibit names its area"),
   // the front matter and the navigation
-  cover: key("{ title, subtitle, date, logo, image, layout, tone, notes }", ["object"], "the cover page"),
+  cover: key("{ title, subtitle, date, logo, marks, image, layout, tone, notes }", ["object"], "the cover page; where the deck declares `players`, `marks` says which of their logos the cover shows - their names, up to four, in order, or false for none", coverMarksProblem),
   logo: key("string", ["string"], "the wordmark the cover prints"),
   // Printed on every page, so it is read past on every page: a short name, as strong decks set it. A 55-page deck's six-word
   // line was half its footer's words.

@@ -22,7 +22,7 @@ import { SIZE, HUG, BODY_WIDTH, COLUMN_GAP, CONNECTOR_WIDTH, LINK_GUTTER, BODY_H
 import { heavyTable, styleTable } from "./compose-tables.mjs";
 import { sharedBound } from "./compose-charts.mjs";
 import { exhibitItem, headedPanel } from "./compose-exhibits.mjs";
-import { paragraph, pointColumns, pointsItem, pointWays, sideTreatment, listDepth, proseOf, bridgeVariant, pointBullets, soWhatItem } from "./compose-points.mjs";
+import { paragraph, pointColumns, pointsItem, pointAt, pointWays, sideTreatment, listDepth, proseOf, bridgeVariant, pointBullets, soWhatItem } from "./compose-points.mjs";
 import { pictureFrame, photoStrip } from "./compose-pictures.mjs";
 import { metricsColumn, metricsStrip } from "./compose-metrics.mjs";
 import { hasCommentary, needsFullWidth } from "./compose-layouts.mjs";
@@ -280,10 +280,25 @@ function sharePlotFrame(charts) {
  * card's own surface.
  */
 export function pointsUnderPanels(points, { id, slide, layout, panels, fill, pointsStyle, tone = sideTreatment(slide), most }) {
-  const column = (list, at, size) => ({ id: `${id}-points-${at}`, layout: "flow.column", size, items: [pointsItem(list, `${id}-points-${at}-list`, tone, fill, pointsStyle)] });
+  // `boxed`: each point in a tinted panel, its lead the panel's heading, as the band under a single exhibit sets it
+  // (exhibitOverCommentary). Handed to the list as a style it is only a hairline marker, and a panels page that asked
+  // for boxes drew plain text with no finding said.
+  const boxed = pointsStyle === "boxed";
+  const boxedColumn = (point, at, size) => {
+    const entry = typeof point === "string" ? { text: point } : point ?? {};
+    const heading = entry.lead && (entry.text || pointBullets(entry)) ? entry.lead : null;
+    const text = heading ? entry.text : [entry.lead, entry.text].filter(Boolean).join(" ");
+    return { id: `${id}-points-${at}`, layout: "flow.column", size, treatment: "tint", ...(heading ? { heading, headingRule: false } : {}),
+      items: [...(text ? [paragraph(`${id}-points-${at}-text`, text, entry.highlight)] : []),
+        ...(pointBullets(entry) ? [pointsItem(pointBullets(entry), `${id}-points-${at}-list`, "open", fill, "bulleted")] : [])] };
+  };
+  // Each point stands in a column of its own, so it carries its place in the set (compose-points.mjs pointAt): a list
+  // numbers from its own first, and every column read 1.
+  const column = (list, at, size) => (boxed ? boxedColumn(list[0], at, size)
+    : { id: `${id}-points-${at}`, layout: "flow.column", size, items: [pointsItem(list.map((point) => pointAt(point, at)), `${id}-points-${at}-list`, tone, fill, pointsStyle)] });
   // One point is a paragraph, at the capped measure paragraphs keep, its lead
   // running into the sentence in bold and its phrase in the accent.
-  if (points.length === 1 && !pointBullets(points[0])) {
+  if (points.length === 1 && !pointBullets(points[0]) && !boxed) {
     const entry = typeof points[0] === "string" ? { text: points[0] } : points[0] ?? {};
     return paragraph(`${id}-points`, [entry.lead, entry.text].filter(Boolean).join(" "), entry.highlight, entry.lead ? { lead: entry.lead } : {});
   }
@@ -374,7 +389,10 @@ export function exhibitOverCommentary(items, { id, slide, exhibits, baseDir, fil
   // regionals carry the most activity" + "with 54 use cases in ideation"),
   // and hoisting the lead into a heading leaves the column starting mid
   // sentence - so those join back into one paragraph instead.
-  const standsAlone = (text) => /^[A-Z0-9"“(]/.test(String(text).trim());
+  // A sentence that opens on a figure stands alone as well as one that opens on a capital: "$126.9B means +132% ...",
+  // "+47% on Q3", "~$50B net". Held to capitals and digits, such leads ran into their sentences and the band lost
+  // its headings - and with them the planner's reading of the band as parallel (planner.mjs parallelProse).
+  const standsAlone = (text) => { const first = String(text).trim()[0] ?? ""; return first !== "" && !/[a-z]/.test(first); };
   // A lone implication takes the exhibit's track, its heading at the body's
   // left margin; its sentence keeps the reading measure every paragraph keeps
   // (text-roles.mjs) and the rest of the track is air at its right.

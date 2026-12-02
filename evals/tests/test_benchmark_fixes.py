@@ -204,13 +204,88 @@ console.log(JSON.stringify({ rubric, regions, composition }));
             Image.new("RGB", (400, 120), "#C8102E").save(tmp / "assets" / f"{name}-logo.png")
         result = run_node(f"""
 import {{ composeDeck }} from './skills/professional-slides/runtime/compose-deck.mjs';
-const deck = (players) => composeDeck({{ schema: 'professional-slides.deck/v3', id: 't', cover: {{ title: 'A title' }}, players, slides: [] }}, {json.dumps(str(tmp))});
+const deck = (players) => composeDeck({{ schema: 'professional-slides.deck/v3', id: 't', cover: {{ title: 'A title', marks: ['A', 'B'] }}, players, slides: [] }}, {json.dumps(str(tmp))});
 const cover = (plan) => (plan.slides ?? plan.deckPlan?.slides ?? []).find((s) => s.id === 'cover' || s.kind === 'cover');
 const photos = deck([{{ name: 'A', mark: 'image', image: {{ path: 'assets/a.png', alt: 'A app' }} }}, {{ name: 'B', mark: 'image', image: {{ path: 'assets/b.png', alt: 'B app' }} }}]);
 const logos = deck([{{ name: 'A', logo: {{ path: 'assets/a-logo.png' }} }}, {{ name: 'B', logo: {{ path: 'assets/b-logo.png' }} }}]);
 console.log(JSON.stringify({{ photos: (cover(photos)?.marks ?? []).length, logos: (cover(logos)?.marks ?? []).length }}));
 """)
         self.assertEqual(result, {"photos": 0, "logos": 2})
+
+    def test_a_cover_shows_only_the_logos_it_names(self):
+        # A 50-page IPO deck declared nine players for its charts' axes and opened on four logo tiles, read as a
+        # four-way comparison. A cover's logos are the author's choice: none unless cover.marks names them.
+        tmp = Path(tempfile.mkdtemp(prefix="cover-named-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "assets").mkdir()
+        for name in ("a", "b", "c"):
+            Image.new("RGB", (400, 120), "#C8102E").save(tmp / "assets" / f"{name}-logo.png")
+        result = run_node(f"""
+import {{ composeDeck }} from './skills/professional-slides/runtime/compose-deck.mjs';
+const players = [{{ name: 'Anthropic', logo: {{ path: 'assets/a-logo.png' }} }}, {{ name: 'OpenAI', short: 'OAI', logo: {{ path: 'assets/b-logo.png' }} }}, {{ name: 'Google', logo: {{ path: 'assets/c-logo.png' }} }}];
+const cover = (marks) => {{
+  const plan = composeDeck({{ schema: 'professional-slides.deck/v3', id: 't', cover: {{ title: 'A title', ...(marks === undefined ? {{}} : {{ marks }}) }}, players, slides: [] }}, {json.dumps(str(tmp))});
+  return (plan.slides ?? plan.deckPlan?.slides ?? []).find((s) => s.id === 'cover' || s.kind === 'cover');
+}};
+const alts = (marks) => (cover(marks)?.marks ?? []).map((m) => m.alt);
+const refusal = (marks) => {{ try {{ cover(marks); return ''; }} catch (error) {{ return error.message; }} }};
+console.log(JSON.stringify({{ unasked: alts(undefined), none: alts(false), one: alts('Anthropic'), pair: alts(['oai', 'Anthropic']), unknown: refusal(['Meta']), many: refusal(['Anthropic', 'OpenAI', 'Google', 'Anthropic', 'OpenAI']) }}));
+""")
+        self.assertEqual(result["unasked"], [])
+        self.assertEqual(result["none"], [])
+        self.assertEqual(result["one"], ["Anthropic logo"])
+        self.assertEqual(result["pair"], ["OpenAI logo", "Anthropic logo"])
+        self.assertIn('cover.marks names "Meta"', result["unknown"])
+        self.assertIn("4 at most", result["many"])
+
+
+class PointsSplitIntoColumnsTests(unittest.TestCase):
+    """A 50-page IPO deck's commentary read 1, 1, 1 and asked-for boxes never drew: both where points are split apart."""
+
+    def test_points_set_as_blocks_or_panel_columns_keep_their_place_in_the_set(self):
+        # `bulleted` (the house marker) draws numbered discs for led points; split one point to a list, every list began at 1.
+        result = run_node("""
+import { pointWays } from './skills/professional-slides/runtime/compose-points.mjs';
+import { pointsUnderPanels } from './skills/professional-slides/runtime/compose-arrangements.mjs';
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const pts = [{ lead: 'Usage drives it', text: 'Usage revenue rose.' }, { lead: 'Seats add a floor', text: 'Seats grew.' }, { lead: 'A blind spot', text: 'No product split.' }];
+const labels = (list) => REGISTRY.get('bullet-list').render({ id: list.id, frame: { x: 0, y: 0, width: 300, height: 120 }, props: list.props }).nodes.filter((n) => n.role === 'list-marker-label').map((n) => n.text);
+const out = {};
+for (const style of ['bulleted', 'numbered', 'lettered']) {
+  const blocks = pointWays(pts, { id: 'p', tone: 'open', fill: null, style }, REGISTRY).find((w) => w.label === 'blocks');
+  out[style] = blocks.items.flatMap(labels);
+}
+const panels = [{ size: { width: { fr: 1 } } }, { size: { width: { fr: 1 } } }];
+const under = pointsUnderPanels(pts.slice(0, 2), { id: 'q', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'bulleted' });
+out.panels = under.items.flatMap((column) => labels(column.items[0]));
+const authored = pointWays([{ ...pts[0], number: 4 }, { ...pts[1], number: 7 }], { id: 'r', tone: 'open', fill: null, style: 'numbered' }, REGISTRY).find((w) => w.label === 'blocks');
+out.authored = authored.items.flatMap(labels);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(result["bulleted"], ["1", "2", "3"])
+        self.assertEqual(result["numbered"], ["1", "2", "3"])
+        self.assertEqual(result["lettered"], ["A", "B", "C"])
+        self.assertEqual(result["panels"], ["1", "2"])
+        self.assertEqual(result["authored"], ["4", "7"])
+
+    def test_boxed_points_under_panels_are_tinted_panels_headed_by_their_leads(self):
+        # Under a single exhibit `boxed` set each point in a tinted panel; under a row of panels it reached the list as a
+        # hairline marker, and the page drew plain text with no finding.
+        result = run_node("""
+import { pointsUnderPanels } from './skills/professional-slides/runtime/compose-arrangements.mjs';
+const pts = [{ lead: 'A second source', text: 'Card data agrees.' }, { lead: 'Spend follows', text: 'Token spend leads.' }];
+const panels = [{ size: { width: { fr: 1 } } }, { size: { width: { fr: 1 } } }];
+const boxed = pointsUnderPanels(pts, { id: 'q', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'boxed' });
+const one = pointsUnderPanels([pts[0]], { id: 'o', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'boxed' });
+const plain = pointsUnderPanels(pts, { id: 'p', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'prose' });
+const cols = (node) => node.items ?? node.rows?.flatMap((row) => row.items) ?? [];
+console.log(JSON.stringify({ treatments: boxed.items.map((c) => c.treatment ?? null), headings: boxed.items.map((c) => c.heading ?? null),
+  one: JSON.stringify(one).includes('"treatment":"tint"'), plain: plain.items.map((c) => c.treatment ?? null) }));
+""")
+        self.assertEqual(result["treatments"], ["tint", "tint"])
+        self.assertEqual(result["headings"], ["A second source", "Spend follows"])
+        self.assertTrue(result["one"])
+        self.assertEqual(result["plain"], [None, None])
 
 
 class SpacebarRunSnagTests(unittest.TestCase):

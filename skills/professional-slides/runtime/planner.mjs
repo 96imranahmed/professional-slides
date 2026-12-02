@@ -228,6 +228,9 @@ const PARALLEL_RATIO = 3;
  * Anything else stacks as ordinary points, which is what it is.
  */
 function parallelProse(items) {
+  // Points set each in a tinted panel (`boxed`) are parallel by construction: one device a point, side by side. Read
+  // as a list, three of them were folded into two columns reading down - two boxes over one, an empty corner beside.
+  if (items.length > 1 && items.every((item) => item.treatment === "tint")) return true;
   const headed = items.filter((item) => item.heading).length;
   if (headed === items.length) return true;
   if (headed) return false;
