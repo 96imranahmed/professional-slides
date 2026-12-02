@@ -258,6 +258,64 @@ export function uniformWords(storyline) {
   return found;
 }
 
+/**
+ * A storyline that sets nearly every chart alone on its page. Strong decks pair about three chart pages in ten - two to
+ * four exhibits for one claim, a second cut beside the first - and a deck of single charts each beside its column of
+ * points reads as one page repeated: a 50-page investor deck planned two pairs in thirty-four chart pages. Said at the
+ * storyline, with the neighbouring single-chart pages of one section that could share a page.
+ */
+export const PAIRED_SHARE = 0.25;
+export function fewPairs(storyline) {
+  const sections = Array.isArray(storyline?.sections) ? storyline.sections : [];
+  const isPanels = (page) => formOf(page.type).name === "panels";
+  const charted = sections.flatMap((section) => (section.pages || []).filter((page) => isChart(page.type) || isPanels(page)));
+  if (charted.length < 8) return [];
+  const paired = charted.filter(isPanels).length;
+  if (paired >= Math.ceil(charted.length * PAIRED_SHARE)) return [];
+  const pairs = [];
+  for (const section of sections) {
+    const pages = section.pages || [];
+    for (let at = 0; at + 1 < pages.length; at += 1) {
+      if (isChart(pages[at].type) && isChart(pages[at + 1].type)) { pairs.push(`${pages[at].id} + ${pages[at + 1].id}`); at += 1; }
+    }
+  }
+  return [{ code: "STORYLINE_PAIRS_FEW", severity: "advisory",
+    repair: `${paired} of ${charted.length} chart pages set two exhibits or more; strong decks pair about ${Math.round(PAIRED_SHARE * 100)}%. Where two charts prove one claim, set them on one page (\`panels/row\`, a caption or a boxed point under each) and give the page it frees to an analysis the argument lacks${pairs.length ? `. Neighbours that could share a page: ${pairs.slice(0, 6).join(", ")}` : ""}` }];
+}
+
+/**
+ * Runs of pages built the same way: three or more in a row with one arrangement - a lone chart, a table, a diagram - and
+ * one shape of words. Varied in their charts, they still read as one page turned over, the column beside each exhibit
+ * in the same place with the same three blocks in it.
+ */
+export function alikeRuns(storyline) {
+  const pages = storylinePages(storyline);
+  const arrangement = (page) => `${isChart(page.type) ? "chart" : formOf(page.type).name}|${page.says?.shape ?? ""}`;
+  const runs = [];
+  let start = 0;
+  for (let at = 1; at <= pages.length; at += 1) {
+    if (at < pages.length && arrangement(pages[at]) === arrangement(pages[start])) continue;
+    if (at - start >= 3) runs.push(pages.slice(start, at).map((page) => page.id));
+    start = at;
+  }
+  return runs.map((ids) => ({ code: "STORYLINE_PAGES_ALIKE", severity: "advisory", pages: ids,
+    repair: `${ids.join(", ")}: ${ids.length} pages in a row set the same way - ${arrangement(pages.find((p) => p.id === ids[0])).replace("|", " with ") || "one arrangement"} words. Break the run: pair two of the charts on one page, give one its words in a table or a diagram, or move a page whose claim belongs elsewhere` }));
+}
+
+/**
+ * Pages a read-alone deck plans with no words but the chart's own: callouts or nothing. Read without a presenter, the
+ * page has to say what its evidence means (copy-floor.mjs refuses it at the check, COPY_THIN); said here, where the
+ * words are planned, it costs a line of the storyline rather than a page rewritten.
+ */
+export function thinPlans(storyline) {
+  if (storyline?.reader?.density !== "pre-read") return [];
+  const thin = storylinePages(storyline).filter((page) => !["summary", "statement", "picture", "argument"].includes(formOf(page.type).name)
+    && ["callouts", "none"].includes(page.says?.shape) );
+  if (!thin.length) return [];
+  return [{ code: "STORYLINE_COPY_THIN", severity: "advisory", pages: thin.map((page) => page.id),
+    repair: `${thin.length} page${thin.length === 1 ? " plans" : "s plan"} no words but the exhibit's own (${thin.slice(0, 8).map((page) => page.id).join(", ")}${thin.length > 8 ? ", ..." : ""}), in a deck read alone: each needs what its evidence means for the reader's decision - the mechanism, the cause, the consequence - as points, a rail or a table's implication column, about 80 words or more (COPY_THIN at the check)` }];
+}
+
 /** The pages file's pages, body and appendix. */
 // The pages as the deck is built from them, parts spliced in: a page written in a part is a written page.
 const writtenPages = (doc) => pagesOf(doc);
@@ -321,7 +379,7 @@ export async function showStoryline(work, results) {
   const detail = path.join(path.dirname(work.file), "storyline.md");
   await fs.writeFile(detail, approvalDetail(work.doc.storyline));
   const message = `${approvalMessage(work.doc.storyline, work.doc.deck, writtenPages(builtDoc(work)))}\n\nEach page's comparison, candidate charts, data and words: ${detail}`;
-  const advisories = [...shortPages(work.doc.storyline), ...uniformWords(work.doc.storyline), ...fewPictures(work.doc.storyline, work.doc.deck)];
+  const advisories = [...shortPages(work.doc.storyline), ...uniformWords(work.doc.storyline), ...fewPictures(work.doc.storyline, work.doc.deck), ...thinPlans(work.doc.storyline), ...fewPairs(work.doc.storyline), ...alikeRuns(work.doc.storyline)];
   const approved = work.doc.storyline.approval?.hash === storylineHash(work.doc.storyline);
   return approved ? results.complete({ message: "Approved; this is the version the user approved.", storyline: message, artifacts: [detail], ...(advisories.length ? { advisories } : {}) })
     : results.needed([{ kind: "storyline-approval", message,

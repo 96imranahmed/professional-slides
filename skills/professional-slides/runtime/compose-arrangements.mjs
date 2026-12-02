@@ -389,7 +389,10 @@ export function exhibitOverCommentary(items, { id, slide, exhibits, baseDir, fil
   // regionals carry the most activity" + "with 54 use cases in ideation"),
   // and hoisting the lead into a heading leaves the column starting mid
   // sentence - so those join back into one paragraph instead.
-  const standsAlone = (text) => /^[A-Z0-9"“(]/.test(String(text).trim());
+  // A sentence that opens on a figure stands alone as well as one that opens on a capital: "$126.9B means +132% ...",
+  // "+47% on Q3", "~$50B net". Held to capitals and digits, such leads ran into their sentences and the band lost
+  // its headings - and with them the planner's reading of the band as parallel (planner.mjs parallelProse).
+  const standsAlone = (text) => { const first = String(text).trim()[0] ?? ""; return first !== "" && !/[a-z]/.test(first); };
   // A lone implication takes the exhibit's track, its heading at the body's
   // left margin; its sentence keeps the reading measure every paragraph keeps
   // (text-roles.mjs) and the rest of the track is air at its right.
