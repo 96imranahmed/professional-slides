@@ -102,3 +102,34 @@ console.log(JSON.stringify({ clean: deckKeyProblems({ ...base, design: 'consulti
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CoverMarksDecisionTests(unittest.TestCase):
+    """A cover's logos are the author's call: a deck that declares players must say which the cover shows, or none."""
+
+    def test_a_cover_over_declared_players_must_say_which_logos_it_shows(self):
+        # A 50-page IPO deck declared nine players for its charts and opened on four logo tiles, a comparison it was not.
+        result = run_node("""
+import { deckKeyProblems } from './skills/professional-slides/runtime/deck-keys.mjs';
+const players = ['Anthropic', { name: 'OpenAI', short: 'OAI' }, 'Google'];
+const problems = (cover, list = players) => deckKeyProblems({ cover: { title: 'T', ...cover }, players: list });
+console.log(JSON.stringify({
+  undecided: problems({}),
+  none: problems({ marks: false }),
+  pair: problems({ marks: ['Anthropic', 'oai'] }),
+  unknown: problems({ marks: ['Meta'] }),
+  many: problems({ marks: ['Anthropic', 'OpenAI', 'Google', 'Anthropic', 'OpenAI'] }),
+  noPlayers: deckKeyProblems({ cover: { title: 'T' } }),
+  photo: problems({ image: { path: 'assets/a.jpg', alt: 'A' } }),
+}));
+""")
+        self.assertEqual(len(result["undecided"]), 1)
+        self.assertIn("COVER_MARKS_UNCHOSEN", result["undecided"][0])
+        self.assertIn("cover.marks: false", result["undecided"][0])
+        self.assertEqual(result["none"], [])
+        self.assertEqual(result["pair"], [])
+        self.assertIn('"Meta"', result["unknown"][0])
+        self.assertIn("4 at most", result["many"][0])
+        self.assertEqual(result["noPlayers"], [])
+        self.assertEqual(result["photo"], [])
+
