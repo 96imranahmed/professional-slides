@@ -210,7 +210,32 @@ const photos = deck([{{ name: 'A', mark: 'image', image: {{ path: 'assets/a.png'
 const logos = deck([{{ name: 'A', logo: {{ path: 'assets/a-logo.png' }} }}, {{ name: 'B', logo: {{ path: 'assets/b-logo.png' }} }}]);
 console.log(JSON.stringify({{ photos: (cover(photos)?.marks ?? []).length, logos: (cover(logos)?.marks ?? []).length }}));
 """)
-        self.assertEqual(result, {"photos": 0, "logos": 2})
+        self.assertEqual(result, {"photos": 0, "logos": 1})
+
+    def test_a_cover_carries_one_logo_its_subject_not_every_player(self):
+        # A 50-page IPO deck declared nine players for its charts' axes and opened on four logo tiles, read as a
+        # four-way comparison. The cover carries the subject alone: the first player, or the one cover.mark names.
+        tmp = Path(tempfile.mkdtemp(prefix="cover-subject-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "assets").mkdir()
+        for name in ("a", "b", "c"):
+            Image.new("RGB", (400, 120), "#C8102E").save(tmp / "assets" / f"{name}-logo.png")
+        result = run_node(f"""
+import {{ composeDeck }} from './skills/professional-slides/runtime/compose-deck.mjs';
+const players = [{{ name: 'Anthropic', logo: {{ path: 'assets/a-logo.png' }} }}, {{ name: 'OpenAI', short: 'OAI', logo: {{ path: 'assets/b-logo.png' }} }}, {{ name: 'Google', logo: {{ path: 'assets/c-logo.png' }} }}];
+const cover = (mark) => {{
+  const plan = composeDeck({{ schema: 'professional-slides.deck/v3', id: 't', cover: {{ title: 'A title', ...(mark === undefined ? {{}} : {{ mark }}) }}, players, slides: [] }}, {json.dumps(str(tmp))});
+  return (plan.slides ?? plan.deckPlan?.slides ?? []).find((s) => s.id === 'cover' || s.kind === 'cover');
+}};
+const alts = (mark) => (cover(mark)?.marks ?? []).map((m) => m.alt);
+let refused = '';
+try {{ cover('Meta'); }} catch (error) {{ refused = error.message; }}
+console.log(JSON.stringify({{ first: alts(undefined), named: alts('oai'), none: alts(false), refused }}));
+""")
+        self.assertEqual(result["first"], ["Anthropic logo"])
+        self.assertEqual(result["named"], ["OpenAI logo"])
+        self.assertEqual(result["none"], [])
+        self.assertIn('cover.mark names "Meta"', result["refused"])
 
 
 class SpacebarRunSnagTests(unittest.TestCase):

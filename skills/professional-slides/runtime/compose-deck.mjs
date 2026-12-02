@@ -18,6 +18,7 @@ import { imageProps, playerMarks, pictureCredits, sourcedPicture } from "./compo
 import { composeSlide } from "./compose-page.mjs";
 import { chooseLayout } from "./compose-layouts.mjs";
 import { agendaStyleFor } from "./panels.mjs";
+import { playerEntries } from "./players.mjs";
 
 const V3 = "professional-slides.deck/v3";
 
@@ -338,12 +339,16 @@ function composeDeckWith(spec, baseDir) {
     // `image` with `layout: "full"` puts the title on a card over a full-bleed
     // photograph; otherwise the photo takes the right half and `tone: "dark"`
     // paints the title half navy (a classic split cover).
-    // The players the deck compares, by their marks, where the logos are on
-    // disk (the player's own `logo`, or assets/logos/ as the build fetches it). A logo or a place's outline reads in a
-    // cover's small tile; a photograph or a screenshot does not - the Spacebar cover set four app captures as thumbnails
-    // over its title - so a cover with no photograph of its own stays type.
-    const marks = playerMarks(spec, baseDir).filter((mark) => mark.mark !== "image");
-    if (marks.length >= 2 && !spec.cover.image) cover.marks = marks;
+    // The deck's subject, by its mark, where the logo is on disk (the player's own `logo`, or assets/logos/ as the build
+    // fetches it). One mark, never the set: `players` also lists every company a chart's axis marks, and a 50-page IPO
+    // deck that declared nine of them for its charts opened on a wall of four logo tiles - Anthropic, OpenAI, Google,
+    // Amazon - reading as a four-way comparison it was not. The subject is the player `cover.mark` names, else the first
+    // the deck declares; `cover.mark: false` keeps the cover type. A logo or a place's outline reads in a cover's small
+    // tile; a photograph or a screenshot does not - the Spacebar cover set four app captures as thumbnails over its
+    // title - so a cover with no photograph of its own stays type.
+    const subject = coverSubject(spec);
+    const marks = subject ? playerMarks({ ...spec, players: [subject] }, baseDir).filter((mark) => mark.mark !== "image") : [];
+    if (marks.length && !spec.cover.image) cover.marks = marks.slice(0, 1);
     // A cover photograph planned and not fetched yet is the build's to fill (fetch-pictures.mjs): until then the cover composes without it.
     if (spec.cover.image && sourcedPicture(spec.cover.image)) { cover.variant = spec.cover.layout === "full" ? "full-image" : "half-image"; cover.image = imageProps(spec.cover.image, baseDir); if (spec.cover.tone) cover.tone = spec.cover.tone; }
     else cover.variant = spec.cover.tone === "light" ? "plain" : "dark";
@@ -467,6 +472,23 @@ function composeDeckWith(spec, baseDir) {
  * answer different questions - what the deck covers, and where you are in it
  * - so they are two settings, and neither defaults from the other.
  */
+/**
+ * The player whose mark the cover carries: the one `cover.mark` names (by its name, short name or an alias), else the
+ * first the deck declares - its subject. `cover.mark: false` asks for none. A name that is not a declared player is
+ * refused, not ignored, so a misspelt subject does not quietly leave the cover without its mark.
+ */
+function coverSubject(spec) {
+  const players = Array.isArray(spec.players) ? spec.players : [];
+  const choice = spec.cover?.mark;
+  if (choice === false || !players.length) return null;
+  if (choice === undefined || choice === null || choice === true) return players[0];
+  const want = String(choice).trim().toLowerCase();
+  const entries = playerEntries(players);
+  const at = entries.findIndex((entry) => [entry.name, entry.short, ...(entry.aliases ?? [])].some((name) => typeof name === "string" && name.trim().toLowerCase() === want));
+  if (at < 0) throw new Error(`cover.mark names "${choice}", which is not one of the deck's players (${entries.map((entry) => entry.name).join(", ")}); name one of them, or set cover.mark: false for a cover without a logo`);
+  return players[at];
+}
+
 function navigationOf(spec) {
   const sections = spec.slides.filter((s) => s.kind === "section").length;
   if (spec.tracker !== undefined && ![...TRACKER_NAMES, "repeat-contents", false].includes(spec.tracker)) {
