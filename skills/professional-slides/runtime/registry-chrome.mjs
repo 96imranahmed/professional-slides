@@ -558,11 +558,10 @@ function defineCover() {
       let y = frame.y + frame.height * 0.78 - height;
       const nodes = [];
       if (dark) nodes.push(rectPrimitive({ id: stableId(id, "surface"), role: "cover-surface", frame, style: boxStyle(INK, INK, HAIRLINE, token("radius.none")) }));
-      // `marks`: the deck's subject by its mark, on a white tile in the band
-      // above the title, so the top half of the page carries it rather than
-      // nothing. The deck composes one (compose-deck.mjs coverSubject); each is
-      // the mark its player declares: a logo, a place's outline, a photograph
-      // (compose-pictures.mjs playerMarks).
+      // `marks`: the players the cover names (`cover.marks`, compose-deck.mjs
+      // coverPlayers), their marks on white tiles in the band above the title.
+      // Each is the mark its player declares: a logo, a place's outline, a
+      // photograph (compose-pictures.mjs playerMarks).
       const marks = (props.marks || []).filter(markDrawable).slice(0, 4);
       if (marks.length && frame.width >= SLIDE.width) {
         const tileHeight = 112, tileWidth = 208, tileGap = tokenValue(token("space.5"));

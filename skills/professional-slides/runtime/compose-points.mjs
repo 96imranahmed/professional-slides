@@ -344,7 +344,7 @@ const says = (point) => (typeof point === "string" ? ["text"]
 const POINT_WAYS = [
   { label: "list", component: "bullet-list", item: (points, { id, tone, fill, style }) => pointsItem(points, id, tone, fill, style) },
   { label: "blocks", component: "bullet-list", each: [2, 8], item: (points, { id, tone, fill, style }) => ({ id, layout: "flow.best", size: HUG, items: points.map((point, at) =>
-    pointsItem([style === "numbered" && point?.number === undefined ? { ...(typeof point === "string" ? { text: point } : point), number: at + 1 } : point], `${id}-${at}`, tone, fill, style === "ruled" ? "prose" : style)) }) },
+    pointsItem([pointAt(point, at)], `${id}-${at}`, tone, fill, style === "ruled" ? "prose" : style)) }) },
   { label: "centred", component: "paragraph", each: [2, 4], carries: ["lead", "text"], item: (points, { id, highlight }) => {
     // Centred text reads to about three lines: a block's floor is the width that sets it in three (a character averages half its size across), and the group's is its widest block's.
     const items = points.map((point, at) => { const { lead, text } = proseParts(point);
@@ -357,6 +357,17 @@ export function pointWays(points, context, registry) {
   const within = ([least, most], count) => count >= least && count <= most;
   const whole = (way) => points.every((point) => says(point).every((key) => (way.carries ?? POINT_CONTENT).includes(key)));
   return POINT_WAYS.filter((way) => within(way.each ?? registry.get(way.component).takes.points, points.length) && whole(way)).map((way) => ({ label: way.label, ...way.item(points, context) }));
+}
+
+/**
+ * A point set in a list of its own, carrying its place in the page's set. A list numbers (or letters) its items from
+ * its own first, so a point split out to stand as a block, a column or a panel would be numbered 1 wherever it stood -
+ * and not only under `numbered`: the house marker (`bulleted`, marker "auto") draws numbered discs for led points
+ * (registry-text.mjs), and a 50-page deck's commentary columns read 1, 1, 1. A number the author gave is kept.
+ */
+export function pointAt(point, at) {
+  const item = typeof point === "string" ? { text: point } : { ...(point ?? {}) };
+  return item.number === undefined ? { ...item, number: at + 1 } : item;
 }
 
 /** The points as a list, as tall as its content: the column it sits in places it, with whatever else it holds, as one group in the middle of it. */

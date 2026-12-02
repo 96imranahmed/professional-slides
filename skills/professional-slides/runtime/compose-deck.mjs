@@ -339,16 +339,16 @@ function composeDeckWith(spec, baseDir) {
     // `image` with `layout: "full"` puts the title on a card over a full-bleed
     // photograph; otherwise the photo takes the right half and `tone: "dark"`
     // paints the title half navy (a classic split cover).
-    // The deck's subject, by its mark, where the logo is on disk (the player's own `logo`, or assets/logos/ as the build
-    // fetches it). One mark, never the set: `players` also lists every company a chart's axis marks, and a 50-page IPO
-    // deck that declared nine of them for its charts opened on a wall of four logo tiles - Anthropic, OpenAI, Google,
-    // Amazon - reading as a four-way comparison it was not. The subject is the player `cover.mark` names, else the first
-    // the deck declares; `cover.mark: false` keeps the cover type. A logo or a place's outline reads in a cover's small
-    // tile; a photograph or a screenshot does not - the Spacebar cover set four app captures as thumbnails over its
-    // title - so a cover with no photograph of its own stays type.
-    const subject = coverSubject(spec);
-    const marks = subject ? playerMarks({ ...spec, players: [subject] }, baseDir).filter((mark) => mark.mark !== "image") : [];
-    if (marks.length && !spec.cover.image) cover.marks = marks.slice(0, 1);
+    // The players the cover introduces by their marks, only where the deck asks for them: `cover.marks` names them,
+    // in the order the tiles are drawn. `players` lists every company a chart's axis or a table marks, and a cover that
+    // took them all unasked misread the deck: a 50-page IPO deck that declared nine players for its charts opened on
+    // four logo tiles - Anthropic, OpenAI, Google, Amazon - as if it compared them. A head-to-head deck names its two;
+    // most covers name none and stay type. The logo is the one on disk (the player's own `logo`, or assets/logos/ as
+    // the build fetches it). A logo or a place's outline reads in a cover's small tile; a photograph or a screenshot
+    // does not - the Spacebar cover set four app captures as thumbnails over its title - so those never go on a cover.
+    const named = coverPlayers(spec);
+    const marks = named.length ? playerMarks({ ...spec, players: named }, baseDir).filter((mark) => mark.mark !== "image") : [];
+    if (marks.length && !spec.cover.image) cover.marks = marks;
     // A cover photograph planned and not fetched yet is the build's to fill (fetch-pictures.mjs): until then the cover composes without it.
     if (spec.cover.image && sourcedPicture(spec.cover.image)) { cover.variant = spec.cover.layout === "full" ? "full-image" : "half-image"; cover.image = imageProps(spec.cover.image, baseDir); if (spec.cover.tone) cover.tone = spec.cover.tone; }
     else cover.variant = spec.cover.tone === "light" ? "plain" : "dark";
@@ -472,21 +472,27 @@ function composeDeckWith(spec, baseDir) {
  * answer different questions - what the deck covers, and where you are in it
  * - so they are two settings, and neither defaults from the other.
  */
+/** The cover's tiles hold this many marks at most (registry-chrome.mjs). */
+const COVER_MARKS_MAX = 4;
+
 /**
- * The player whose mark the cover carries: the one `cover.mark` names (by its name, short name or an alias), else the
- * first the deck declares - its subject. `cover.mark: false` asks for none. A name that is not a declared player is
- * refused, not ignored, so a misspelt subject does not quietly leave the cover without its mark.
+ * The players `cover.marks` names, in its order, each matched by its name, short name or an alias. None when the cover
+ * names none: a cover's logos are the author's choice, never every declared player. A name that is not a declared
+ * player, or more than the tiles hold, is refused rather than quietly dropped.
  */
-function coverSubject(spec) {
+function coverPlayers(spec) {
+  const asked = spec.cover?.marks;
+  if (asked === undefined || asked === null || asked === false) return [];
+  const names = (Array.isArray(asked) ? asked : [asked]).map((name) => String(name).trim()).filter(Boolean);
+  if (names.length > COVER_MARKS_MAX) throw new Error(`cover.marks names ${names.length} players; the cover holds ${COVER_MARKS_MAX} at most - name the ones the deck is about`);
   const players = Array.isArray(spec.players) ? spec.players : [];
-  const choice = spec.cover?.mark;
-  if (choice === false || !players.length) return null;
-  if (choice === undefined || choice === null || choice === true) return players[0];
-  const want = String(choice).trim().toLowerCase();
   const entries = playerEntries(players);
-  const at = entries.findIndex((entry) => [entry.name, entry.short, ...(entry.aliases ?? [])].some((name) => typeof name === "string" && name.trim().toLowerCase() === want));
-  if (at < 0) throw new Error(`cover.mark names "${choice}", which is not one of the deck's players (${entries.map((entry) => entry.name).join(", ")}); name one of them, or set cover.mark: false for a cover without a logo`);
-  return players[at];
+  return names.map((name) => {
+    const want = name.toLowerCase();
+    const at = entries.findIndex((entry) => [entry.name, entry.short, ...(entry.aliases ?? [])].some((known) => typeof known === "string" && known.trim().toLowerCase() === want));
+    if (at < 0) throw new Error(`cover.marks names "${name}", which is not one of the deck's players${entries.length ? ` (${entries.map((entry) => entry.name).join(", ")})` : " (it declares none)"}; declare it in \`players\` or take it off the cover`);
+    return players[at];
+  });
 }
 
 function navigationOf(spec) {

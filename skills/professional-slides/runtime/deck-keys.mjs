@@ -77,7 +77,7 @@ const DECK_KEYS = Object.freeze({
     (value) => (/\.json$/i.test(value) ? null : "names a house profile `.json` beside the pages file (run runtime/import-template.py on the template .pptx first); to record which storyline template or decision architecture the deck follows, use `brief`")),
   layouts: key("{ <name>: { columns, rows, areas } }", ["object"], "the house's own page grids, written as CSS grid writes one - `columns: \"2fr 1fr 1fr\"`, `rows: \"1fr 1fr\"`, `areas: [\"hero a\", \"hero b\"]` - for a page to take by name (`grid: \"<name>\"`): its content sits in the areas of those names, and on a dashboard each exhibit names its area"),
   // the front matter and the navigation
-  cover: key("{ title, subtitle, date, logo, mark, image, layout, tone, notes }", ["object"], "the cover page; it carries one logo, the deck's subject: the player `mark` names, else the first in `players` (`mark: false` for none)"),
+  cover: key("{ title, subtitle, date, logo, marks, image, layout, tone, notes }", ["object"], "the cover page; `marks` names the players whose logos it shows, up to four, in order (none by default)"),
   logo: key("string", ["string"], "the wordmark the cover prints"),
   // Printed on every page, so it is read past on every page: a short name, as strong decks set it. A 55-page deck's six-word
   // line was half its footer's words.
