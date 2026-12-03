@@ -80,10 +80,15 @@ export function subtractAll(text, blocks, slide, scene) {
   let rest = text;
   for (const item of [...planned, ...generated].sort((a, b) => b.needle.length - a.needle.length || (a.generated ? 1 : -1))) {
     let { at, length } = locate(rest, item.needle);
-    if (at < 0 && !item.generated && /\p{L}/u.test(item.needle)) {
+    if (at < 0 && /\p{L}/u.test(item.needle)) {
       // PDF extraction can split a kerned pair inside a word ("T ony").
       // A label the renderer broke across two lines with a hyphen ("fac-" /
       // "tor") reads back as "fac-tor": the gap may carry that hyphen too.
+      // Generated text gets the same chance: a divider prints its title twice,
+      // in the planned display title and in its own contents list, and a
+      // tightly tracked display title reads back with its spaces gone
+      // ("TheRetelldifference"). The planned title takes the spaced copy, so
+      // the generated copy must be allowed to take the other.
       const loose = new RegExp([...item.needle.replace(/\s+/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('-?\\s?'), 'u').exec(rest);
       if (loose) { at = loose.index; length = loose[0].length; }
     }
