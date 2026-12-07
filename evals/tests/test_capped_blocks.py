@@ -7,8 +7,9 @@ rows' height cap and the height it left went to the foot of the page, so the
 list sat at the top over an empty third. One rule covers both: a block that
 stops short of its frame says how much it uses (`measureCeiling`), the engine
 sizes its track to that, and what is left is the column's free height, placed
-like any other - the group in the middle, its heading with it, as much air
-above as below. A list no longer centres itself.
+like any other - the group on the page's top line, its heading with it, the
+height it leaves a margin at the foot. A list no longer centres itself, and
+neither does a page: every page's content starts where every other's does.
 """
 import unittest
 
@@ -58,9 +59,9 @@ console.log(JSON.stringify({ body: page.contentFrame, panel, rows, heading, firs
             self.assertGreater(gap, 16)
             self.assertLessEqual(gap, 48.01)
         self.assertAlmostEqual(result['last'], panel['y'] + panel['height'], delta=0.5)
-        # The panel is as tall as its group and stands in the middle of the body, heading and all.
+        # The panel is as tall as its group and starts on the body's top line, heading and all.
         self.assertLess(panel['height'], body['height'] - 100)
-        self.assertAlmostEqual(panel['y'] - body['y'], (body['y'] + body['height']) - (panel['y'] + panel['height']), delta=2)
+        self.assertAlmostEqual(panel['y'], body['y'], delta=2)
 
     def test_a_list_draws_from_the_top_of_a_frame_taller_than_it_uses_and_says_how_much_that_is(self):
         result = run_node('''
@@ -85,12 +86,12 @@ console.log(JSON.stringify(Object.fromEntries(Object.entries(cases).map(([id, [r
 
 
 class AgendaTests(unittest.TestCase):
-    def test_three_items_have_as_much_air_above_as_below(self):
+    def test_three_items_start_on_the_top_line_and_leave_the_foot(self):
         result = run_node(AGENDA + 'console.log(JSON.stringify(agenda(3)));')
         body, frame = result['body'], result['frame']
-        above, below = frame['y'] - body['y'], (body['y'] + body['height']) - (frame['y'] + frame['height'])
-        self.assertAlmostEqual(above, below, delta=3)
-        self.assertGreater(above, 48)
+        below = (body['y'] + body['height']) - (frame['y'] + frame['height'])
+        self.assertAlmostEqual(frame['y'], body['y'], delta=0.5)
+        self.assertGreater(below, 48)
         # The rows are at their cap, the last rule on the frame's foot: the group is the rows, not the rows and a band.
         self.assertAlmostEqual(frame['height'], 3 * 120, delta=0.5)
         self.assertAlmostEqual(result['rules'][-1], frame['y'] + frame['height'], delta=0.5)
@@ -126,10 +127,10 @@ const row = instance(page, (i) => i.id === 's-row').frame, panel = instance(page
 console.log(JSON.stringify({ row, panel, kpi }));
 ''')
         row, panel, kpi = result['row'], result['panel'], result['kpi']
-        # The row is as tall as its tallest block needs; the figure beside the panel is centred on the same middle line.
+        # The row is as tall as its tallest block needs; the figure beside the panel tops out level with it.
         self.assertAlmostEqual(panel['y'], row['y'], delta=0.5)
         self.assertAlmostEqual(panel['height'], row['height'], delta=0.5)
-        self.assertAlmostEqual(kpi['y'] + kpi['height'] / 2, row['y'] + row['height'] / 2, delta=2)
+        self.assertAlmostEqual(kpi['y'], row['y'], delta=2)
 
 
 if __name__ == '__main__':

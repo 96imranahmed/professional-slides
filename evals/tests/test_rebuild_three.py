@@ -92,5 +92,51 @@ console.log(JSON.stringify({ chevron: runs.includes('"chevron-process"'), timeli
         self.assertEqual(result, {"chevron": False, "timeline": True})
 
 
+class WeakPageTests(unittest.TestCase):
+    """The three weakest pages of the rebuild: a stat list and a card row floating mid-page under a band of air, two
+    unordered findings numbered 1 and 2, and a notch cut from a table's header band under its stub column."""
+
+    def test_a_short_body_starts_under_the_title(self):
+        result = run_node("""
+import { toDeckPlan } from './evals/support/compose.mjs';
+import { planDeck } from './skills/professional-slides/runtime/planner.mjs';
+const items = ['Voice', 'Chat', 'SMS'].map((title) => ({ icon: 'phone', title, text: 'One agent and one set of instructions on this channel.' }));
+const slide = planDeck(toDeckPlan({ schema: 'professional-slides.deck/v3', id: 'd', slides: [{ id: 's', title: 'One agent runs on every channel', layout: 'exhibit-full', exhibit: { type: 'cards', items } }] })).deck.slides[0];
+const cards = slide.componentInstances.find((i) => i.component === 'cards').frame;
+console.log(JSON.stringify({ top: cards.y - slide.contentFrame.y, foot: slide.contentFrame.y + slide.contentFrame.height - (cards.y + cards.height) }));
+""")
+        self.assertLess(result["top"], 2)
+        self.assertGreater(result["foot"], 0)
+
+    def test_unordered_findings_are_not_numbered_unasked(self):
+        result = run_node("""
+import { resolvePointsStyle } from './skills/professional-slides/runtime/compose-points.mjs';
+const led = [{ lead: 'Proven at scale', text: 'It carries the volume.' }, { lead: 'Chosen by users', text: 'They rate it highly.' }];
+const seen = new Set(); let recent = [];
+for (let at = 0; at < 12; at += 1) { const style = resolvePointsStyle({}, led, { recentStyles: recent }); seen.add(style); recent = [style, ...recent]; }
+const plain = new Set(); recent = [];
+for (let at = 0; at < 12; at += 1) { const style = resolvePointsStyle({}, ['One', 'Two'], { recentStyles: recent }); plain.add(style); recent = [style, ...recent]; }
+console.log(JSON.stringify({ led: [...seen].sort(), plain: [...plain].sort(), asked: resolvePointsStyle({ pointsStyle: 'numbered' }, led) }));
+""")
+        self.assertNotIn("numbered", result["led"])
+        self.assertNotIn("numbered", result["plain"])
+        self.assertEqual(result["asked"], "numbered")
+
+    def test_a_header_band_filled_end_to_end_has_no_light_rule_along_its_foot(self):
+        result = run_node("""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const out = REGISTRY.get('table').render({ id: 't', frame: { x: 60, y: 150, width: 1150, height: 380 }, props: {
+  columns: ['', 'Asbury', 'Sunrun', { label: 'What it shows', implication: true }],
+  rows: [['Who built', 'Own engineers', 'Own engineers', 'Your engineers can build'], ['Volume', '60,000 a month', '100K minutes', 'Production, not pilots']] } });
+const cells = out.nodes.filter((n) => n.role === 'table-header-cell');
+const rules = out.nodes.filter((n) => String(n.id).includes(':header-rule:'));
+console.log(JSON.stringify({ cells: cells.map((c) => c.style.fill.tokenId), rules: rules.map((r) => r.style.stroke.tokenId) }));
+""")
+        band = set(result["cells"])
+        self.assertEqual(len(band), 1)
+        for stroke in result["rules"]:
+            self.assertIn(stroke, band)
+
+
 if __name__ == "__main__":
     unittest.main()

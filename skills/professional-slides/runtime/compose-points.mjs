@@ -296,14 +296,15 @@ export const POINT_STYLE_NAMES = Object.freeze(Object.keys(POINT_STYLES));
  */
 // The ways a page's points are set when the author does not say, varied page by page: a deck that set every page's
 // points the one way read as one template from cover to close. Led findings under an exhibit take a lead over its
-// sentence, a lead run in before a colon, or a tinted panel a point; in a column, a lead over its paragraph, numbered
-// discs, a lead run in after a bullet, a hairline between points, or the house bullet. Plain points take the house
-// bullet, numbered discs or hairlines.
+// sentence or a tinted panel a point; in a column, a lead over its paragraph, a hairline between points, or the house
+// bullet. Plain points take the house bullet or hairlines. Numbered discs are not in the rotation: a numeral says the
+// points run in order or key to marks on the exhibit (`mark`), and on findings that do neither it is decoration the
+// reader tries to decode. Points that carry a `number` or a `state`, or that the author numbers, keep them.
 // A bold lead run into its sentence (`inline`) is on call, not in the rotation: well-made decks set it on fewer than one
 // page in thirty, and a rotation that reached it every third page made it the deck's look. The row-header table under
 // an exhibit (`ledger`) is on call too: its rows stand taller than the same findings in columns, and the page has to
 // be planned for that height.
-const ROTATION = { below: ["prose", "boxed"], column: ["prose", "numbered", "ruled", "bulleted"], plain: ["bulleted", "numbered", "ruled"] };
+const ROTATION = { below: ["prose", "boxed"], column: ["prose", "ruled", "bulleted"], plain: ["bulleted", "ruled"] };
 export function resolvePointsStyle(slide, points, { recentStyles = null, layout = null } = {}) {
   if (slide.pointsStyle) {
     if (!POINT_STYLES[slide.pointsStyle]) throw new Error(`Unknown pointsStyle: ${slide.pointsStyle}; use one of ${POINT_STYLE_NAMES.join(", ")}`);

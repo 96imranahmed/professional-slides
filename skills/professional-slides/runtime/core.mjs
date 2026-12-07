@@ -1115,12 +1115,13 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
         const pinned = [...(m.held ?? [])].some((index) => anchorsTop(m.children[index].node, registry));
         const slack = (policy === "distribute" || pinned) && m.held?.size && !lengths.some((_, index) => fraction(m.specs[index]) > 0 && !m.held.has(index)) ? leftover : 0;
         // `spread`: the gaps open evenly as far as the page's loosest (`space.loose`), so points that divide the height
-        // neatly run its length; what is left past that sits above and below the group, which stays one group.
+        // neatly run its length; what is left past that falls to the foot, so the group starts level with what stands
+        // beside it (a column of points tops out with the chart it reads, not halfway down it).
         const free = Math.max(0, leftover - slack), between = lengths.length - 1;
         const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
         // A near miss reads as a mistake: an exhibit that stops at its ceiling less than a major gap short of the top
         // starts at the top, as a section's group does (`placeSection`). Blocks centred in a small cell are aligned, not missed.
-        const middle = policy === "center" ? free / 2 : policy === "spread" ? (free - extraGap * between) / 2 : 0;
+        const middle = policy === "center" ? free / 2 : 0;
         const lead = policy === "end" ? leftover : m.held?.size && middle <= tokenValue(token("space.major")) ? 0 : middle;
         const box = layout && layoutBox(layout, parent, { kind, id: item.id, frame: placedAt, area, padding,
           tracks: lengths.map(px), template: m.specs.map(trackTemplate), gap: px(m.gap + extraGap), baseGap: px(m.gap),
@@ -1749,13 +1750,12 @@ function renderSlideChrome({ slideSpec, slideIndex, slideId, registry, pageTempl
 /** A section placement: the section drawn with its shared header band, and its children's placements added to the slide's. */
 function placeSection({ slideId, registry, slideTokens, nodes, componentInstances, placements, headerBandHeight, instanceBoxes, decisions }, { node, frame: given, ancestors, inRowPlacement, box }) {
   // A heading belongs to what it heads. Where the section's blocks open to the page's loosest gap and still leave height
-  // (`leftover: "spread"`), the section is as tall as that group and sits in the middle of the frame it was given,
-  // heading and ground with it: a heading left at the top over centred points is a label over a band of air.
+  // (`leftover: "spread"`), the section is as tall as that group and starts at the top of the frame it was given,
+  // heading and ground with it, level with what stands beside it; the height it leaves is a margin at the foot.
   let frame = given;
   if (standsAsGroup(node, registry)) {
-    const tall = groupHeight(node, registry, frame.width, frame.height), lead = (frame.height - tall) / 2;
-    // A near miss reads as a mistake: where the group would start less than a major gap down, it starts at the top, level with what stands beside it.
-    if (lead > tokenValue(token("space.major"))) { frame = { ...frame, y: frame.y + lead, height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame), ...(box.area ? { area: { ...box.area, self: "center" } } : {}) }); }
+    const tall = groupHeight(node, registry, frame.width, frame.height);
+    if (frame.height - tall > tokenValue(token("space.major"))) { frame = { ...frame, height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame) }); }
   }
   const sectionDefinition = registry.get("section");
   if (!sectionDefinition) throw new Error("The component registry must define section");

@@ -61,11 +61,11 @@ import {planDeck} from './skills/professional-slides/runtime/planner.mjs';
 const points=['The first finding establishes the premise.','The second finding explains its consequence.'];
 const page=composeSlide({title:'Two findings support the decision',layout:'text',points},0);
 const list=page.items.find(i=>i.component==='bullet-list');
-// The list is as tall as its points; the page's body sets it, a group of one, in the middle of the body.
+// The list is as tall as its points; the page's body sets it on the top line, under the title, as every page's.
 assert.equal(list.size.height,'hug');
 const slide=planDeck(toDeckPlan({schema:'professional-slides.deck/v3',id:'t',slides:[{id:'s',title:'Two findings support the decision',layout:'text',points}]})).deck.slides[0];
 const drawn=slide.componentInstances.find(i=>i.component==='bullet-list').frame, body=slide.contentFrame;
-assert.ok(Math.abs((drawn.y-body.y)-((body.y+body.height)-(drawn.y+drawn.height)))<3,'a sparse sole list is centred in the body');
+assert.ok(Math.abs(drawn.y-body.y)<3,'a sparse sole list starts on the body\'s top line');
 assert.deepEqual(list.props.items,points);
 const shared=composeSlide({title:'Two findings support the decision',layout:'text',points,paragraphs:['An authored qualification remains alongside the findings.']},0);
 assert.equal(shared.items.find(i=>i.component==='bullet-list').size.height,'hug');

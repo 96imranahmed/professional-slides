@@ -1725,16 +1725,19 @@ function drawTableHeader(table) {
     // An open header's implication gutter splits the rule in two - evidence, verdict - and
     // no further: a rule broken at every column read as a damaged table.
     const gutterSplit = !continuousHeader && props.headerShape !== "chevron" && header !== "categories";
-    if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c))))
-      nodes.push(
-        line(
-          stableId(id, "header-rule", c),
-          xs[c],
-          frame.y + m.headerHeight,
-          continuousHeader ? frame.x + frame.width - m.gap : gutterSplit ? runEndX(c) : xs[c] + m.widths[c] - m.gap,
-          frame.y + m.headerHeight,
-        ),
+    // A band filled from end to end is its own rule: a light hairline along its foot, drawn with the first cell and
+    // covered by the rest, showed only under the first as a notch cut out of the band. Its rule takes the band's ink.
+    const wholeBand = continuousHeader && m.columns.every((col, at) => banded(col) || bandedGutter(at));
+    if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c)))) {
+      const rule = line(
+        stableId(id, "header-rule", c),
+        xs[c],
+        frame.y + m.headerHeight,
+        continuousHeader ? frame.x + frame.width - m.gap : gutterSplit ? runEndX(c) : xs[c] + m.widths[c] - m.gap,
+        frame.y + m.headerHeight,
       );
+      nodes.push(wholeBand ? { ...rule, style: { ...rule.style, stroke: reversedFill(ink) } } : rule);
+    }
   });
 }
 

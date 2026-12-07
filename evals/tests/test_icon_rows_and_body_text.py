@@ -199,7 +199,7 @@ console.log(JSON.stringify({ seven: refusal({ exhibit: { items: Array.from({ len
         self.assertIn('f-parallel-icon-rows', result['seven'])
         self.assertIn('6', result['seven'])
 
-    def test_beside_a_figure_the_list_sits_under_its_heading_and_the_panel_in_the_middle(self):
+    def test_beside_a_figure_the_list_sits_under_its_heading_and_the_panel_on_the_top_line(self):
         result = run_node(PAGE + '''
 const page = hero({ value: '33%', label: 'lower cost per minute on the new model' });
 const panel = page.componentInstances.find((i) => i.id === 's-exhibit-panel').frame, rows = page.componentInstances.find((i) => i.component === 'icon-rows').frame;
@@ -210,10 +210,10 @@ console.log(JSON.stringify({ body: page.contentFrame, panel, rows, first: tiles[
         self.assertAlmostEqual(result['first'], rows['y'], delta=0.5)
         # The heading is directly over the list: a heading band, not the panel's spare height.
         self.assertLess(result['first'] - result['headingFoot'], 32)
-        # The panel is as tall as its group and stands in the middle of the body, level with the figure.
+        # The panel is as tall as its group and starts on the body's top line, the figure beside it in the same row.
         self.assertLess(panel['height'], body['height'] - 60)
-        self.assertAlmostEqual(panel['y'] - body['y'], (body['y'] + body['height']) - (panel['y'] + panel['height']), delta=2)
-        self.assertLess(abs(result['figureMid'] - (panel['y'] + panel['height'] / 2)), 60)
+        self.assertAlmostEqual(panel['y'], body['y'], delta=2)
+        self.assertLess(result['figureMid'], panel['y'] + panel['height'])
 
 
 class DisplayFigureTextTests(unittest.TestCase):
