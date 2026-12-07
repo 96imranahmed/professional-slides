@@ -9,7 +9,8 @@ Every check is about one page: its title runs past its lines (TITLE_LINES), an
 exhibit heading wraps (HEADING_WRAPS), type is set off the scale (TYPE_RANGE)
 or cannot be read on its ground (GROUND_CONTRAST, and RENDER_CONTRAST on the
 render), a picture frame ships empty (UNSOURCED_PICTURE), a figure prints a
-scale it does not name (UNSCALED_FIGURE), an area chart does not stand on zero
+scale it does not name (UNSCALED_FIGURE), a figure drifts off its sentence
+(FIGURE_ADRIFT), an area chart does not stand on zero
 (AREA_BASELINE), a page did not render (MISSING_RENDER) or the render lost what
 the scene drew (RENDER_DRIFT). How full a page reads is the layout engine's to
 weigh when it arranges the page, not a gate's to refuse.
@@ -45,8 +46,8 @@ from render_gates import *  # noqa: E402,F401,F403
 from scene_gates import *  # noqa: E402,F401,F403
 from gate_config import CANVAS_H, CANVAS_W, DEFAULT_PROFILE, FOOTER_TOP, GATE_CODES, GENERATED_PAGE, PROFILES, THRESHOLDS, finding, is_cover  # noqa: E402
 from render_gates import gate_picture_unreadable, gate_title, gate_type_range, gate_unsourced_picture, source_text, void_bands, without_title_rule  # noqa: E402
-from scene_gates import (GROUND_CONTRAST, _text_box, contrast, gate_area_baseline, gate_ground_contrast, gate_heading_wraps,  # noqa: E402
-                         gate_unscaled_figure, scene_text_boxes, scene_void)
+from scene_gates import (GROUND_CONTRAST, _text_box, contrast, gate_area_baseline, gate_figure_adrift, gate_ground_contrast,  # noqa: E402
+                         gate_heading_wraps, gate_unscaled_figure, scene_text_boxes, scene_void)
 from ink import SURFACE_LUMINANCE, grey_contrast, ink_matrix, ink_rows, load_grey, render_path  # noqa: E402
 from scene_ink import NATIVE_PLOT_ROLES, canvas_of, color_of, dark_ground, ground_at  # noqa: E402
 
@@ -212,6 +213,7 @@ def run_gates(scene, render_dir=None, profile=None, gates=None):
             gate_unsourced_picture(slide_no, slide, found)
             gate_picture_unreadable(slide_no, slide, found)
             gate_unscaled_figure(slide_no, slide, found)
+            gate_figure_adrift(slide_no, slide, found)
             gate_area_baseline(slide_no, slide, found)
             if grey is not None:
                 gate_render_contrast(slide_no, slide, grey, found)
