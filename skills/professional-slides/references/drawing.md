@@ -30,7 +30,7 @@ A comparison draws every member the reader would ask about - every type, every c
 | Exact values a reader looks up and compares | A table | `lookup`, `table` or `measure-table` |
 | Options judged against criteria | A scorecard | `scorecard`, `harvey`, `rag`, `check` |
 | Which of many series moved, too many to share an axis? | Small multiples | `panels`, `small-multiples`; `trend`, `sparklines` |
-| How a system works: stages, flows, causes | A diagram | `mechanism`, `flow`, `process`, `tree` |
+| How a system works: stages, flows, causes - where the structure is itself the claim | A diagram | `mechanism`, `flow`, `process`, `tree` |
 | What happens when | A timeline or roadmap | `schedule`, `timeline`, `roadmap`, `gantt` |
 | A few numbers that carry the claim | Figures, with the exhibit that proves them | `numbers`, `hero-number`, `metric-strip`, `fact-grid` |
 | Several cuts of one question side by side | Panels | `panels`, `row` or `grid` |

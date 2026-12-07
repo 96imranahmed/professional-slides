@@ -47,7 +47,9 @@ export function requiredCitations(page, registry, printed = []) {
 // built, and the names along an axis (a category, a column head, a series), which are labels whatever digits they hold.
 const NOT_PROSE = new Set(["id", "type", "form", "kind", "commentary", "why", "adds", "evidence", "settles", "source", "basis", "measure", "format", "select", "role", "relevance",
   "icon", "treatment", "variant", "arrangement", "placement", "tone", "categories", "labels", "columns", "category", "name", "unit", "secondaryUnit", "indexBase", "subject",
-  "focusSeries", "forecastFrom", "from", "to", "at", "period", "alt", "src", "image", "photo", "player", "logo", "url", "key", "highlight", "series", "values"]);
+  "focusSeries", "forecastFrom", "from", "to", "at", "period", "alt", "src", "image", "photo", "player", "logo", "url", "key", "highlight", "series", "values",
+  // Layout the page records, not words it prints: the judge's chosen arrangements ("0.75fr") and a grid of its own.
+  "choices", "grid", "layout"]);
 
 /**
  * Every number typed on a page that states no value of `pool` (the measures

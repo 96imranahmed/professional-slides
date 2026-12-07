@@ -335,7 +335,13 @@ function composeDeckWith(spec, baseDir) {
   if (spec.cover) {
     const cover = { id: "cover", kind: "cover", title: spec.cover.title, subtitle: spec.cover.subtitle || "" };
     if (spec.cover.date) cover.date = spec.cover.date;
-    if (spec.cover.logo || spec.logo) cover.logo = spec.cover.logo || spec.logo;
+    // The presenting organisation's own mark: a wordmark printed in the display face, or its logo file. Its own mark
+    // needs no credit line; the deck is theirs.
+    const logo = spec.cover.logo || spec.logo;
+    if (logo && typeof logo === "object") {
+      if (!logo.path) throw new Error("The cover's `logo` is a wordmark (a string) or the organisation's logo file, `{ path, alt }`");
+      cover.logo = imageProps({ ...logo, alt: logo.alt || "Logo", credit: logo.credit || "The presenting organisation's own mark" }, baseDir);
+    } else if (logo) cover.logo = logo;
     // `image` with `layout: "full"` puts the title on a card over a full-bleed
     // photograph; otherwise the photo takes the right half and `tone: "dark"`
     // paints the title half navy (a classic split cover).

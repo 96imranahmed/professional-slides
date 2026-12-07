@@ -1,0 +1,180 @@
+{
+  "$comment": "What a well-made deck does across its pages, read on the composed scene. `reference` is the figure measured on well-made working decks with the gates' own code (their identity is withheld; only the numbers are kept). `target` is the bar a deck is held to, set inside the reference's spread so an ordinary strong deck clears it. `from` is how many content pages (or charts, or tables, as `of` says) a deck needs before the measure means anything. A measure with no target is reported against its reference only. deck_census.py reads this file; the numbers were recorded in weight.json before the deck gates were cut (rulesVersion 13) and are restored here unchanged; the one bar added since, diagramShare's, is twice its reference. No bar applies to a deck of fewer than `minimumPages` content pages. A reported measure more than twice or under half its reference is marked `drift`: no bar is set for it, but a deck that far from well-made decks on what carries its pages reads differently from them. A measure with `advise: false` counts a vocabulary - kinds of page, kinds of mark, marks a page - and is reported, never advised: a deck that adds a device to raise a count has met the number and missed what it measures.",
+  "minimumPages": 8,
+  "schema": "professional-slides.deck-targets/v1",
+  "measures": {
+    "evidenceShare": {
+      "say": "content pages carried by a chart, a table or measured tiles",
+      "op": "min",
+      "target": 0.45,
+      "reference": 0.631,
+      "from": 8,
+      "$comment": "reference: chart, table and mixed pages together (0.303 + 0.197 + 0.131).",
+      "fix": "Give the pages that assert a claim the evidence for it: a result as a before-and-after chart, a capability or option as a scored table, a claim about customers or the market as the counts or shares behind it. Keep a diagram where the structure is itself the claim.",
+      "unit": "share"
+    },
+    "chartShare": {
+      "say": "content pages carried by a chart",
+      "op": "report",
+      "reference": 0.303,
+      "from": 8,
+      "unit": "share"
+    },
+    "tableShare": {
+      "say": "content pages carried by a table",
+      "op": "report",
+      "reference": 0.197,
+      "from": 8,
+      "unit": "share"
+    },
+    "families": {
+      "say": "page families drawn (chart, table, metrics, diagram, image, text)",
+      "op": "min",
+      "target": 3,
+      "from": 10,
+      "fix": "Draw the claims in the form each one asks for; a deck carried by one kind of exhibit has not asked.",
+      "unit": "count",
+      "advise": false
+    },
+    "textShare": {
+      "say": "content pages with no exhibit, carried by words alone",
+      "op": "report",
+      "reference": 0.254,
+      "from": 8,
+      "unit": "share"
+    },
+    "diagramShare": {
+      "say": "content pages carried by a diagram",
+      "op": "max",
+      "target": 0.2,
+      "reference": 0.098,
+      "from": 8,
+      "$comment": "target: twice the reference. A diagram is evidence where the structure is the claim; past this, a deck is drawing its assertions.",
+      "fix": "Keep a diagram where the structure is the claim - how a system works, what happens when. Where one lists the parts of an offer or the steps of a pitch, draw what each part delivers instead: figures, a scored table, the before-and-after measure.",
+      "unit": "share"
+    },
+    "architecturesPerTen": {
+      "say": "distinct page architectures in any ten content pages",
+      "op": "min",
+      "target": 3.0,
+      "reference": 5.0,
+      "from": 10,
+      "fix": "Vary how evidence and its commentary sit: pair two exhibits for one claim, set a number over its proof, let an exhibit carry a page alone.",
+      "unit": "count"
+    },
+    "commonestArchitecture": {
+      "say": "share of content pages on the commonest architecture",
+      "op": "max",
+      "target": 0.4,
+      "reference": 0.23,
+      "from": 10,
+      "fix": "Break the commonest arrangement: pair two of its exhibits, carry one page by its exhibit alone, set another's words in a table.",
+      "unit": "share"
+    },
+    "exhibitTypesPerTen": {
+      "say": "distinct exhibit types in any ten content pages",
+      "op": "min",
+      "target": 4.0,
+      "reference": 7.5,
+      "from": 12,
+      "$comment": "reference: the four reference decks measured 7.1, 7.5, 7.5 and 8.3.",
+      "fix": "Take a page's next candidate chart where the first repeats its neighbours', or draw a claim as a table or figures.",
+      "unit": "count"
+    },
+    "chartsAnnotated": {
+      "say": "chart-carried pages that mark their finding on the chart",
+      "op": "min",
+      "target": 0.65,
+      "reference": 0.796,
+      "from": 6,
+      "of": "charts",
+      "fix": "Mark the finding the title rests on on each chart: a callout or change bracket (`annotations`, `changeAnnotations`), a highlighted member, or a reference line.",
+      "unit": "share"
+    },
+    "commonestChartType": {
+      "say": "the commonest chart type's share of the charts",
+      "op": "max",
+      "target": 0.35,
+      "from": 8,
+      "of": "charts",
+      "fix": "Take a page's next candidate where its first chart is the deck's commonest.",
+      "unit": "share"
+    },
+    "tablesTreated": {
+      "say": "tables carrying a treatment (ratings, in-cell bars, pills, a highlighted column)",
+      "op": "min",
+      "target": 0.75,
+      "reference": 1.0,
+      "from": 4,
+      "of": "tables",
+      "fix": "Give each table a treatment that carries its point: ratings or checks, in-cell bars or pills, a highlighted row or column, an implication column.",
+      "unit": "share"
+    },
+    "deviceFamilies": {
+      "say": "device families drawn anywhere in the deck (icons, pictures, scores, pills, cell bars, heat, states, growth, reference lines, annotations)",
+      "op": "min",
+      "target": 4,
+      "from": 12,
+      "fix": "Use the marks the evidence asks for: ratings in a scorecard, a reference line on a chart, a growth mark on a change, an icon on a scanned row.",
+      "unit": "count",
+      "advise": false
+    },
+    "columnRun": {
+      "say": "longest run of pages marking their commentary column with one device",
+      "op": "max",
+      "target": 3,
+      "fix": "Mark the next commentary column another way, or set the page without one.",
+      "unit": "count"
+    },
+    "imageShare": {
+      "say": "content pages carrying a photograph",
+      "op": "max",
+      "target": 0.3,
+      "fix": "Carry fewer pages by photographs; keep the ones whose subject the reader needs to see.",
+      "unit": "share"
+    },
+    "imageRun": {
+      "say": "longest run of content pages carrying photographs",
+      "op": "max",
+      "target": 2,
+      "fix": "Separate the photograph pages with the evidence between them.",
+      "unit": "count"
+    },
+    "highlightedPhrase": {
+      "say": "content pages that emphasise a phrase in their text",
+      "op": "min",
+      "target": 0.35,
+      "reference": 0.508,
+      "fix": "Highlight the phrase a sentence turns on (`{ text, highlight }`) or give each block a bold lead.",
+      "unit": "share"
+    },
+    "sourceLine": {
+      "say": "content pages carrying a source line",
+      "op": "min",
+      "target": 0.5,
+      "reference": 0.672,
+      "fix": "Cite the source of each page's evidence by key (`source: [...]`).",
+      "unit": "share"
+    },
+    "marksPerPage": {
+      "say": "drawn marks that are not type, per content page",
+      "op": "min",
+      "target": 11,
+      "reference": 32,
+      "fix": "The pages are mostly type: draw the evidence - a chart, a scored table, figures - where words now carry the claim.",
+      "unit": "count",
+      "advise": false
+    },
+    "boxedShare": {
+      "say": "content pages whose body is mostly filled boxes and tinted panels",
+      "op": "report",
+      "$comment": "No reference recorded yet: measured so the next reading of the reference decks can set one.",
+      "unit": "share"
+    },
+    "structuralShare": {
+      "say": "pages that are navigation (cover, dividers, contents, closing statement) rather than content",
+      "op": "report",
+      "unit": "share"
+    }
+  }
+}

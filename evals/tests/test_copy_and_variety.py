@@ -34,7 +34,7 @@ const out = {
   unset: copyProblem(chart, undefined),
   appendix: copyProblem(chart, 'pre-read', { appendix: true }),
   summary: copyProblem({ id: 's', type: 'summary', form: 'agenda', title: 'T' }, 'pre-read'),
-  advised: copyAdvisories({ deck: { density: 'executive' }, pages: [chart, rich] }).map((f) => [f.id, f.code, f.severity]),
+  advised: copyAdvisories({ deck: { density: 'executive' }, pages: [chart, rich, { id: 'section-1', kind: 'section', title: 'The case' }] }).map((f) => [f.id, f.code, f.severity]),
 };
 console.log(JSON.stringify(out));
 """)

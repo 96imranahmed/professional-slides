@@ -183,6 +183,6 @@ export function logoFrame(box, width, height, { area = box.width * box.height * 
   let w = Math.sqrt(area * aspect), h = Math.sqrt(area / aspect);
   const shrink = Math.min(1, box.width / w, box.height / h);
   w *= shrink; h *= shrink;
-  const x = align === "right" ? box.x + box.width - w : box.x + (box.width - w) / 2;
+  const x = align === "right" ? box.x + box.width - w : align === "left" ? box.x : box.x + (box.width - w) / 2;
   return { x, y: box.y + (box.height - h) / 2, width: w, height: h };
 }

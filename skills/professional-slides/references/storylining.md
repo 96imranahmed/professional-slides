@@ -62,6 +62,23 @@ Read the source fully and collect what it measures: series over time, the whole 
 
 A page then prints the numbers by reference - an exhibit's `series: [{ "measure": "i-scores/score", "name": "Score" }]`, or `{{i-scores/score@A | 0}}` in any text - and the runtime writes them, so a number is typed once. A number typed on a page that matches no recorded value is advised (`NUMBER_UNTRACED`). Cite each source once in the pages file's `sources` registry and name it on the page by key (`source: ["benchmark"]`); the runtime writes the footer line from it, at the fullest form that fits.
 
+## Carry each claim with its evidence
+
+A well-made deck proves its claims on the page: about three pages in five are carried by a chart, a table or measured figures, one in ten by a diagram, and the rest by words, with an exhibit or a picture beside them where the reader needs to see the subject. A deck that asserts its claims draws them instead, as boxes and arrows, cards and icon rows, and reads as plain however much its layouts vary. The approval message counts what will carry each planned page (`Evidence:`), and a storyline under the bar is advised (`STORYLINE_EVIDENCE_THIN`, `STORYLINE_DIAGRAMS_MANY`) before a page is written.
+
+For each page, ask what a sceptic would need to see to believe its title, and draw that:
+
+| The claim | Its evidence |
+| --- | --- |
+| A result: faster, cheaper, more converted | The measure before and after, or against the alternative: two columns with the change bracketed, a line with the change marked, a bridge of what moved it |
+| A capability, or an option better than the others | A scorecard of every option the reader would name against the criteria that decide it, the subject's column highlighted |
+| A claim about customers or a market: many, growing, concentrated | The counts or shares behind it: ranked bars, a trend, a stacked composition |
+| A case or a reference | Its figures - the volume, the result, the time it took - beside the chart or table that proves them |
+| A plan or a commitment | A timeline or roadmap whose milestones carry their dates and measures |
+| How a system works, what happens when | A diagram: here the structure is the claim |
+
+Words alone are right where the claim is an argument - the summary, the case for a choice, the risks - and a diagram where the structure itself is what the reader must learn. A diagram that lists the parts of an offer or the steps of a pitch is a claim without its evidence: find the measure of what each part delivers and set it as figures or a scored table. Where no measure exists, say so in the storyline (`data: { status: "to-find" }`), narrow the title to what can be shown, or keep the page as an argument; never draw an assertion as if it were a finding.
+
 ## Titles
 
 Each title states the finding, not the topic: the subject, what it did, and by how much or against what - in two lines at most, about ten words as the norm. The period, population and unit go in the exhibit's heading or its column heads. A page takes a `subtitle` only where the deck the user gave as the style to follow sets a line under its titles; otherwise it has none.

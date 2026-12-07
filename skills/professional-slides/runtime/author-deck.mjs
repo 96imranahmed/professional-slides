@@ -235,6 +235,35 @@ export function sceneGateFindings(deck, python = pythonBin()) {
 }
 
 /**
+ * The deck read whole (gates/deck_census.py) against what well-made decks do across their pages: what carries the
+ * pages, how they are built, how charts and tables are finished. Every page gate reads one page, and a deck can pass
+ * all of them and still read as one page turned over. Advisory: each measure short of its bar is one finding, naming
+ * the pages it is about and what to draw instead. `{ ran, census, findings }`.
+ */
+export function deckCensus(deck, python = pythonBin()) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "author-census-"));
+  try {
+    const scene = path.join(dir, "scene.json");
+    writeFileSync(scene, JSON.stringify({ ...deck, manifest: undefined }));
+    const run = spawnSync(python, [fileURLToPath(new URL("./gates/deck_census.py", import.meta.url)), scene, "--json"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    if (run.error || run.status !== 0) return { ran: false, census: null, findings: [], reason: String(run.error?.message ?? run.stderr ?? `exit ${run.status}`).trim().split("\n").slice(-3).join(" ") };
+    const census = JSON.parse(run.stdout);
+    // A floor well-made decks clear without trying, never a number to raise: a count of devices is reported, not advised,
+    // and the advice changes what carries a page only where the claim asks for it. A rebuild told it drew too few kinds of
+    // mark added a pill column and a status column for the count.
+    const findings = census.short.filter((key) => census.measures[key].advise !== false).map((key) => {
+      const m = census.measures[key];
+      const pct = (v) => (m.unit === "share" && typeof v === "number" ? `${Math.round(v * 100)}%` : String(v));
+      const pages = m.pages ?? [];
+      return { code: "DECK_CENSUS_SHORT", measure: key, severity: "advisory", ...(pages.length ? { pages } : {}),
+        measured: { value: m.value, of: m.of, target: m.target, reference: m.reference },
+        repair: `Across the deck, ${m.say}: ${pct(m.value)} against ${m.op === "min" ? "at least" : "at most"} ${pct(m.target)}${m.reference != null ? ` (well-made decks: ${pct(m.reference)})` : ""}, a floor well-made decks clear without aiming at it. ${m.fix ?? ""} Change a page only where its claim asks for it, never to move the number.${pages.length ? ` Pages: ${pages.slice(0, 12).join(", ")}${pages.length > 12 ? ", ..." : ""}.` : ""}`.trim() };
+    });
+    return { ran: true, census, findings };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/**
  * Every finding on the deck, from one run: the pages that do not compile,
  * bind or compose, what the page gates and the scene's design checks say of
  * the composed pages, what the pages print between them (consistency_gates.mjs),
@@ -257,6 +286,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   add(unreadExhibitKeys(doc));
   add(bindingFindings);
   add(twoValueFindings(spec, composed.deck));
+  add(floatingStrips(composed.deck));
   for (const slide of [...(spec.slides || []), ...(spec.appendix || [])]) for (const note of slide?.pageType?.advisories ?? [])
     add([{ code: "PAGE_ADJUSTED", id: String(slide.id), severity: "advisory", repair: `${slide.id}: ${String(note).replace(/^PAGE_ADJUSTED:\s*/, "")}` }]);
   // A chart refused for what it shows says so by its own code (chart-sense.mjs, chart-line.mjs): the page composes, its chart compares nothing.
@@ -284,6 +314,9 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   const gates = composed.deck ? sceneGateFindings(composed.deck, python) : { ran: false, findings: [], advisories: [], reason: composed.error };
   add([...gates.findings, ...gates.advisories]);
   if (composed.deck) add(sceneDesignFindings(composed.deck));
+  // The deck read whole: only when the whole deck is asked about, since a page or two has no mix to measure.
+  const census = composed.deck && !pages ? deckCensus(composed.deck, python) : { ran: false, census: null, findings: [] };
+  add(census.findings);
   const assets = baseDir ? await assetFindings(spec, baseDir) : { statement: null, findings: [] };
   add(assets.findings);
   const about = (f) => [f.id, ...(f.pages || [])].filter((id) => id !== undefined && id !== null).map(String);
@@ -293,7 +326,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   // The pages that did not compile, bind or compose.
   const failedIds = new Set([...failed, ...composing].map((f) => f.id).filter((id) => id !== undefined && id !== null).map(String));
   return { spec, deck: composed.deck ?? null, composed, complete, failed, failedIds, blocking: listed.filter(isBlocker), advisories: listed.filter((f) => !isBlocker(f)),
-    gates: { ran: gates.ran, reason: gates.reason ?? null }, assets: assets.statement, revision: revisionStatement(spec, imported), readAsChanged: revised };
+    gates: { ran: gates.ran, reason: gates.reason ?? null }, census: census.census, assets: assets.statement, revision: revisionStatement(spec, imported), readAsChanged: revised };
 }
 
 /**
@@ -320,6 +353,32 @@ function twoValueFindings(spec, scene) {
 }
 
 /**
+ * A strip - steps, a timeline, a chevron run - drawn across the width it is given and only as tall as its one row, in a
+ * frame far taller: the page's arrangement gave it the commentary column's height, and it floats mid-band with air above
+ * and below (the column gates read a group centred in its column as set there on purpose). A process runs down such a
+ * frame on its own (registry-process.mjs); the rest are advised here, read off the composed page.
+ */
+const STRIPS = new Set(["process", "chevron-process", "timeline", "roadmap", "journey", "spectrum"]);
+const STRIP_FILL = 0.45, STRIP_FRAME = 240;
+function floatingStrips(scene) {
+  const out = [];
+  for (const slide of scene?.slides ?? []) {
+    for (const instance of slide.componentInstances ?? []) {
+      if (!STRIPS.has(instance.component) || !instance.frame || instance.frame.height < STRIP_FRAME) continue;
+      const drawn = (slide.nodes ?? []).filter((node) => String(node.id ?? "").includes(`${instance.id}:`) && node.frame);
+      if (!drawn.length) continue;
+      const top = Math.min(...drawn.map((node) => node.frame.y)), bottom = Math.max(...drawn.map((node) => node.frame.y + node.frame.height));
+      const fill = (bottom - top) / instance.frame.height;
+      if (fill >= STRIP_FILL) continue;
+      const id = String(slide.sourceSlideId ?? slide.id);
+      out.push({ code: "STRIP_FLOATS", id, severity: "advisory", measured: { drawn: Math.round(bottom - top), frame: Math.round(instance.frame.height) },
+        repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks, run it down the page beside its commentary where the form takes \`orientation: "down"\`, or pair it with the exhibit that proves it (\`panels/stack\`)` });
+    }
+  }
+  return out;
+}
+
+/**
  * An exhibit key nothing reads (form-fields.mjs unreadKeys), refused: read past, it was dropped without a word - the BA
  * deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` said nothing on 34 exhibits.
  */
@@ -331,12 +390,17 @@ function unreadExhibitKeys(doc) {
     // A labelled-rows block's exhibit names its own type, as one of `exhibits` does.
     const exhibits = [...(page.exhibit ? [[page.exhibit, "exhibit"]] : []), ...(page.exhibits || []).map((ex, i) => [ex, `exhibits[${i}]`]),
       ...(Array.isArray(page.blocks) ? page.blocks : []).map((block, i) => [block?.exhibit, `blocks[${i}].exhibit`]).filter(([ex]) => ex)];
+    // The schema that answers for the exhibit: its kind where `--schema` knows it; for a page's own exhibit drawn by a
+    // construction `--schema` does not take ("row", "metrics-over-exhibit"), the page's form; else every kind.
+    const known = exhibitKinds().kinds;
     for (const [exhibit, where] of exhibits) {
       const typed = where !== "exhibit" || exhibit?.type !== undefined;
+      const nameOf = (kind) => (known[kind] || typed ? kind : `${page.type}/${form}`);
+      const schemaOf = (kind) => (known[kind] ? kind : typed ? "kinds" : `${page.type}/${form}`);
       for (const { key, kind } of unreadKeys(exhibit, typed ? { kind: exhibit?.type } : { type: page.type, form })) {
         const hint = key === "marks" ? ` - a mark is written at the exhibit's top level (\`referenceLines\`, \`annotations\`, ...), not under \`marks\`, which only groups them in \`--schema\``
-          : ` - nothing reads it: \`node runtime/author-deck.mjs --schema ${kind}\` lists every field ${kind} reads, and a note of your own goes under a key that begins with \`$\``;
-        out.push({ code: "EXHIBIT_KEY_UNREAD", id: String(page.id), severity: "blocker", repair: `${page.id}: \`${where}.${key}\` is no field of ${kind}${hint}` });
+          : ` - nothing reads it: \`node runtime/author-deck.mjs --schema ${schemaOf(kind)}\` lists every field ${nameOf(kind)} reads, and a note of your own goes under a key that begins with \`$\``;
+        out.push({ code: "EXHIBIT_KEY_UNREAD", id: String(page.id), severity: "blocker", repair: `${page.id}: \`${where}.${key}\` is no field of ${nameOf(kind)}${hint}` });
       }
     }
   }

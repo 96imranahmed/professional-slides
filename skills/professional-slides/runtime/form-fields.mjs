@@ -346,7 +346,10 @@ function exhibitFields(kind) {
   const marks = Object.fromEntries(drawn(kind).filter((key) => MARKS[key] && !(own.options && key in own.options) && !(key in CHART)).map((key) => [key, MARKS[key]]));
   // The chart's and the axis's fields, less those the kind says in its own words (a model page's `type`).
   const labels = own.labels === true ? LABELS : Array.isArray(own.labels) ? Object.fromEntries(own.labels.map((key) => [key, LABELS[key]])) : {};
-  const shared = own.chart ? Object.fromEntries(Object.entries({ ...CHART, ...(own.axis ? AXIS : {}), ...labels }).filter(([key]) => !(own.options && key in own.options) && !(own.data && key in own.data))) : {};
+  // `focus` is drawn through what the chart marks a subject with - a highlighted member, a focus series, chosen points -
+  // so a chart that draws none (a pie, a donut, horizons) does not list it: the compose refuses it there.
+  const subject = ["focus", "highlights", "focusSeries"].some((key) => drawn(kind).includes(key));
+  const shared = own.chart ? Object.fromEntries(Object.entries({ ...CHART, ...(own.axis ? AXIS : {}), ...labels }).filter(([key]) => !(own.options && key in own.options) && !(own.data && key in own.data) && !(key === "focus" && !subject))) : {};
   return {
     ...defined({ ...own.data }), ...defined({ ...own.options }), ...(entry.note ? { note: entry.note } : {}), ...shared,
     ...(Object.keys(marks).length ? { marks } : {}),
@@ -444,5 +447,5 @@ export function exhibitKinds() {
     const entry = KINDS[t.forms[form]];
     return entry?.panels || ["hero-number", "metrics-over-exhibit", "photo-backdrop", "executive-summary", "two-up-contrast", "table-halves", "labelled-rows"].includes(t.forms[form]);
   }).map((form) => `${type}/${form}`)).join(", ");
-  return { kinds, typed, note: "a kind is drawn by the forms listed, its `type` set by the form; on a typed form each exhibit names its kind in `type` (chart.column, table, map, ...). `--schema <kind>` prints the fields a kind reads, `--schema <type>/<form>` a form's" };
+  return { kinds, typed, note: "a kind is drawn by the forms listed, its `type` set by the form; on a typed form each exhibit names its kind in `type` (chart.column, table, map, ...). `--schema <kind>` prints the fields a kind reads, `--schema <type>/<form>` a form's. The strips and bands with no page form of their own - journey, highlight-strip, icon-trends, speech, logo-collage, worksheet - are typed exhibits of a \`panels\` page too (references/drawing.md, Components without a page form)" };
 }

@@ -85,7 +85,8 @@ export function copyAdvisories(doc) {
 
 function copyFinding(page, density, { appendix = false } = {}) {
   const floor = COPY_FLOOR[density];
-  if (!floor || appendix || !page || EXEMPT_TYPES.has(page.type)) return null;
+  // A page with a `kind` - a section divider, a contents page - is the runtime's navigation, not a page of argument.
+  if (!floor || appendix || !page || page.kind !== undefined || EXEMPT_TYPES.has(page.type)) return null;
   const id = page.id ?? "page";
   if (page.type === NUMBERS) {
     const says = (page.points || []).length || [page.bar, page.rail, typeof page.takeaway === "string" ? page.takeaway : null].some((t) => typeof t === "string" && t.trim());

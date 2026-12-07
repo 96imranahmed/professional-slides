@@ -264,7 +264,7 @@ const STOP_BEFORE_RENDER = new Set(["PAGE_ADJUSTED"]);
  * wrong (one figure given two values), then the rest; typed numbers that match no recorded value are one line with the
  * pages, not one a page - on the A350F deck the one finding that mattered, NUMBERS_DISAGREE, sat among 30 of them.
  */
-const ADVISORY_ORDER = ["STORYLINE_TITLE_CHANGED", "NUMBERS_DISAGREE", "NUMBER_STALE", "WORDING_STALE", "STORYLINE_SHORT_PAGE"];
+const ADVISORY_ORDER = ["STORYLINE_TITLE_CHANGED", "NUMBERS_DISAGREE", "NUMBER_STALE", "WORDING_STALE", "DECK_CENSUS_SHORT", "STORYLINE_SHORT_PAGE"];
 export function rankedAdvisories(list) {
   const untraced = list.filter((f) => f.code === "NUMBER_UNTRACED");
   const rest = list.filter((f) => f.code !== "NUMBER_UNTRACED");
@@ -316,11 +316,24 @@ export async function compileWorkspace(work, { python: py = pythonBin(), doc = n
   return { authored, advisories, source };
 }
 
+/**
+ * The deck census in a few lines for the result: what carries the pages, and each measure held to a bar with the deck's
+ * value, the bar and the well-made decks' figure. The advisories name the pages; this is the deck at a glance.
+ */
+export function censusSummary(census) {
+  const held = Object.entries(census.measures).filter(([, m]) => m.applies || m.drift);
+  const show = (m, v) => (m.unit === "share" && typeof v === "number" ? `${Math.round(v * 100)}%` : v);
+  return { contentPages: census.contentPages, carriedBy: census.families,
+    short: census.short, drift: census.drift,
+    measures: Object.fromEntries(held.map(([key, m]) => [key, `${show(m, m.value)}${m.target != null ? ` (bar ${m.op === "min" ? ">=" : "<="} ${show(m, m.target)})` : ""}${m.reference != null ? ` · well-made ${show(m, m.reference)}` : ""}${m.meets === false ? " · SHORT" : m.drift ? " · DRIFT" : ""}`])) };
+}
+
 /** `check WORK`: the compile and the page gates, without emitting or rendering anything. */
 export async function checkWorkspace(work) {
   const compiled = await compileWorkspace(work);
   if (compiled.held) return compiled.held;
-  return complete({ stage: "compile", message: "Every page composes and passes its layout checks; nothing was rendered.", advisories: compiled.advisories });
+  return complete({ stage: "compile", message: "Every page composes and passes its layout checks; nothing was rendered.", advisories: compiled.advisories,
+    ...(compiled.authored.census ? { census: censusSummary(compiled.authored.census) } : {}) });
 }
 
 /** The rendered image of a page: by its place in the scene the build laid out, where a cover, a contents page or a
@@ -382,7 +395,7 @@ export async function buildWorkspace(work, out, { python: py = pythonBin(), doc 
   // buildOutcome); a browser that could not photograph the HTML is said, as an HTML build says it.
   const message = [status === "blocked" ? `The files were written for review, not for delivery: the build is blocked on ${(result.blockers || []).length} finding${(result.blockers || []).length === 1 ? "" : "s"}; fix them and build again.` : null, result.html?.renderSkipped].filter(Boolean).join(" ");
   return complete({ status, sourceHash: await fingerprint(work), artifacts: files, findings: result.blockers || [], advisories,
-    ...(message ? { message } : {}),
+    ...(message ? { message } : {}), ...(authored.census ? { census: censusSummary(authored.census) } : {}),
     checks: { mechanical: status === "complete" ? "passed" : "failed", rendering: result.status === "built-unrendered" ? "missing" : "ran", visual: "pending" },
     editability, uncertainties, result: path.join(path.resolve(out), "build-result.json") });
 }

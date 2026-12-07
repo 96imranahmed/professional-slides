@@ -12,6 +12,11 @@ import path from "node:path";
 import { PAGE_TYPES } from "../page-types.mjs";
 import { writeJsonWhole } from "../cli.mjs";
 import { pagesOf, readPagesFileSync } from "../pages-file.mjs";
+import { readFileSync } from "node:fs";
+
+// The figures the deck census holds a built deck to (gates/deck-targets.json), read here so the storyline is held to the
+// same bars before a page is written, when changing what carries a page costs a line.
+const DECK_TARGETS = JSON.parse(readFileSync(new URL("../gates/deck-targets.json", import.meta.url), "utf8")).measures;
 
 export const ROLES = Object.freeze(["opening", "setup", "finding", "closing", "appendix"]);
 const DENSITIES = ["live-pitch", "executive", "pre-read"];
@@ -31,6 +36,9 @@ const POINT_STYLES = ["lead-text", "lead-inline", "highlighted", "lead-bullets"]
 // Shapes whose count is a page's groups of words: callouts are capped by the frame, figures and the bare exhibit are not words.
 const GROUPED = new Set([...POINT_STYLES, "rows", "columns", "steps", "quotes", "paragraphs"]);
 
+// The placements a storyline page can settle before it is written: the advice it is given (a short chart's commentary
+// beside it) has to be something the storyline can record, or it is repeated through approval whatever the author does.
+const PLANNED_PLACEMENTS = ["beside", "beside-left", "below", "on-exhibit", "in-exhibit"];
 export const STORYLINE_SCHEMA = Object.freeze({
   type: "object", required: ["question", "answer", "reader", "sections", "alternative"],
   properties: {
@@ -51,6 +59,8 @@ export const STORYLINE_SCHEMA = Object.freeze({
         candidates: { type: "array", items: { type: "string" }, description: "for a chart: the charts that draw its comparison, best first" },
         data: { type: "object", required: ["status", "what"], properties: {
           status: { enum: ["found", "to-find", "derived"] }, what: { type: "string" }, source: { type: "string" } } },
+        commentary: { enum: PLANNED_PLACEMENTS, description: "where the page's words sit, where the plan settles it: beside or under a short chart; `--scaffold` writes it onto the page" },
+        picture: { type: "string", description: "what the page's photograph shows, where the page carries one beside or behind its words" },
         says: { type: "object", required: ["shape"], description: "the page's words, planned from its content: how many and in what shape", properties: {
           shape: { enum: Object.keys(SAYS_SHAPES) },
           count: { type: "integer", minimum: 1, description: "how many the content has - its reasons, risks, steps, statements - not a house number; required unless the shape is none" },
@@ -103,6 +113,8 @@ export function storylineProblems(storyline) {
       const says = page?.says;
       if (!says || typeof says !== "object" || !SAYS_SHAPES[says.shape]) problems.push(`${at}: \`says\` plans the page's words from its content: { shape: ${Object.keys(SAYS_SHAPES).join(" | ")}, count, of }`);
       else if (says.shape !== "none" && (!Number.isInteger(says.count) || says.count < 1)) problems.push(`${at}: \`says.count\` is how many ${text(says.of) ? says.of : "items"} the content has`);
+      if (page?.commentary !== undefined && !PLANNED_PLACEMENTS.includes(page.commentary)) problems.push(`${at}: \`commentary\` is one of ${PLANNED_PLACEMENTS.join(", ")}`);
+      if (page?.picture !== undefined && !text(page.picture)) problems.push(`${at}: \`picture\` says what the page's photograph shows`);
       const { name, form } = formOf(page?.type);
       if (!PAGE_TYPES[name] || !PAGE_TYPES[name].forms[form]) { problems.push(`${at}: \`type\` "${page?.type ?? ""}" is not a type/form from \`catalog\``); continue; }
       if (holdsData(page.type)) {
@@ -171,7 +183,7 @@ export function approvalMessage(storyline, deck = {}, written = []) {
   const r = storyline.reader;
   const lines = [`Storyline: ${body} page${body === 1 ? "" : "s"} (${parts.join(" · ")})${appendix ? ` + appendix of ${appendix}` : ""}. The build adds ${added.join(", ").replace(/, ([^,]*)$/, " and $1")}: ${total} pages in all, ${total + 1} if the deck carries photographs (a credits page).${unwritten}`,
     `Reader: ${r.audience} · knows: ${r.readerKnows} · for: ${r.decision} · read as: ${r.density}`,
-    `Question: ${storyline.question}`, `Answer: ${storyline.answer}`, ...[wordsTally(pages)].filter(Boolean), ""];
+    `Question: ${storyline.question}`, `Answer: ${storyline.answer}`, ...[evidenceTally(storyline), wordsTally(pages)].filter(Boolean), ""];
   let n = 0, a = 0, finding = 0;
   for (const section of storyline.sections) {
     const role = section.role ?? "finding";
@@ -215,9 +227,10 @@ export function approvalDetail(storyline) {
  * as empty bands after its pages were written.
  */
 export function shortPages(storyline) {
-  return storylinePages(storyline).filter((page) => isChart(page.type) && Number.isInteger(page.members) && page.members <= 3 && (page.series ?? 1) <= 1)
+  return storylinePages(storyline).filter((page) => isChart(page.type) && Number.isInteger(page.members) && page.members <= 3 && (page.series ?? 1) <= 1
+    && !["beside", "beside-left"].includes(page.commentary))
     .map((page) => ({ code: "STORYLINE_SHORT_PAGE", id: page.id, severity: "advisory",
-      repair: `${page.id}: ${page.members} member${page.members === 1 ? "" : "s"} in one series leave the page short: pair it with a second exhibit for the same claim (\`panels/row\`: a second cut, a table or figures beside it), plan its commentary beside it (\`commentary: "beside"\`), or add members or a second series` }));
+      repair: `${page.id}: ${page.members} member${page.members === 1 ? "" : "s"} in one series leave the page short: pair it with a second exhibit for the same claim (\`panels/row\`: a second cut, a table or figures beside it), plan its commentary beside it (\`commentary: "beside"\` on the storyline page), or add members or a second series` }));
 }
 
 /**
@@ -235,7 +248,7 @@ export function fewPictures(storyline, deck = {}) {
   const wanted = Math.max(1, Math.floor(pages.length / PAGES_PER_PICTURE));
   if (pictured + (cover ? 1 : 0) >= wanted) return [];
   return [{ code: "STORYLINE_PICTURES_FEW", severity: "advisory",
-    repair: `${pictured} of ${pages.length} pages plan a picture${cover ? ", and the cover a photograph" : ""}: where the subject can be seen, plan about ${wanted} - a \`picture\` page (picture-hero, picture-pair, picture-strip, photo-backdrop), a photograph beside a page's commentary (\`photo\`)${cover ? "" : ", a cover photograph (`deck.cover.image`)"} - each a \`{ search, alt }\` the build fetches` }];
+    repair: `${pictured} of ${pages.length} pages plan a picture${cover ? ", and the cover a photograph" : ""}: where the subject can be seen, plan about ${wanted} - a \`picture\` page (picture-hero, picture-pair, picture-strip, photo-backdrop), a photograph beside or behind a page's words (\`picture: "<what it shows>"\` on the storyline page)${cover ? "" : ", a cover photograph (`deck.cover.image`)"} - each a \`{ search, alt }\` the build fetches` }];
 }
 
 /**
@@ -316,6 +329,63 @@ export function thinPlans(storyline) {
     repair: `${thin.length} page${thin.length === 1 ? " plans" : "s plan"} no words but the exhibit's own (${thin.slice(0, 8).map((page) => page.id).join(", ")}${thin.length > 8 ? ", ..." : ""}), in a deck read alone: each needs what its evidence means for the reader's decision - the mechanism, the cause, the consequence - as points, a rail or a table's implication column, about 80 words or more (COPY_THIN at the check)` }];
 }
 
+/**
+ * What will carry a planned page, by its type and form, in the families the deck census reads off the built deck: a
+ * chart, a table, measured figures, a picture, a diagram or words. Panels hold two exhibits or more for one claim and
+ * count as charts; a scorecard, a lookup and a findings matrix are tables.
+ */
+const FAMILY_OF_TYPE = { lookup: "table", scorecard: "table", matrix: "table", numbers: "metrics", panels: "chart",
+  picture: "image", place: "diagram", mechanism: "diagram", schedule: "diagram",
+  parallel: "text", options: "text", argument: "text", statement: "text", summary: "text", reference: "text" };
+const FAMILY_OF_FORM = { "profiles/logos": "image", "profiles/people": "image", "profiles/logo-table": "table", "profiles/cards": "text",
+  "trend/model": "table", "ranking/aligned-bars": "chart", "composition/pictogram": "chart", "composition/radial-bars": "chart", "schedule/horizons": "chart" };
+export function plannedFamily(type) {
+  const { name, form } = formOf(type);
+  return FAMILY_OF_FORM[`${name}/${form}`] ?? (isChart(type) ? "chart" : FAMILY_OF_TYPE[name] ?? "text");
+}
+const EVIDENCE = new Set(["chart", "table", "metrics"]);
+// The pages the census reads as content: not the appendix, the closing statement or the agenda.
+const contentPlanned = (storyline) => storylinePages(storyline).filter((page) => {
+  const { name, form } = formOf(page.type);
+  return page.role !== "appendix" && name !== "statement" && !(name === "summary" && form === "agenda");
+});
+
+/** What will carry the deck's pages, in one line of the approval message, against what carries a well-made deck's. */
+function evidenceTally(storyline) {
+  const pages = contentPlanned(storyline);
+  if (!pages.length) return null;
+  const tally = new Map();
+  for (const page of pages) { const f = plannedFamily(page.type); tally.set(f, (tally.get(f) ?? 0) + 1); }
+  const evidence = pages.filter((page) => EVIDENCE.has(plannedFamily(page.type))).length;
+  const names = { chart: "charts", table: "tables", metrics: "figures", diagram: "diagrams", image: "pictures", text: "words alone" };
+  const share = DECK_TARGETS.evidenceShare;
+  return `Evidence: ${evidence} of ${pages.length} pages (${Math.round((100 * evidence) / pages.length)}%) carried by a chart, a table or figures; well-made decks ${Math.round(share.reference * 100)}%, held to ${Math.round(share.target * 100)}%. `
+    + `${[...tally].sort((a, b) => b[1] - a[1]).map(([f, n]) => `${names[f]} ${n}`).join(" · ")}.`;
+}
+
+/**
+ * A storyline whose claims are mostly asserted: under the census's bar of pages carried by a chart, a table or figures,
+ * or drawing more than twice the diagrams a well-made deck does. A sales deck built on the skill drew 38% of its pages
+ * as boxes and arrows against a well-made deck's 10%, and 13% as charts against 30%: its layouts varied, and it still
+ * read as plain, because what carried each page was a drawing of words. The diagram bar is the census's, twice a
+ * well-made deck's share. Said at the storyline with the pages to look at first, where choosing what carries a page
+ * costs a line.
+ */
+export function thinEvidence(storyline) {
+  const pages = contentPlanned(storyline);
+  const bar = DECK_TARGETS.evidenceShare, diagrams = DECK_TARGETS.diagramShare;
+  if (pages.length < bar.from) return [];
+  const asserted = pages.filter((page) => !EVIDENCE.has(plannedFamily(page.type)) && !["summary", "picture"].includes(formOf(page.type).name));
+  const drawn = pages.filter((page) => plannedFamily(page.type) === "diagram");
+  const evidence = pages.filter((page) => EVIDENCE.has(plannedFamily(page.type))).length;
+  const found = [];
+  if (evidence / pages.length < bar.target) found.push({ code: "STORYLINE_EVIDENCE_THIN", severity: "advisory", pages: asserted.map((page) => page.id),
+    repair: `${evidence} of ${pages.length} pages are carried by a chart, a table or figures; well-made decks carry ${Math.round(bar.reference * 100)}% and the deck is held to ${Math.round(bar.target * 100)}%. For each page that asserts a claim, name the evidence a sceptic would ask for and draw it: a result as the before-and-after measures (\`trend\`, \`bridge\`, \`ranking\`), a capability or option against criteria as a scorecard, a claim about customers or a market as the counts or shares behind it, a case as its figures beside the chart that proves them. Keep words or a diagram where the claim is an argument or a structure. Pages to look at first: ${asserted.slice(0, 10).map((page) => page.id).join(", ")}${asserted.length > 10 ? ", ..." : ""}` });
+  if (drawn.length / pages.length > diagrams.target) found.push({ code: "STORYLINE_DIAGRAMS_MANY", severity: "advisory", pages: drawn.map((page) => page.id),
+    repair: `${drawn.length} of ${pages.length} pages are diagrams (${Math.round((100 * drawn.length) / pages.length)}%; well-made decks draw about ${Math.round(diagrams.reference * 100)}%). A diagram is evidence only where the structure is the claim - how a system works, what happens when. Where it lists the parts of an offer or the steps of a pitch, the claim behind it wants its measure: what each part delivers, as figures or a scored table. Diagrams: ${drawn.slice(0, 10).map((page) => page.id).join(", ")}${drawn.length > 10 ? ", ..." : ""}` });
+  return found;
+}
+
 /** The pages file's pages, body and appendix. */
 // The pages as the deck is built from them, parts spliced in: a page written in a part is a written page.
 const writtenPages = (doc) => pagesOf(doc);
@@ -379,7 +449,7 @@ export async function showStoryline(work, results) {
   const detail = path.join(path.dirname(work.file), "storyline.md");
   await fs.writeFile(detail, approvalDetail(work.doc.storyline));
   const message = `${approvalMessage(work.doc.storyline, work.doc.deck, writtenPages(builtDoc(work)))}\n\nEach page's comparison, candidate charts, data and words: ${detail}`;
-  const advisories = [...shortPages(work.doc.storyline), ...uniformWords(work.doc.storyline), ...fewPictures(work.doc.storyline, work.doc.deck), ...thinPlans(work.doc.storyline), ...fewPairs(work.doc.storyline), ...alikeRuns(work.doc.storyline)];
+  const advisories = [...shortPages(work.doc.storyline), ...uniformWords(work.doc.storyline), ...fewPictures(work.doc.storyline, work.doc.deck), ...thinPlans(work.doc.storyline), ...fewPairs(work.doc.storyline), ...alikeRuns(work.doc.storyline), ...thinEvidence(work.doc.storyline)];
   const approved = work.doc.storyline.approval?.hash === storylineHash(work.doc.storyline);
   return approved ? results.complete({ message: "Approved; this is the version the user approved.", storyline: message, artifacts: [detail], ...(advisories.length ? { advisories } : {}) })
     : results.needed([{ kind: "storyline-approval", message,
@@ -421,7 +491,7 @@ export async function scaffoldStoryline(work, results) {
     if (!have.has(page.id)) {
       const { name, form } = formOf(page.type);
       const at = previous[list] === null ? 0 : lists[list].findIndex((p) => String(p.id) === previous[list]) + 1;
-      lists[list].splice(at, 0, { id: page.id, title: page.title, type: name, form });
+      lists[list].splice(at, 0, { id: page.id, title: page.title, type: name, form, ...(page.commentary ? { commentary: page.commentary } : {}) });
       written.push(page.id);
     }
     previous[list] = page.id;

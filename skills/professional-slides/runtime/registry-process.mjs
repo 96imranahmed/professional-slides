@@ -91,8 +91,11 @@ function processCeiling(frame, props, roadmap = false, sample = roadmap ? 360 : 
 // A frame taller than half its width - a process beside its commentary, or in
 // a panel - is a column, and a rail across it is a band in the middle of air:
 // the steps run down the column instead, each beside its marker, with the
-// stage's detail under its label.
-const VERTICAL_RATIO = 0.5;
+// stage's detail under its label. So does a frame the strip across would fill
+// less than STRIP_FILL of, where the column is no wider than one beside its
+// commentary: a five-step strip 130px tall in a 408px frame two pixels short
+// of half its width floated mid-band (the walkthrough page of a sales deck).
+const VERTICAL_RATIO = 0.5, STRIP_FILL = 0.45, STRIP_COLUMN = 900;
 
 /** The column: each stage's row as tall as its text (or its marker), the rows sharing what height is left between them. */
 function verticalLayout(frame, items, id) {
@@ -103,6 +106,11 @@ function verticalLayout(frame, items, id) {
   const stages = items.map((item) => stageTexts(item, textWidth, across));
   const rows = stages.map((stage) => Math.max(MARKER, stage.height)), between = v("space.3");
   return { gap, textWidth, stages, rows, between, natural: rows.reduce((sum, row) => sum + row, 0) + between * (rows.length - 1) };
+}
+
+/** Whether the stages fit down the frame, each row as tall as its text. */
+function fitsDown(frame, items, id) {
+  try { return verticalLayout(frame, items, id).natural <= frame.height; } catch { return false; }
 }
 
 function verticalProcessNodes({ id, frame, items, active }) {
@@ -132,6 +140,8 @@ function processNodes({ id, frame, props, roadmap = false, journey = false }) {
   const items = stagesOf(id, props);
   if (!roadmap && !journey && items.length >= 3 && frame.height > VERTICAL_RATIO * frame.width) return verticalProcessNodes({ id, frame, items, active: props.active });
   const L = processLayout(frame, { ...props, items }, { roadmap, journey, id });
+  if (!roadmap && !journey && items.length >= 3 && frame.width <= STRIP_COLUMN && L.natural < STRIP_FILL * frame.height && fitsDown(frame, items, id))
+    return verticalProcessNodes({ id, frame, items, active: props.active });
   if (L.natural > frame.height + 0.01) {
     const at = L.stages.findIndex((stage) => stage.height === L.tallest);
     throw new Error(`${id}: stage ${at + 1}, "${items[at].label}", needs ${Math.ceil(L.natural)}px with its marker and the frame has ${Math.floor(frame.height)}px; shorten its detail, use fewer stages so each is wider, or give the process more height`);
