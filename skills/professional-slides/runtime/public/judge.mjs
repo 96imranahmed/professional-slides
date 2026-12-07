@@ -29,8 +29,26 @@ export const RUBRIC = Object.freeze([
   "Blocks side by side start and end together; nothing is left stranded in a corner or against an edge.",
   "One takeaway is a statement, not a list of one; several parallel points are parallel on the page.",
   "The page does not repeat the arrangement of the pages either side of it where its content allows another.",
+  "Columns side by side are sized by what they carry: the exhibit takes the larger share where it holds the evidence, and a column of words is no wider than a comfortable line (about 60 to 75 characters) nor so narrow that each point runs past four lines.",
   "Where two candidates are equally good, the simpler one.",
 ]);
+
+// A candidate's score is the engine's cost for it (tasteful-layout): lower is better, and it measures only what a frame
+// can tell - overflow, cramped measures, unclaimed space, uneven blocks. Where every candidate costs the same the
+// measures do not separate them (a choice of column proportions often does not), and a row of equal scores reads as a
+// broken judge: the sheet says so instead, and the judge chooses by the rubric alone.
+const SAME = 0.005;
+export const scoreNote = (candidates) => {
+  const scores = candidates.map((candidate) => Number(candidate.score) || 0);
+  if (Math.max(...scores) - Math.min(...scores) < SAME) return () => "no measured difference: choose by eye";
+  return (candidate) => `cost ${candidate.score} (lower is better)`;
+};
+// The measures that tell the candidates apart, and only those: a column of zeros says nothing.
+export const telling = (candidates) => {
+  const names = new Set(candidates.flatMap((candidate) => Object.keys(candidate.measures)));
+  const differs = [...names].filter((name) => new Set(candidates.map((candidate) => candidate.measures[name] ?? 0)).size > 1);
+  return candidates.map((candidate) => ({ ...candidate, measures: Object.fromEntries(differs.map((name) => [name, candidate.measures[name] ?? 0])) }));
+};
 
 const pageOf = (slide) => String(slide.sourceSlideId ?? slide.id);
 /** A page's first decision still open: one the engine made between two or more drawable candidates that no judge has settled. */
@@ -96,17 +114,18 @@ export async function judgeWorkspace(work, out) {
   let at = 0;
   const requiredInputs = [];
   for (const entry of open) {
-    const candidates = entry.candidates.map(({ slide: _slide, label, score, ...measures }) => ({ label, score, measures, ...(render.renders ? { image: render.renders[at++] } : {}) }));
+    const candidates = telling(entry.candidates.map(({ slide: _slide, label, score, ...measures }) => ({ label, score, measures, ...(render.renders ? { image: render.renders[at++] } : {}) })));
+    const note = scoreNote(candidates), separated = note(candidates[0]) !== "no measured difference: choose by eye";
     let sheet = null;
     if (render.renders) {
       sheet = path.join(directory, `${entry.page}.png`);
       const layout = path.join(directory, `${entry.page}.sheet.json`);
       await writeJsonWhole(layout, { out: sheet, title: String(pageIn(source, entry.page)?.title ?? entry.page), subtitle: `${entry.decision.id}: the same content, set ${candidates.length} ways`, header: false,
-        tiles: candidates.map((candidate, nth) => ({ label: `${nth + 1}. ${candidate.label}`, note: nth ? `score ${candidate.score}` : `score ${candidate.score} (the engine's choice)`, images: [{ path: candidate.image }] })) });
+        tiles: candidates.map((candidate, nth) => ({ label: `${nth + 1}. ${candidate.label}`, note: nth ? note(candidate) : `${note(candidate)}; the engine's choice`, images: [{ path: candidate.image }] })) });
       await runProcess(pythonBin(), [path.join(runtime, "emit/contact_sheet.py"), layout]);
     }
     requiredInputs.push({ kind: "judgement", page: entry.page, decision: entry.decision.id, ...(sheet ? { sheet } : {}), candidates,
-      message: `Look at ${sheet ?? "the measures"} and choose the candidate that reads best for page ${entry.page}; the first is the engine's choice, and choosing it settles the decision.` });
+      message: `Look at ${sheet ?? "the measures"} and choose the candidate that reads best for page ${entry.page} by the rubric; the first is the engine's choice, and choosing it settles the decision. ${separated ? "Each score is the engine's cost for the candidate, lower is better; it cannot see the page, so the eye decides where they disagree." : "The engine's measures do not separate these candidates: nothing it can measure differs between them, so the choice is the eye's alone."}` });
   }
   // What was asked, kept beside the workspace: a recorded choice is filed with the measures it was chosen over (verdicts.jsonl).
   await fs.mkdir(path.join(work.root, "judgement"), { recursive: true });

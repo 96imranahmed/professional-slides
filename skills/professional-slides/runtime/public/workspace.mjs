@@ -43,11 +43,13 @@ export async function newWorkspace(dir, doc = null, { argument = null } = {}) {
   return openWorkspace(root);
 }
 /** The user's stored design answers, written into a new deck's keys it does not set; the stored file is only read. */
-export async function applyStoredPreferences(work) {
+export async function applyStoredPreferences(work, { designFile = null } = {}) {
   let prefs;
   try { prefs = readPreferences(); } catch (e) { return { line: `Stored preferences were not applied: ${e.message}`, set: [] }; }
   const { document, set } = applyToDeck(work.doc, deckKeys(prefs));
   if (set.length) { work.doc = document; await writeJsonWhole(work.file, work.doc); }
+  // Beside a design file, only what the stored answers added is theirs to report: the rest the file set.
+  if (designFile) return { line: set.length ? `Stored preferences filled what ${designFile} leaves unset: ${set.join(", ")}.` : `Stored preferences added nothing: ${designFile} sets every key they answer.`, set };
   return { line: [reuseLine(prefs), askLine(prefs)].filter(Boolean).join("\n"), set };
 }
 export async function openWorkspace(dir) {

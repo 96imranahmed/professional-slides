@@ -144,7 +144,7 @@ export function deckKeyProblems(deck) {
     const entry = DECK_KEYS[name];
     if (!entry) {
       const near = nearest(name, known);
-      problems.push(`\`${name}\` is not a deck-level key${near.length ? ` - did you mean ${near.map((k) => `\`${k}\` (${DECK_KEYS[k].about.split(/[:;.]/)[0]})`).join(" or ")}?` : ""} Nothing reads it, so what it says would be lost: \`node runtime/author-deck.mjs --schema deck\` lists every key \`deck\` takes with its type; a note of your own goes in \`brief\`, or under a key that begins with \`$\``);
+      problems.push(`\`${name}\` is not a deck-level key${near.length ? ` - did you mean ${near.map((k) => `\`${k}\` (${DECK_KEYS[k].about.split(/[:;.]/)[0]})`).join(" or ")}?` : ""} Nothing reads it, so what it says would be lost: \`catalog --type deck\` lists every key \`deck\` takes with its type; a note of your own goes in \`brief\`, or under a key that begins with \`$\``);
       continue;
     }
     if (!entry.accepts.some((kind) => KINDS[kind](value))) { problems.push(`\`${name}\` on \`deck\` is ${entry.type} - ${entry.about}; it was given ${kindOf(value)}`); continue; }

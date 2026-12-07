@@ -41,7 +41,7 @@ Each storyline page says what its words will be (`says`): their `shape`, how man
 | parallel items scanned by name - risks, options, segments | `rows` | `parallel/labelled-rows`, or a table with an implication column |
 | two sides - facts and implications, benefits and risks, now and next | `columns` | `options/compare`, or two exhibits in a `panels` `row` |
 | a sequence | `steps` | `mechanism/steps`, or points with `pointsStyle: "numbered"` |
-| what people said | `quotes` | `speech` beside the evidence, in a `panels` `row` |
+| what people said | `quotes` | a `quote-cluster` beside the evidence in a `panels` `row` (one to three quotes), or a page of up to five (`statement/quotes`); a `speech` is an exchange of two to four turns |
 | an argument read in full | `paragraphs` | `argument/memo` or `argument/sidebar` |
 | headline numbers | `figures` | `numbers/fact-grid` or `numbers/hero-number` |
 | nothing the chart does not say | `none` | the exhibit carries the page |

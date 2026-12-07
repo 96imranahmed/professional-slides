@@ -3,6 +3,16 @@
 import path from "node:path";
 import { parseCli, readJson, isMain } from "./cli.mjs";
 import { PAGE_TYPES, pageSchema } from "./page-types.mjs";
+import { deckSchema, deckKeyProblems } from "./deck-keys.mjs";
+
+/** A design file: deck-level keys (catalog --type deck), refused whole if any key is not one, before a workspace is made. */
+async function readDesignFile(file){
+  const design=await readJson(path.resolve(file));
+  if(!design||typeof design!=="object"||Array.isArray(design))throw new Error(`${file}: a design file is an object of deck-level keys (catalog --type deck)`);
+  const {schema:_s,id:_i,...keys}=design,problems=deckKeyProblems(keys);
+  if(problems.length)throw new Error(`${file}: ${problems.join("; ")}`);
+  return keys;
+}
 import { formFields } from "./form-fields.mjs";
 import { workedExamples } from "./author-deck.mjs";
 import { referenceExample } from "./reference-page.mjs";
@@ -21,11 +31,11 @@ const flag = (type="string") => ({type});
 export const COMMANDS = Object.freeze({
   setup: {args:0,usage:"setup --agent codex|claude|both [--scope user|project] [--renderer auto|powerpoint|libreoffice]",about:"Install a persistent agent skill and verify local rendering",flags:{agent:flag(),scope:flag(),renderer:flag()}},
   doctor: {args:0,usage:"doctor [--probe] [--renderer auto|powerpoint|libreoffice]",about:"Check local Office, Python and Poppler",flags:{probe:flag("boolean"),renderer:flag()}},
-  init: {args:1,usage:"init WORK",about:"Start a new deck: its pages wait for an approved storyline",flags:{}},
+  init: {args:1,usage:"init WORK [--design FILE]",about:"Start a new deck: its pages wait for an approved storyline. --design sets the deck's look from a file of deck-level keys (catalog --type deck), ahead of the stored preferences",flags:{design:flag()}},
   import: {args:1,usage:"import SOURCE --out WORK",about:"Keep a supplied deck, image or PDF and import its evidence",flags:{out:flag()}},
   storyline: {args:1,usage:"storyline WORK [--approve \"USER'S WORDS\" | --scaffold]",about:"Show the storyline for approval, record the user's reply, or write the approved pages",flags:{approve:flag(),scaffold:flag("boolean")}},
   inspect: {args:1,usage:"inspect WORK [--slide ID_OR_NUMBER]",about:"Read source pages, evidence and required authoring inputs",flags:{slide:flag()}},
-  catalog: {args:0,usage:"catalog [--type TYPE[/FORM]|house|storyline|sources] [--schema|--example]",about:"Discover registered capabilities, schemas and examples",flags:{type:flag(),schema:flag("boolean"),example:flag("boolean")}},
+  catalog: {args:0,usage:"catalog [--type TYPE[/FORM]|deck|house|storyline|sources] [--schema|--example]",about:"Discover registered capabilities, schemas and examples",flags:{type:flag(),schema:flag("boolean"),example:flag("boolean")}},
   edit: {args:1,usage:"edit WORK --file PATCH.json",about:"Apply content or design scoped page replacements",flags:{file:flag()}},
   options: {args:1,usage:"options WORK --slide ID_OR_NUMBER [--count 3] [--design SYSTEM] [--style PROFILE] [--no-fetch]",about:"Render distinct, content-preserving slide alternatives",flags:{slide:flag(),count:flag(),design:flag(),style:flag(),"no-fetch":flag("boolean")}},
   apply: {args:1,usage:"apply WORK --candidate ID",about:"Apply the exact saved candidate after freshness checks",flags:{candidate:flag()}},
@@ -72,6 +82,8 @@ export async function execute(argv) {
     if(v.schema&&v.example)throw new Error("Choose --schema or --example");
     if(v.type==="house")return complete({schemaDefinition:HOUSE_SCHEMA});
     if(v.type==="storyline")return complete({schemaDefinition:STORYLINE_SCHEMA});
+    // The deck-level keys (`deck` in the pages file): the house, identity, type, chrome, cover and density a deck takes.
+    if(v.type==="deck")return complete({schemaDefinition:deckSchema()});
     // The sources registry a page cites by key: research batches carry it, `insights --add` files it beside their part.
     if(v.type==="sources")return complete({schemaDefinition:pageSchema().properties.sources});
     const [type,form]=(v.type||"").split("/");
@@ -82,9 +94,12 @@ export async function execute(argv) {
     return complete({types:type?{[type]:PAGE_TYPES[type]}:Object.fromEntries(Object.entries(PAGE_TYPES).filter(([name])=>name!=="reference"))});
   }
   if(command==="init"){
-    const work=await newWorkspace(p[0],null,{argument:"new"});
-    const preferences=await applyStoredPreferences(work);
-    return complete({...await inspectWorkspace(work),...(preferences.line?{preferences:preferences.line}:{})});
+    // A design file the user supplies for this deck (a brand's colours, type and chrome) is this deck's answer: it is
+    // set first, and the stored preferences, a habit across decks, fill only what it leaves unset.
+    const design=v.design?await readDesignFile(v.design):null;
+    const work=await newWorkspace(p[0],design?{deck:{schema:"professional-slides.deck/v3",id:"deck",...design},pages:[]}:null,{argument:"new"});
+    const preferences=await applyStoredPreferences(work,{designFile:design?v.design:null});
+    return complete({...await inspectWorkspace(work),...(design?{design:`Set from ${v.design}: ${Object.keys(design).join(", ")}. Stored preferences fill only what it leaves unset; the design intake's questions it answers are not asked again.`}:{}),...(preferences.line?{preferences:preferences.line}:{})});
   }
   if(command==="import")return importSource(p[0],required(v.out,"out"));
   if(command==="style import")return importStyle(p[0],required(v.out,"out"));

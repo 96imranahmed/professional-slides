@@ -26,6 +26,13 @@ export const COPY_FLOOR = Object.freeze({ "pre-read": 80, executive: 50 });
  * its evidence pages so; past it, each further page is held to the floor.
  */
 export const ON_EXHIBIT_NOTES = 2, ON_EXHIBIT_WORDS = 12, ON_EXHIBIT_SHARE = 0.35;
+/**
+ * The floor is how much a page read alone usually needs to say what its evidence means, not a quota: a page refused at
+ * 79 words was padded to 80 with "along the way". A pre-read page is refused only well short of it - under this share
+ * of the floor, where it is a chart with a caption and nothing more - and advised between, where the test is whether
+ * it says its finding, the evidence and what follows, never whether it reaches the number.
+ */
+export const COPY_REFUSAL_SHARE = 0.75;
 /** A point or block shorter than this reads as a caption, not a finding (references/storylining.md: 20 to 40 words). */
 export const POINT_WORDS_MIN = 15;
 
@@ -88,7 +95,9 @@ export function pageCommentary(page) {
 
 /** The refusal a pre-read page earns for what it says, if any: `{ code, message }` or null. */
 export function copyProblem(page, density, { appendix = false, carried = null } = {}) {
-  return density === "pre-read" ? copyFinding(page, density, { appendix, carried }) : null;
+  if (density !== "pre-read") return null;
+  const found = copyFinding(page, density, { appendix, carried });
+  return found && (found.code !== "COPY_THIN" || found.words < COPY_FLOOR[density] * COPY_REFUSAL_SHARE) ? found : null;
 }
 
 /** Notes enough on a chart page set `on-exhibit` to carry it: two sentence callouts or more, saying enough between them. */
@@ -113,12 +122,18 @@ export function carriedAllowance(doc) {
 
 /** What an executive deck is advised of what its pages say: advisory findings, one a page held short. */
 export function copyAdvisories(doc) {
-  if (doc?.deck?.density !== "executive") return [];
+  const density = doc?.deck?.density;
+  if (density !== "executive" && density !== "pre-read") return [];
   const pages = [...(doc.pages || []).map((page) => [page, false]), ...(doc.appendix || []).map((page) => [page, true])];
   const carried = carriedAllowance(doc);
-  return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, "executive", { appendix, carried });
-    return found ? [{ code: found.code, id: page.id, severity: "advisory", ...(found.words !== undefined ? { measured: found.words } : {}), repair: found.message }] : []; });
+  return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, density, { appendix, carried });
+    // A pre-read is advised only what it is not refused (copyProblem): a page a little under the floor.
+    if (!found || (density === "pre-read" && (found.code !== "COPY_THIN" || found.words < COPY_FLOOR[density] * COPY_REFUSAL_SHARE))) return [];
+    const message = density === "pre-read" ? nearMiss(page.id ?? "page", found.words, COPY_FLOOR[density]) : found.message;
+    return [{ code: found.code, id: page.id, severity: "advisory", ...(found.words !== undefined ? { measured: found.words } : {}), repair: message }]; });
 }
+
+const nearMiss = (id, count, floor) => `${id}: says ${count} words of commentary, a little under the ${floor} a page read alone usually carries. Read it as the reader will, without you: if it says what the exhibit shows, why, and what follows for their decision, it is complete - leave it, and never add words to reach the number. If one of those is missing, write that one (COPY_THIN)`;
 
 function copyFinding(page, density, { appendix = false, carried = null } = {}) {
   const floor = COPY_FLOOR[density];

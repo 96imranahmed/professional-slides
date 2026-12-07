@@ -5,7 +5,7 @@ deck-level keys". An author recorded which storyline template the deck followed
 under a key of their own, `template`, which the runtime already read as the
 path of a house profile - and learnt so from the composer ("template must name
 a house profile .json"). One table (runtime/deck-keys.mjs) now lists every key
-with its type and what it is for; `--schema deck` prints it, the pages file's
+with its type and what it is for; `catalog --type deck` prints it, the pages file's
 schema embeds it, and the compile refuses a key it does not hold, naming the
 keys nearest it.
 """
@@ -70,7 +70,7 @@ console.log(JSON.stringify({ clean: deckKeyProblems({ ...base, design: 'consulti
         self.assertEqual(len(result["typo"]), 2)
         self.assertIn("did you mean `readerKnows`", result["typo"][0])
         self.assertIn("did you mean `audience`", result["typo"][1])
-        self.assertIn("--schema deck", result["typo"][0])
+        self.assertIn("catalog --type deck", result["typo"][0])
         self.assertEqual(len(result["unknown"]), 1)
         self.assertIn("`storylineTemplate` is not a deck-level key", result["unknown"][0])
         # The key the run collided with: said at the compile, with where the author's own note goes.

@@ -122,6 +122,11 @@ export function storylineProblems(storyline) {
       if (!PAGE_TYPES[name] || !PAGE_TYPES[name].forms[form]) { problems.push(`${at}: \`type\` "${page?.type ?? ""}" is not a type/form from \`catalog\``); continue; }
       if (PLANNED_PLACEMENTS.includes(page?.commentary) && !placementsOf(name, form).includes(page.commentary))
         problems.push(`${at}: a ${name}/${form} page takes \`commentary\` ${placementsOf(name, form).join(", ")}, not "${page.commentary}"`);
+      // What people said is drawn as quotes (a quote-cluster, or a speech of two to four turns), and only a page that
+      // sets exhibits side by side or is made of quotes draws one: planned as a chart page's commentary, the quote had
+      // nowhere to go until the build refused it.
+      if (page?.says?.shape === "quotes" && name !== "panels" && !(name === "statement" && form === "quotes"))
+        problems.push(`${at}: quotes are drawn as an exhibit of their own: plan the page as \`panels/row\` (the evidence and a \`quote-cluster\` side by side) or \`statement/quotes\`, not ${name}/${form}`);
       if (holdsData(page.type)) {
         if (!text(page.compares)) problems.push(`${at}: \`compares\` names what the exhibit sets against what`);
         if (!page.data || !["found", "to-find", "derived"].includes(page.data.status) || !text(page.data.what)) problems.push(`${at}: \`data\` is { status: found | to-find | derived, what, source }`);
@@ -177,7 +182,7 @@ export function approvalMessage(storyline, deck = {}, written = []) {
   const parts = [count("opening") && `${count("opening")} opening`, count("setup") && `${count("setup")} setup`,
     `${count("finding")} in ${findings.length} section${findings.length === 1 ? "" : "s"}`, count("closing") && `${count("closing")} closing`].filter(Boolean);
   // The pages the build draws besides the argument: the cover, a contents page and a divider a section where the deck
-  // draws them, an appendix divider, and a credits page once a photograph is used. The A350F deck planned 100 and got 101.
+  // draws them, an appendix divider, and a credits page once a picture whose licence asks for credit (CC BY) is used. The A350F deck planned 100 and got 101.
   const dividers = drawsContents(storyline, deck) ? dividedSections(storyline).length : 0;
   const added = ["the cover", dividers && "a contents page", dividers && `${dividers} section dividers`, appendix && "an appendix divider"].filter(Boolean);
   const total = body + appendix + 1 + (dividers ? dividers + 1 : 0) + (appendix ? 1 : 0);
@@ -186,7 +191,7 @@ export function approvalMessage(storyline, deck = {}, written = []) {
   const held = written.filter((p) => p.kind === "section").length;
   const unwritten = written.length && held < dividers ? ` The pages file holds ${held ? `${held} of the ${dividers} section dividers` : `none of the ${dividers} section dividers yet`}: \`storyline WORK --scaffold\` writes ${held ? `the other ${dividers - held}` : "them"}; until then the build draws only the dividers the pages file holds.` : "";
   const r = storyline.reader;
-  const lines = [`Storyline: ${body} page${body === 1 ? "" : "s"} (${parts.join(" · ")})${appendix ? ` + appendix of ${appendix}` : ""}. The build adds ${added.join(", ").replace(/, ([^,]*)$/, " and $1")}: ${total} pages in all, ${total + 1} if the deck carries photographs (a credits page).${unwritten}`,
+  const lines = [`Storyline: ${body} page${body === 1 ? "" : "s"} (${parts.join(" · ")})${appendix ? ` + appendix of ${appendix}` : ""}. The build adds ${added.join(", ").replace(/, ([^,]*)$/, " and $1")}: ${total} pages in all, ${total + 1} if a photograph's licence asks to be credited (a credits page, for CC BY pictures; the user's own and licence-free pictures need none).${unwritten}`,
     `Reader: ${r.audience} · knows: ${r.readerKnows} · for: ${r.decision} · read as: ${r.density}`,
     `Question: ${storyline.question}`, `Answer: ${storyline.answer}`, ...[evidenceTally(storyline), wordsTally(pages)].filter(Boolean), ""];
   let n = 0, a = 0, finding = 0;
@@ -336,8 +341,13 @@ export function uniformPlacements(storyline) {
   const [placement, count] = [...tally].sort((a, b) => b[1] - a[1])[0];
   if (count <= planned.length * PLACEMENT_SHARE) return [];
   const alone = (tally.get("on-exhibit") ?? 0) + (tally.get("in-exhibit") ?? 0);
+  // The bar as counts, and the mix as it stands: told only that one placement had too many, a storyline moved them all
+  // to the next placement and was told the same of that one.
+  const most = Math.floor(planned.length * PLACEMENT_SHARE), third = Math.round(planned.length / 3);
+  const mix = [...tally].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${n}`).join(", ");
   return [{ code: "STORYLINE_PLACEMENT_UNIFORM", severity: "advisory", pages: planned.filter((page) => page.commentary === placement).map((page) => page.id),
-    repair: `${count} of ${planned.length} exhibit pages plan their words ${placement}; well-made decks set about a third beside the exhibit and a third on the exhibit alone (${alone} here). Plan each page's placement from what its words do: notes on the marks they explain (\`on-exhibit\`), a table's own implication column (\`in-exhibit\`), the lead-in read before the exhibit (\`beside-left\`), the findings the whole exhibit supports under it (\`below\`), or a column beside it holding what the exhibit cannot show - figures, a quote, a second exhibit as well as points` }];
+    measured: { placement, count, of: planned.length, most, mix: Object.fromEntries(tally) },
+    repair: `${count} of ${planned.length} exhibit pages plan their words ${placement} (${mix}); no one placement should take more than ${most}. Well-made decks set about ${third} of ${planned.length} beside the exhibit, about ${third} on the exhibit alone (${alone} here), and the rest under it, to its left or across two exhibits paired: move the ${count - most} or more whose words do something else to the placement that fits them, not all to one. Plan each page's placement from what its words do: notes on the marks they explain (\`on-exhibit\`), a table's own implication column (\`in-exhibit\`), the lead-in read before the exhibit (\`beside-left\`), the findings the whole exhibit supports under it (\`below\`), or a column beside it holding what the exhibit cannot show - figures, a quote, a second exhibit as well as points` }];
 }
 
 /**
