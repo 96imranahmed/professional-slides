@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PAGE_TYPES } from "../page-types.mjs";
+import { PAGE_TYPES, COMMENTARY, placementsOf } from "../page-types.mjs";
 import { writeJsonWhole } from "../cli.mjs";
 import { pagesOf, readPagesFileSync } from "../pages-file.mjs";
 import { ON_EXHIBIT_SHARE } from "../copy-floor.mjs";
@@ -39,7 +39,9 @@ const GROUPED = new Set([...POINT_STYLES, "rows", "columns", "steps", "quotes", 
 
 // The placements a storyline page can settle before it is written: the advice it is given (a short chart's commentary
 // beside it) has to be something the storyline can record, or it is repeated through approval whatever the author does.
-const PLANNED_PLACEMENTS = ["beside", "beside-left", "below", "on-exhibit", "in-exhibit"];
+// Every placement a page can take; each page is held to those its own type and form draw (placementsOf), so a plan
+// cannot settle on one its page will refuse.
+const PLANNED_PLACEMENTS = Object.keys(COMMENTARY);
 export const STORYLINE_SCHEMA = Object.freeze({
   type: "object", required: ["question", "answer", "reader", "sections", "alternative"],
   properties: {
@@ -118,6 +120,8 @@ export function storylineProblems(storyline) {
       if (page?.picture !== undefined && !text(page.picture)) problems.push(`${at}: \`picture\` says what the page's photograph shows`);
       const { name, form } = formOf(page?.type);
       if (!PAGE_TYPES[name] || !PAGE_TYPES[name].forms[form]) { problems.push(`${at}: \`type\` "${page?.type ?? ""}" is not a type/form from \`catalog\``); continue; }
+      if (PLANNED_PLACEMENTS.includes(page?.commentary) && !placementsOf(name, form).includes(page.commentary))
+        problems.push(`${at}: a ${name}/${form} page takes \`commentary\` ${placementsOf(name, form).join(", ")}, not "${page.commentary}"`);
       if (holdsData(page.type)) {
         if (!text(page.compares)) problems.push(`${at}: \`compares\` names what the exhibit sets against what`);
         if (!page.data || !["found", "to-find", "derived"].includes(page.data.status) || !text(page.data.what)) problems.push(`${at}: \`data\` is { status: found | to-find | derived, what, source }`);

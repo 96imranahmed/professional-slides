@@ -55,7 +55,15 @@ function exhibitText(exhibit) {
   if (typeof exhibit.caption === "string") out.push(exhibit.caption);
   for (const note of [...(exhibit.annotations || []), ...(exhibit.changeAnnotations || [])]) if (typeof note?.text === "string") out.push(note.text); else if (typeof note?.label === "string") out.push(note.label);
   // Items that carry a sentence: icon rows, cards, timeline stages, steps.
-  for (const item of exhibit.items || []) if (item && typeof item === "object" && typeof item.text === "string" && words(item.text) >= 4) out.push(item.text);
+  // An item's bullets count as its cells do, a line of four words or more: a card's "Inbound, outbound and batch calls"
+  // is read as what the card says; "Voice" is its label.
+  for (const item of exhibit.items || []) {
+    if (!item || typeof item !== "object") continue;
+    for (const said of [item.text, item.quote]) if (typeof said === "string" && words(said) >= 4) out.push(said);
+    for (const bullet of Array.isArray(item.points) ? item.points : []) out.push(...pointText(bullet).filter((text) => words(text) >= 4));
+  }
+  // What a customer said is what the page argues from, quoted.
+  for (const voice of exhibit.quotes || []) { const said = typeof voice === "string" ? voice : voice?.quote ?? voice?.text; if (typeof said === "string") out.push(said); }
   for (const side of [exhibit.left, exhibit.right]) if (side && typeof side === "object") out.push(...(side.points || []).flatMap(pointText), ...(typeof side.text === "string" ? [side.text] : []));
   for (const row of exhibit.rows || []) {
     const cells = Array.isArray(row) ? row : Array.isArray(row?.cells) ? row.cells : [];

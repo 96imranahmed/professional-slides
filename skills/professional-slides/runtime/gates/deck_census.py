@@ -41,6 +41,7 @@ PICTURE_COMPONENTS = {"image-frame"}
 TEXT_COMPONENTS = {
     "bullet-list", "paragraph", "callout", "insight", "side-statement", "evidence-note", "status-list",
     "icon-rows", "arrow-rows", "capsules", "highlight-strip", "content-rail", "footnote", "chart-title",
+    "cards", "quote-cluster", "speech",
 }
 # Containers and furniture: they hold the page's content and are not it.
 FRAME_COMPONENTS = {"section", "section-boundary", "panel", "connector", "exhibit-link", "page-number", "slide-chrome", "logo", "icon"}

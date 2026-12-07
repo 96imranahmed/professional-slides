@@ -425,7 +425,18 @@ export function formFields(type, form) {
  * The fields one exhibit kind reads, as a typed exhibit writes them (`{ type: "chart.column", ... }` in a panel, a hero
  * number's proof): `{ kind, drawnBy, exhibit }`, or null for a name that is no exhibit kind.
  */
+// The strips and bands with no page form of their own, set as a typed exhibit of a `panels` page. Their fields are read
+// off the component's own sample, with every string shortened to its placeholder, so `--schema speech` says what to write.
+export const PANEL_STRIPS = Object.freeze(["journey", "highlight-strip", "icon-trends", "speech", "logo-collage", "worksheet"]);
+const stripShape = (value) => (typeof value === "string" ? (value.startsWith("data:") ? "<picture>" : value)
+  : Array.isArray(value) ? value.slice(0, 1).map(stripShape) : value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !["dataUri", "mediaVariants", "media"].includes(key)).map(([key, v]) => [key, stripShape(v)])) : value);
 export function kindFields(kind) {
+  if (PANEL_STRIPS.includes(kind) && REGISTRY.get(kind)) {
+    const component = REGISTRY.get(kind);
+    return { kind, drawnBy: "no form of its own: a typed exhibit of a `panels` page (`{ type: \"" + kind + "\", ... }` among its `exhibits`)",
+      exhibit: { type: kind, ...stripShape(component.sample ?? {}) }, ...(component.guidance ? { guidance: component.guidance } : {}) };
+  }
   const entry = KINDS[kind];
   if (!entry || entry.page || entry.panels) return null;
   return { kind, drawnBy: exhibitKinds().kinds[kind], exhibit: exhibitFields(kind) };

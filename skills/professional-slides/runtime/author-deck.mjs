@@ -362,6 +362,10 @@ function twoValueFindings(spec, scene) {
  */
 const STRIPS = new Set(["process", "chevron-process", "timeline", "roadmap", "journey", "spectrum"]);
 const STRIP_FILL = 0.45, STRIP_FRAME = 240;
+// How each strip runs down the page, where it can: a timeline and a roadmap take `orientation: "down"`; a process turns
+// down on its own beside its commentary. A chevron row, a journey and a spectrum read across only.
+const RUNS_DOWN = { timeline: "run it down the page beside its commentary (`orientation: \"down\"`)", roadmap: "run it down the page beside its commentary (`orientation: \"down\"`)",
+  process: "set its commentary beside it (`commentary: \"beside\"`), where the process runs down the column on its own" };
 function floatingStrips(scene) {
   const out = [];
   for (const slide of scene?.slides ?? []) {
@@ -374,7 +378,7 @@ function floatingStrips(scene) {
       if (fill >= STRIP_FILL) continue;
       const id = String(slide.sourceSlideId ?? slide.id);
       out.push({ code: "STRIP_FLOATS", id, severity: "advisory", measured: { drawn: Math.round(bottom - top), frame: Math.round(instance.frame.height) },
-        repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks, run it down the page beside its commentary where the form takes \`orientation: "down"\`, or pair it with the exhibit that proves it (\`panels/stack\`)` });
+        repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks, ${RUNS_DOWN[instance.component] ?? "set its words under it rather than beside it so the strip takes the page's width"}, or pair it with the exhibit that proves it (\`panels/stack\`)` });
     }
   }
   return out;

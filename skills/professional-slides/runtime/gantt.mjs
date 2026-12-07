@@ -175,13 +175,19 @@ export function ganttNodes({ id, frame, props }) {
       nodes.push(shapePrimitive({ id: rid + `:milestone-${k}`, role: "gantt-milestone", geometry: "diamond", frame: { x: mx - size / 2, y: mid - size / 2, width: size, height: size }, style: { fill: ACCENT, stroke: WHITE, lineWidth: token("line.hairline"), radius: token("radius.none") }, data: { row: r, at: ms.at } }));
       if (ms.label) {
         const lm = measure(ms.label, L.cell * 2, "type.label", false);
-        const fits = mx + size / 2 + v("space.1") + lm.width <= gridRight;
-        const lx2 = fits ? mx + size / 2 + v("space.1") : mx - size / 2 - v("space.1") - L.cell * 2;
+        // After the diamond where the grid has the room and the row's own bar is not under the words; else before it; a
+        // grey label set across a filled bar cannot be read, so one with no clear side is set on the bar in its ink.
+        const onBar = (a, b) => a < bx + bw - 1 && b > bx + 1;
+        const afterX = mx + size / 2 + v("space.1"), beforeRight = mx - size / 2 - v("space.1");
+        const roomAfter = afterX + lm.width <= gridRight, clearAfter = !onBar(afterX, afterX + lm.width), clearBefore = !onBar(beforeRight - lm.width, beforeRight) && beforeRight - lm.width >= x0;
+        const fits = roomAfter && (clearAfter || !clearBefore);
+        const lx2 = fits ? afterX : beforeRight - L.cell * 2;
         // A label set after its diamond takes the room up to the grid's
         // edge and no more: on the last period two cells' width ran its box
         // off the slide though the words themselves fitted.
         const width = fits ? Math.min(L.cell * 2, gridRight - lx2) : L.cell * 2;
-        nodes.push(text(rid + `:milestone-label-${k}`, "gantt-milestone-label", { x: lx2, y: mid - lm.height / 2, width }, lm, style("type.label", GREY, false, fits ? "left" : "right"), { row: r }));
+        const across = fits ? !clearAfter : !clearBefore;
+        nodes.push(text(rid + `:milestone-label-${k}`, "gantt-milestone-label", { x: lx2, y: mid - lm.height / 2, width }, lm, style("type.label", across ? onFill(fill) : GREY, across, fits ? "left" : "right"), { row: r }));
       }
     });
     nodes.push(rule(rid + ":rule", lx, y + h, gridRight, y + h));

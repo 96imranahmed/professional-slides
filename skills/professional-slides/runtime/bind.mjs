@@ -135,7 +135,11 @@ export function withPlaceholders(page) {
  * `"0,0"`, `"0.0% | abs"`.
  */
 export function readFormat(format) {
-  const [pattern = "", ...modifiers] = String(format ?? "").split("|").map((part) => part.trim());
+  const [written = "", ...modifiers] = String(format ?? "").split("|").map((part) => part.trim());
+  // The spreadsheet's thousands pattern ("#,##0", "#,##0.0") is the same number as "0,0": read it so, rather than print
+  // "#,##" before the digits. A "#" left after that is a placeholder nothing here reads.
+  const pattern = written.replace(/#,##0/g, "0,0");
+  if (pattern.includes("#")) return `the format "${written}" uses "#", which is not read here: write the digits as 0, 0.0 or 0,0 (with a thousands separator), with what is printed round them ("+0.0%", "CHF 0.0bn", "0,0")`;
   const read = { sign: false, prefix: "", grouped: false, decimals: null, suffix: "", abs: false, factor: 1, modifiers: modifiers.filter(Boolean) };
   if (pattern) {
     const m = PATTERN.exec(pattern);

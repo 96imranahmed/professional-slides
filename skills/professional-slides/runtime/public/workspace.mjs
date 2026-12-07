@@ -35,7 +35,7 @@ export async function newWorkspace(dir, doc = null, { argument = null } = {}) {
   if (await readJson(path.join(root, "project.json"), { optional: true })) throw new Error(`Workspace already exists: ${root}`);
   const pages = "deck.pages.json";
   // Never overwrite an unrelated file in a nonempty task folder.
-  await fs.writeFile(path.join(root, pages), JSON.stringify(doc || { deck: { schema: "professional-slides.deck/v3", id: "deck", contents: false }, pages: [] }, null, 2) + "\n", { flag: "wx" });
+  await fs.writeFile(path.join(root, pages), JSON.stringify(doc || { deck: { schema: "professional-slides.deck/v3", id: "deck" }, pages: [] }, null, 2) + "\n", { flag: "wx" });
   // A workspace `init` starts is a new argument: its pages wait for an approved storyline (storyline.mjs).
   await writeJsonWhole(path.join(root, "project.json"), { schema: "professional-slides.project/v1", pages, ...(argument ? { argument } : {}) });
   // The insight log the research fills, so the first `check` reads it rather than finding nothing (SKILL.md step 4).
