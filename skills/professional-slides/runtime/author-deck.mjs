@@ -289,6 +289,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   add(bindingFindings);
   add(twoValueFindings(spec, composed.deck));
   add(floatingStrips(composed.deck));
+  add(emptyFeet(composed.deck));
   for (const slide of [...(spec.slides || []), ...(spec.appendix || [])]) for (const note of slide?.pageType?.advisories ?? [])
     add([{ code: "PAGE_ADJUSTED", id: String(slide.id), severity: "advisory", repair: `${slide.id}: ${String(note).replace(/^PAGE_ADJUSTED:\s*/, "")}` }]);
   // A chart refused for what it shows says so by its own code (chart-sense.mjs, chart-line.mjs): the page composes, its chart compares nothing.
@@ -380,6 +381,30 @@ function floatingStrips(scene) {
       out.push({ code: "STRIP_FLOATS", id, severity: "advisory", measured: { drawn: Math.round(bottom - top), frame: Math.round(instance.frame.height) },
         repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks, ${RUNS_DOWN[instance.component] ?? "set its words under it rather than beside it so the strip takes the page's width"}, or pair it with the exhibit that proves it (\`panels/stack\`)` });
     }
+  }
+  return out;
+}
+
+/**
+ * A page whose content stops well short of its body: every page starts on one top line (planner.mjs), so a page short
+ * of content shows it as an empty foot, where centred it showed as a band under the title. Past a third of the body
+ * the page is short of content, not set badly: the exhibit has reached the most height it reads at (a table's capped
+ * rows, a list's loosest gap), and the repair is the page's, not the engine's.
+ */
+export const FOOT_EMPTY = 1 / 3;
+export function emptyFeet(scene) {
+  const out = [];
+  for (const slide of scene?.slides ?? []) {
+    const body = slide.contentFrame;
+    if (!body || !slide.pageTemplate || (slide.nodes ?? []).some((node) => /^(agenda|divider|cover)/.test(String(node.role ?? "")))) continue;
+    const inside = (slide.nodes ?? []).filter((node) => node.frame && Number.isFinite(node.frame.height) && node.role !== "slide-chrome"
+      && node.frame.y >= body.y - 1 && node.frame.y + node.frame.height <= body.y + body.height + 1);
+    if (!inside.length) continue;
+    const foot = body.y + body.height - Math.max(...inside.map((node) => node.frame.y + node.frame.height));
+    if (foot / body.height <= FOOT_EMPTY) continue;
+    const id = String(slide.sourceSlideId ?? slide.id), share = Math.round((100 * foot) / body.height);
+    out.push({ code: "PAGE_FOOT_EMPTY", id, severity: "advisory", measured: { foot: Math.round(foot), body: Math.round(body.height) },
+      repair: `${id}: the content stops ${Math.round(foot)}px short of the body's foot, ${share}% of the page left empty under it. The exhibit is as tall as it reads well; the page is short of content. Give the exhibit what it lacks (more rows or stages, a measure per row, a chart of the numbers it states), set the points under it rather than beside it so it takes the width, or fold the page into its neighbour` });
   }
   return out;
 }

@@ -81,11 +81,20 @@ function processLayout(frame, props, { roadmap = false, journey = false, id = "p
 // The frame a strip can use is held to a quarter more than its sample height, or its natural height where that is more:
 // a rail drawn in proportion to a taller frame only opens a band of air above it and another under the labels; past
 // that the page keeps the rest as its bottom margin.
+// A process set down a column (`verticalLayout`) is a list of stages, and grows as a column of points does: its rows
+// open apart as far as the page's loosest gap (`space.loose`) between them. Held to a strip's height, five stages down
+// a column beside their commentary stopped two-thirds of the way down the page over an empty foot.
 function processCeiling(frame, props, roadmap = false, sample = roadmap ? 360 : 280, journey = false) {
   if (!Number.isFinite(frame.width)) return null;
   let natural;
   try { natural = processLayout(frame, props, { roadmap, journey }).natural; } catch { return null; }
-  return Math.ceil(Math.max(natural + 1, sample * 1.25));
+  const strip = Math.ceil(Math.max(natural + 1, sample * 1.25));
+  if (roadmap || journey || !Number.isFinite(frame.height)) return strip;
+  let items;
+  try { items = stagesOf("process", props); } catch { return strip; }
+  const down = items.length >= 3 && (frame.height > VERTICAL_RATIO * frame.width || (frame.width <= STRIP_COLUMN && natural < STRIP_FILL * frame.height));
+  if (!down) return strip;
+  try { return Math.max(strip, Math.ceil(verticalLayout(frame, items, "process").natural + (items.length - 1) * v("space.loose"))); } catch { return strip; }
 }
 
 // A frame taller than half its width - a process beside its commentary, or in

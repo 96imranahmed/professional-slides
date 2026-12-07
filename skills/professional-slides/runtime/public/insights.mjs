@@ -26,7 +26,12 @@ const measureName = (name, taken) => {
 };
 
 export async function addInsights(work, file, results) {
-  const batch = await readJson(path.resolve(file));
+  // The batch is named from the shell's directory, or from the deck's own folder, where research batches are written.
+  const tried = [...new Set([path.resolve(file), path.resolve(work.root, file)])];
+  const found = await Promise.all(tried.map((at) => fs.access(at).then(() => at, () => null)));
+  const at = found.find(Boolean);
+  if (!at) return results.blocked("INSIGHTS_BATCH_MISSING", `${file}: no such file; looked in ${tried.join(" and ")}`);
+  const batch = await readJson(at);
   if (!batch || typeof batch !== "object" || Array.isArray(batch) || !Array.isArray(batch.insights)) return results.blocked("INSIGHTS_BATCH_INVALID", `${file}: ${SHAPE}`);
   const renamed = [];
   const insights = batch.insights.map((item) => {

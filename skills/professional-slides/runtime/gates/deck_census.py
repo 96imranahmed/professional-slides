@@ -36,7 +36,9 @@ CHROME_IDS = {"chrome", "cover", "page-template"}
 # large, or words.
 TABLE_COMPONENTS = {"table", "comparison-table", "heatmap", "trend-rows", "insight-tree-table", "matrix"}
 METRIC_COMPONENTS = {"metric", "metrics", "fact-grid", "stat-list", "metric-strip", "hero-number"}
-PICTURE_COMPONENTS = {"image-frame"}
+PICTURE_COMPONENTS = {"image-frame", "logos"}
+# A schedule drawn on a time axis is a chart of time, as a consultant counts it, not a diagram of a mechanism.
+TIME_CHART_COMPONENTS = {"gantt"}
 # Words, however they are marked: a list with icons or arrows is still a list.
 TEXT_COMPONENTS = {
     "bullet-list", "paragraph", "callout", "insight", "side-statement", "evidence-note", "status-list",
@@ -107,7 +109,7 @@ def photos(slide):
 
 def kind(component):
     """What one component is: chart, table, metrics, picture, text, frame or diagram (anything else that draws)."""
-    if component.startswith("chart."):
+    if component.startswith("chart.") or component in TIME_CHART_COMPONENTS:
         return "chart"
     if component in TABLE_COMPONENTS:
         return "table"

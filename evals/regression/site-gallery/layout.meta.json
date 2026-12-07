@@ -1,11 +1,11 @@
 {
- "commit": "112de6d9c57a528835f02699177b71e21b3969a2",
+ "commit": "836aba617520991f271dcff75ff7e064e558da9b",
  "clean": false,
  "uncommitted": [
   "skills/professional-slides/references/drawing.md",
-  "skills/professional-slides/runtime/compose-points.mjs",
-  "skills/professional-slides/runtime/core.mjs",
-  "skills/professional-slides/runtime/planner.mjs",
-  "skills/professional-slides/runtime/tables.mjs"
+  "skills/professional-slides/runtime/author-deck.mjs",
+  "skills/professional-slides/runtime/gates/deck_census.py",
+  "skills/professional-slides/runtime/public/insights.mjs",
+  "skills/professional-slides/runtime/registry-process.mjs"
  ]
 }
