@@ -77,7 +77,7 @@ export const SLIDE_KEYS = Object.freeze({
   // the commentary
   points: "the commentary column: a lead and a sentence per point",
   pointsHeading: "the heading over that column, or false for none",
-  pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
+  pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), ledger (under an exhibit, a row-header table: each lead a side head, its sentence beside it), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
   pointsTone: "open, dark, muted, tint or primary",
   pointsAlign: "middle to centre the points on the exhibit",
   paragraphs: "body prose, on a text page",

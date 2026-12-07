@@ -73,7 +73,10 @@ weight contract the deck gates read before they were cut):
 - **What carries the pages:** the share of content pages carried by a chart, a
   table, measured tiles, a diagram, a photograph or words alone.
 - **How the pages are built:** the distinct page architectures and exhibit
-  types in any ten pages, and the commonest architecture's share.
+  types in any ten pages, the commonest architecture's share, and of the
+  exhibit pages, the share carried by the exhibit alone and the share with a
+  column of words beside it (reported against figures counted on public
+  working decks, with no bar).
 - **Craft:** charts that mark their finding, tables that carry a treatment,
   emphasised phrases, source lines and drawn marks per page.
 - **Vocabulary and runs:** the device families the deck ever draws, and the

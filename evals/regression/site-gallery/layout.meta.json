@@ -1,11 +1,21 @@
 {
- "commit": "86127eff813f4f9e00df872d6e761853153397c6",
+ "commit": "0c115084759cedd319bae125701e286cf531f5bd",
  "clean": false,
  "uncommitted": [
+  "skills/professional-slides/examples/page-types.pages.json",
+  "skills/professional-slides/references/drawing.md",
+  "skills/professional-slides/references/storylining.md",
   "skills/professional-slides/runtime/author-deck.mjs",
+  "skills/professional-slides/runtime/chart-annotations.mjs",
   "skills/professional-slides/runtime/compose-arrangements.mjs",
-  "skills/professional-slides/runtime/planner.mjs",
-  "skills/professional-slides/runtime/schedule-stages.mjs",
-  "skills/professional-slides/runtime/copy-floor.mjs"
+  "skills/professional-slides/runtime/compose-page.mjs",
+  "skills/professional-slides/runtime/compose-points.mjs",
+  "skills/professional-slides/runtime/copy-floor.mjs",
+  "skills/professional-slides/runtime/form-fields.mjs",
+  "skills/professional-slides/runtime/gates/deck-targets.json",
+  "skills/professional-slides/runtime/gates/deck_census.py",
+  "skills/professional-slides/runtime/page-types.mjs",
+  "skills/professional-slides/runtime/public/storyline.mjs",
+  "skills/professional-slides/runtime/registry-text.mjs"
  ]
 }

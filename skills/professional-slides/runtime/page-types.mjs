@@ -1037,6 +1037,39 @@ function typedEvidence({ page, id, type, slide, exhibits, primary }) {
   if (total) throw new Error(`${id}: TOTAL_ROW_BLANK - the row "${total.label}" is styled as a total with no value in any result cell; give it its total, or drop the row`);
 }
 
+/**
+ * Points keyed to the marks they read. A point may name the mark it explains (`mark`: a category, or { category,
+ * series?, exhibit? }); the page then numbers its points and sets each named point's number on its mark, as a disc the
+ * same as the list's, so the reader goes from "2" in the column to "2" on the chart without reading the axis. The
+ * words stay beside or under the exhibit, at their length; the chart carries only the numbers.
+ */
+function keyPointsToMarks({ page, id, slide, exhibits }) {
+  const keyed = (slide.points || []).map((point, at) => ({ point, at })).filter(({ point }) => point && typeof point === "object" && point.mark !== undefined);
+  if (!keyed.length) return;
+  if (!["beside", "beside-left", "below", "auto"].includes(page.commentary))
+    throw new Error(`${id}: a point keyed to a mark (\`mark\`) sits beside or under the exhibit it reads - commentary "beside", "beside-left" or "below" (this page has ${JSON.stringify(page.commentary)})`);
+  if (slide.pointsStyle !== undefined && slide.pointsStyle !== "numbered")
+    throw new Error(`${id}: points keyed to marks are numbered, the number on the mark matching the one in the list - drop \`pointsStyle\` (${JSON.stringify(slide.pointsStyle)}) or the points' \`mark\``);
+  slide.pointsStyle = "numbered";
+  const charts = exhibits.map((ex, at) => ({ ex, at })).filter(({ ex }) => String(ex?.type ?? "").startsWith("chart."));
+  const added = new Map();
+  for (const { point, at } of keyed) {
+    const mark = typeof point.mark === "string" ? { category: point.mark } : point.mark;
+    if (!mark || typeof mark !== "object" || typeof mark.category !== "string" || !mark.category.trim())
+      throw new Error(`${id}: point ${at + 1}'s \`mark\` names the category it reads ("2024", "Voice") or { category, series?, exhibit? }`);
+    const extra = Object.keys(mark).filter((key) => !["category", "series", "exhibit"].includes(key));
+    if (extra.length) throw new Error(`${id}: point ${at + 1}'s \`mark\` is { category, series?, exhibit? }; it does not take ${extra.map((k) => `\`${k}\``).join(", ")}`);
+    const chart = mark.exhibit === undefined ? (charts.length === 1 ? charts[0] : null) : charts.find((c) => c.at === mark.exhibit);
+    if (!chart) throw new Error(`${id}: point ${at + 1}'s \`mark\` ${charts.length ? `names exhibit ${JSON.stringify(mark.exhibit)}; give \`exhibit\`, the chart's place on the page from 0 (${charts.map((c) => c.at).join(", ")})` : "keys a point to a chart's mark, and the page draws no chart"}`);
+    const number = point.number ?? at + 1;
+    const annotations = added.get(chart.ex) ?? [];
+    annotations.push({ category: mark.category.trim(), ...(mark.series ? { series: mark.series } : {}), text: String(number), style: "key" });
+    added.set(chart.ex, annotations);
+  }
+  for (const [ex, keys] of added) ex.annotations = [...(ex.annotations || []), ...keys];
+  slide.points = slide.points.map((point) => (point && typeof point === "object" && point.mark !== undefined ? (({ mark: _mark, ...rest }) => rest)(point) : point));
+}
+
 // The commentary a side title leaves room for: the panel takes a third of the
 // width, so the body is one exhibit carrying its own explanation.
 const SIDE_TITLE_COMMENTARY = ["none", "on-exhibit", "in-exhibit"];
@@ -1058,6 +1091,7 @@ function checkCommentary({ page, id, slide, exhibits, primary, players, adjusted
     delete slide.points;
   }
   const points = (slide.points || []).length;
+  keyPointsToMarks({ page, id, slide, exhibits });
   // A highlight phrase is set in the accent wherever the page writes it (accentTexts); one written nowhere an accent is
   // drawn is set aside. Found as whole words, so "22" does not light half of "FY22".
   const written = accentTexts({ ...page, points: slide.points });

@@ -57,7 +57,7 @@ import { buildDeck } from "./build-deck.mjs";
 import { isRefusal } from "./errors.mjs";
 import { bindDeck, withPlaceholders } from "./bind.mjs";
 import { deckKeyProblems, deckSchema } from "./deck-keys.mjs";
-import { copyAdvisories, copyProblem } from "./copy-floor.mjs";
+import { copyAdvisories, copyProblem, carriedAllowance } from "./copy-floor.mjs";
 import { logSources, registryProblems } from "./sources-registry.mjs";
 
 export { registryProblems } from "./sources-registry.mjs";
@@ -129,6 +129,8 @@ export function compileDeck(docIn, { insights = null, partial = false } = {}) {
   const revision = doc.deck.workflow === REVISION;
   const errors = [], waiting = [], refusals = new Map();
   const refuse = (index, message, more = {}) => { errors.push(message); refusals.set(index, { message, ...more }); return null; };
+  // The chart pages a deck read alone may carry on their notes, granted in page order (copy-floor.mjs).
+  const onCharts = carriedAllowance(doc);
   const compile = (list, offset = 0) => list.map((page, i) => {
     const index = offset + i, id = idAt(page, index);
     // A carried slide is the user's own, copied by the build as it is: only its form as a carried page is checked here.
@@ -152,7 +154,7 @@ export function compileDeck(docIn, { insights = null, partial = false } = {}) {
     try { slide = compilePage(authored, index, { ...options, ...(measured.size ? { sourcePrimary: primaryCitations(page, measured) } : {}) }); }
     catch (error) { return refuse(index, error.message, { stage: error.stage ?? null, ...(error.code ? { code: error.code } : {}) }); }
     // What the page says, held to how the deck is read (copy-floor.mjs): a pre-read's evidence page carries its meaning in words.
-    const copy = copyProblem(authored, doc.deck.density, { appendix: offset > 0 });
+    const copy = copyProblem(authored, doc.deck.density, { appendix: offset > 0, carried: onCharts });
     if (copy) return refuse(index, copy.message, { code: copy.code });
     const unknown = Object.keys(slide).filter((key) => !(key in SLIDE_KEYS));
     if (unknown.length) return refuse(index, `${slide.id ?? `page ${index + 1}`}: unknown page key${unknown.length === 1 ? "" : "s"} ${unknown.map((k) => `\`${k}\``).join(", ")} - a key the composer does not read (an exhibit's own props go inside the exhibit)`);

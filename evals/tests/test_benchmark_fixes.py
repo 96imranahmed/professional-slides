@@ -243,7 +243,7 @@ class PointsSplitIntoColumnsTests(unittest.TestCase):
     """A 50-page IPO deck's commentary read 1, 1, 1 and asked-for boxes never drew: both where points are split apart."""
 
     def test_points_set_as_blocks_or_panel_columns_keep_their_place_in_the_set(self):
-        # `bulleted` (the house marker) draws numbered discs for led points; split one point to a list, every list began at 1.
+        # Split one point to a list, and every list began at 1. `bulleted` sets the house bullet, led points too, so it numbers nothing.
         result = run_node("""
 import { pointWays } from './skills/professional-slides/runtime/compose-points.mjs';
 import { pointsUnderPanels } from './skills/professional-slides/runtime/compose-arrangements.mjs';
@@ -256,13 +256,13 @@ for (const style of ['bulleted', 'numbered', 'lettered']) {
   out[style] = blocks.items.flatMap(labels);
 }
 const panels = [{ size: { width: { fr: 1 } } }, { size: { width: { fr: 1 } } }];
-const under = pointsUnderPanels(pts.slice(0, 2), { id: 'q', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'bulleted' });
+const under = pointsUnderPanels(pts.slice(0, 2), { id: 'q', slide: {}, layout: 'two-up', panels, fill: null, pointsStyle: 'numbered' });
 out.panels = under.items.flatMap((column) => labels(column.items[0]));
 const authored = pointWays([{ ...pts[0], number: 4 }, { ...pts[1], number: 7 }], { id: 'r', tone: 'open', fill: null, style: 'numbered' }, REGISTRY).find((w) => w.label === 'blocks');
 out.authored = authored.items.flatMap(labels);
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(result["bulleted"], ["1", "2", "3"])
+        self.assertEqual(result["bulleted"], [])
         self.assertEqual(result["numbered"], ["1", "2", "3"])
         self.assertEqual(result["lettered"], ["A", "B", "C"])
         self.assertEqual(result["panels"], ["1", "2"])

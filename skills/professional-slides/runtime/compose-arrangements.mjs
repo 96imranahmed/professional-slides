@@ -22,7 +22,7 @@ import { SIZE, HUG, BODY_WIDTH, COLUMN_GAP, CONNECTOR_WIDTH, LINK_GUTTER, BODY_H
 import { heavyTable, styleTable } from "./compose-tables.mjs";
 import { sharedBound } from "./compose-charts.mjs";
 import { exhibitItem, headedPanel } from "./compose-exhibits.mjs";
-import { paragraph, pointColumns, pointsItem, pointAt, pointWays, sideTreatment, listDepth, proseOf, bridgeVariant, pointBullets, soWhatItem } from "./compose-points.mjs";
+import { paragraph, pointColumns, pointsItem, pointAt, pointWays, sideTreatment, listDepth, proseOf, bridgeVariant, pointBullets, soWhatItem, summaryLedger, ledgerFits } from "./compose-points.mjs";
 import { pictureFrame, photoStrip } from "./compose-pictures.mjs";
 import { metricsColumn, metricsStrip } from "./compose-metrics.mjs";
 import { hasCommentary, needsFullWidth } from "./compose-layouts.mjs";
@@ -406,6 +406,15 @@ export function exhibitOverCommentary(items, { id, slide, exhibits, baseDir, fil
   // A lead over bullets always stands as its column's heading: the bullets are its parts, not a sentence it runs into.
   // `pointsStyle: "inline"` keeps each lead in its sentence, bold and before a colon, as the style says.
   const inline = pointsStyle === "inline", boxed = pointsStyle === "boxed";
+  // `ledger`: the findings as a row-header table under the exhibit - each lead a side head, its sentence beside it.
+  if (pointsStyle === "ledger" && slide.points?.length) {
+    if (!ledgerFits(entries)) throw new Error(`${id}: \`pointsStyle: "ledger"\` sets two to four led findings as rows - each { lead, text }, no bullets under it; this page's points are not that`);
+    items.push({ id: `${id}-stack`, layout: "flow.column", gap: "space.5", size: SIZE, items: [
+      halves ? halvesRow(id, exhibits[0], baseDir) : headedPanel(exhibits[0], item, `${id}-exhibit`, false),
+      summaryLedger(entries.map((entry, at) => pointAt(entry, at)), { id: `${id}-below`, tone: "open", pointsStyle, under: true }),
+    ] });
+    return;
+  }
   const hoistAll = !inline && entries.every((entry) => entry.lead && (pointBullets(entry) || standsAlone(entry.text)));
   const columns = entries.map((entry, at) => {
     const hoist = hoistAll;

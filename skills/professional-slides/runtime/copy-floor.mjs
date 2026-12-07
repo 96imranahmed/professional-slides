@@ -18,6 +18,14 @@
 
 /** The fewest words of commentary an evidence page carries, by how the deck is read. */
 export const COPY_FLOOR = Object.freeze({ "pre-read": 80, executive: 50 });
+/**
+ * A chart page that carries its point on the chart (`commentary: "on-exhibit"`) - the title says the finding and two
+ * notes or more on the marks say why - is held to what its notes say, not to a column's length: three callouts hold
+ * about thirty words, and a floor of eighty made a page carried by its exhibit impossible in a pre-read, though
+ * well-made decks read alone set about a third of their exhibit pages that way. A deck may carry up to this share of
+ * its evidence pages so; past it, each further page is held to the floor.
+ */
+export const ON_EXHIBIT_NOTES = 2, ON_EXHIBIT_WORDS = 12, ON_EXHIBIT_SHARE = 0.35;
 /** A point or block shorter than this reads as a caption, not a finding (references/storylining.md: 20 to 40 words). */
 export const POINT_WORDS_MIN = 15;
 
@@ -71,19 +79,40 @@ export function pageCommentary(page) {
 }
 
 /** The refusal a pre-read page earns for what it says, if any: `{ code, message }` or null. */
-export function copyProblem(page, density, { appendix = false } = {}) {
-  return density === "pre-read" ? copyFinding(page, density, { appendix }) : null;
+export function copyProblem(page, density, { appendix = false, carried = null } = {}) {
+  return density === "pre-read" ? copyFinding(page, density, { appendix, carried }) : null;
+}
+
+/** Notes enough on a chart page set `on-exhibit` to carry it: two sentence callouts or more, saying enough between them. */
+function carriedOnChart(page) {
+  if (page.commentary !== "on-exhibit") return false;
+  const exhibits = [...(page.exhibits || []), ...(page.exhibit ? [page.exhibit] : [])];
+  const notes = exhibits.flatMap((exhibit) => (exhibit?.annotations || []).map((note) => note?.text).filter((text) => words(text) >= 3));
+  return notes.length >= ON_EXHIBIT_NOTES && notes.reduce((sum, text) => sum + words(text), 0) >= ON_EXHIBIT_WORDS;
+}
+
+/**
+ * The pages a deck may carry on their charts: a share of its evidence pages (those held to the floor), counted as they
+ * are compiled - `take()` grants one while the share lasts. Null where no floor applies.
+ */
+export function carriedAllowance(doc) {
+  const density = doc?.deck?.density;
+  if (!COPY_FLOOR[density]) return null;
+  const held = (doc.pages || []).filter((page) => page && page.kind === undefined && page.type && !EXEMPT_TYPES.has(page.type)).length;
+  let left = Math.floor(held * ON_EXHIBIT_SHARE);
+  return { limit: left, take: () => (left > 0 ? (left -= 1, true) : false) };
 }
 
 /** What an executive deck is advised of what its pages say: advisory findings, one a page held short. */
 export function copyAdvisories(doc) {
   if (doc?.deck?.density !== "executive") return [];
   const pages = [...(doc.pages || []).map((page) => [page, false]), ...(doc.appendix || []).map((page) => [page, true])];
-  return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, "executive", { appendix });
+  const carried = carriedAllowance(doc);
+  return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, "executive", { appendix, carried });
     return found ? [{ code: found.code, id: page.id, severity: "advisory", ...(found.words !== undefined ? { measured: found.words } : {}), repair: found.message }] : []; });
 }
 
-function copyFinding(page, density, { appendix = false } = {}) {
+function copyFinding(page, density, { appendix = false, carried = null } = {}) {
   const floor = COPY_FLOOR[density];
   // A page with a `kind` - a section divider, a contents page - is the runtime's navigation, not a page of argument.
   if (!floor || appendix || !page || page.kind !== undefined || EXEMPT_TYPES.has(page.type)) return null;
@@ -94,6 +123,8 @@ function copyFinding(page, density, { appendix = false } = {}) {
   }
   const { words: count, thin } = pageCommentary(page);
   if (count >= floor) return null;
+  if (carriedOnChart(page) && carried?.take()) return null;
+  const share = carriedOnChart(page) && carried ? ` The deck already carries ${carried.limit} page${carried.limit === 1 ? "" : "s"} on their charts' notes, the most a deck read alone takes (about a third of its evidence pages).` : "";
   const short = thin.length ? ` ${thin.length} of its points run under ${POINT_WORDS_MIN} words and read as captions (${thin.slice(0, 2).map((t) => `"${t.length > 60 ? `${t.slice(0, 57)}...` : t}"`).join(", ")}): develop each into a claim with its evidence and what follows, 20 to 40 words.` : "";
-  return { code: "COPY_THIN", words: count, message: `${id}: says ${count} words of commentary, under the ${floor} a page of a ${density} deck carries - read without a presenter, the page has to say what its evidence means.${short} Add what the exhibit cannot show: the mechanism, the cause, the consequence for the reader's decision - as points beside or below it, a rail, a takeaway, or an implication column in a table. A callout on the chart counts, but one callout alone is a caption (COPY_THIN)` };
+  return { code: "COPY_THIN", words: count, message: `${id}: says ${count} words of commentary, under the ${floor} a page of a ${density} deck carries - read without a presenter, the page has to say what its evidence means.${short} Add what the exhibit cannot show: the mechanism, the cause, the consequence for the reader's decision - as points beside or below it, a rail, a takeaway, or an implication column in a table. A callout on the chart counts, but one callout alone is a caption; a chart page set \`on-exhibit\` with two notes or more saying why may stand on them, on up to a third of the deck's evidence pages.${share} (COPY_THIN)` };
 }

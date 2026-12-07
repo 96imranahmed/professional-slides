@@ -191,6 +191,10 @@ def page_architecture(slide):
     return "text"
 
 
+# A page carried by its exhibit alone: the title, the exhibit's heading and the notes on its marks say the point.
+ALONE = ("evidence-alone", "diagram-alone", "reconciliation")
+
+
 def column_device(slide):
     """How the page marks its commentary column: icons, numbers, rules, bullets, or nothing marked."""
     roles = {str(n.get("role") or "") for n in slide.get("nodes", [])}
@@ -289,6 +293,8 @@ def census(scene):
     image_pages = [bool(photos(s)) for s in content]
     share = (lambda count, of: count / float(of) if of else None)
     top_architecture = architecture_counts.most_common(1)[0] if architectures else (None, 0)
+    # The pages an exhibit carries - with words beside or under it, or alone - against which the placement shares are read.
+    exhibit_pages = sum(1 for a in architectures if a in ALONE or a.startswith(("evidence-with", "diagram-with")))
     top_chart = Counter(charts).most_common(1)[0] if charts else (None, 0)
     column_run, column_value = longest_run([column_device(s) if column_device(s) in ("icon", "numbered") else None for s in content])
     image_run, _ = longest_run([True if flag else None for flag in image_pages])
@@ -317,6 +323,8 @@ def census(scene):
         "marksPerPage": (round(sum(len([node for node in s.get("nodes", []) if node.get("type") != "text"]) for s in content) / float(n), 1) if n else None, n),
         "boxedShare": (share(sum(1 for s in content if boxed(s) >= BOXED_SHARE), n), n),
         "structuralShare": (share(len(slides) - n, len(slides)), len(slides)),
+        "exhibitAloneShare": (share(sum(1 for a in architectures if a in ALONE), exhibit_pages), exhibit_pages),
+        "columnBesideShare": (share(sum(1 for a in architectures if a.endswith("-with-commentary-beside")), exhibit_pages), exhibit_pages),
     }
     # The pages a short measure is about, so its repair names them: the pages carried by no evidence, the charts that
     # mark nothing, the tables with no treatment, the pages with no emphasis or source.

@@ -2804,6 +2804,7 @@
    "type": "profiles",
    "form": "radar",
    "commentary": "below",
+   "pointsStyle": "ledger",
    "takeaway": false,
    "title": "Northvale matches the best peer on reliability, not on frequency",
    "highlight": [

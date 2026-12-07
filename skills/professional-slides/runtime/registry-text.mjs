@@ -274,7 +274,10 @@ export function resolveListMarker(props) {
   const items = normalizeListItems(props.items);
   const marker = props.marker ?? "auto";
   // The plain marker follows the house style: a square dot, or a short dash.
-  if (marker === "auto") return items.some((i) => i.icon) ? "icon" : items.some((i) => i.state !== null) ? "check" : items.some((i) => i.lead) ? "number" : houseStyle("style.listMarker") === "dash" ? "dash" : "dot";
+  const house = houseStyle("style.listMarker") === "dash" ? "dash" : "dot";
+  if (marker === "auto") return items.some((i) => i.icon) ? "icon" : items.some((i) => i.state !== null) ? "check" : items.some((i) => i.lead) ? "number" : house;
+  // `bullet`: the house bullet whatever the items carry - led points too, which `auto` numbers.
+  if (marker === "bullet") return house;
   // `none` is the prose column (a bold lead and its paragraph, nothing in the
   // gutter), `rule` separates items with a hairline instead of marking them,
   // and `letter` is A / B / C for options rather than steps - the devices a
@@ -343,8 +346,12 @@ function bodyListLayout(frame, itemsIn, props = {}) {
     const textHeight = (lead?.height ?? 0) + (lead && text ? leadGap : 0) + (text?.height ?? 0) + subHeight;
     return { item, lead, text, subs, textHeight, height: Math.max(textHeight, markerWidth) };
   });
+  // A ruled list sets a hairline over each item, its lead close under it: rows read down the column, each opened by its
+  // rule, where a rule between items with a full gap either side would box each sentence off.
+  const ruleTop = marker === "rule" ? tokenValue(token("space.2")) : 0;
+  if (ruleTop) measured.forEach((m) => { m.height += ruleTop; });
   const texts = measured.flatMap((m) => [m.lead, m.text, ...m.subs]);
-  return { marker, offset, gap, leadGap, subIndent, ringed, markerSize: plain ? markerSquare : markerWidth, measured, height: measured.reduce((sum, m) => sum + m.height, 0) + gap * (items.length - 1), texts };
+  return { marker, offset, gap, leadGap, subIndent, ringed, ruleTop, markerSize: plain ? markerSquare : markerWidth, measured, height: measured.reduce((sum, m) => sum + m.height, 0) + gap * (items.length - 1), texts };
 }
 
 function bodyListNodes({ id, frame, props }) {
@@ -376,10 +383,8 @@ function bodyListNodes({ id, frame, props }) {
       const label = layout.marker === "letter" ? String.fromCharCode(64 + Number(m.item.number || index + 1)) : m.item.number;
       nodes.push(...numberMarker({ id: stableId(id, "marker", index), role: "list-marker", x: frame.x, y: Math.max(y, lineCentre - layout.markerSize / 2), size: layout.markerSize, number: label, reverse: inverse || hollow }));
     } else if (layout.marker === "rule") {
-      // Nothing. The gap already separates the items; a hairline between them,
-      // with a full item gap either side of it, would make three sentences
-      // three ruled boxes with more rule than reason and the page read loose.
-
+      // A hairline over the item, the width of its column; the lead starts just under it.
+      nodes.push(openLine(stableId(id, "rule", index), frame.x, y, frame.x + frame.width, y, "list-rule", inverse ? INK_ : RULE, HAIRLINE));
     } else if (layout.marker === "none") {
       // Nothing in the gutter; the lead carries the item.
     } else if (layout.marker === "check") {
@@ -401,7 +406,7 @@ function bodyListNodes({ id, frame, props }) {
       // fallback is secondary.
       nodes.push(...iconMarker({ id: stableId(id, "marker", index), role: "list-icon", x: frame.x, y: iconY, size: layout.markerSize, icon: m.item.icon || "info", tone: inverse ? "inverse" : layout.ringed || !m.item.icon ? "muted" : "accent" }));
     }
-    let ty = layout.ringed && m.textHeight < m.height ? y + (m.height - m.textHeight) / 2 : y;
+    let ty = (layout.ringed && m.textHeight < m.height ? y + (m.height - m.textHeight) / 2 : y) + layout.ruleTop;
     const column = { x: frame.x + layout.offset, width: frame.width - layout.offset };
     if (m.lead) {
       nodes.push(drawText(stableId(id, "lead", index), "list-lead", { ...column, y: ty }, m.lead, { color: INK_, runs: m.lead.runs && m.lead.runs.some((run) => run.accent) && !inverse ? m.lead.runs : null }));

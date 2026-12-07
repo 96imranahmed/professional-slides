@@ -175,6 +175,22 @@
       "say": "pages that are navigation (cover, dividers, contents, closing statement) rather than content",
       "op": "report",
       "unit": "share"
+    },
+    "exhibitAloneShare": {
+      "say": "exhibit pages carried by the exhibit alone, its title, heading and notes on its marks saying the point",
+      "op": "report",
+      "reference": 0.34,
+      "from": 8,
+      "$comment": "reference: counted by eye on 121 exhibit pages of eight public working decks, so read it as a spread, not a figure; no bar is set from a sample this size.",
+      "unit": "share"
+    },
+    "columnBesideShare": {
+      "say": "exhibit pages with a column of words beside the exhibit",
+      "op": "report",
+      "reference": 0.38,
+      "from": 8,
+      "$comment": "reference: as exhibitAloneShare's - a column on the right on about a third of exhibit pages, on the left on about one in twenty. The column of a well-made page holds figures, a quote, a second exhibit or a header sentence over its statements as often as a list.",
+      "unit": "share"
     }
   }
 }

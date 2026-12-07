@@ -95,7 +95,8 @@ console.log(JSON.stringify(alikeRuns(run).map((f) => [f.code, f.pages])));
 const pages = [chart('a', 'callouts'), chart('b', 'none'), chart('c'), { id: 's', title: 's', type: 'summary/executive-summary', says: { shape: 'none' } }];
 console.log(JSON.stringify({ pre: thinPlans(story(pages)).map((f) => [f.code, f.pages]), live: thinPlans(story(pages, 'live-pitch')) }));
 """)
-        self.assertEqual(result["pre"], [["STORYLINE_COPY_THIN", ["a", "b"]]])
+        # A chart page may stand on the notes on its marks, on up to a third of the evidence pages: of three, one.
+        self.assertEqual(result["pre"], [["STORYLINE_COPY_THIN", ["b"]]])
         self.assertEqual(result["live"], [])
 
 
