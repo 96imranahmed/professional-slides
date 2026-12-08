@@ -1244,8 +1244,7 @@
      ],
      "metric": {
       "value": "58 of 58",
-      "label": "units in peak service",
-      "delta": "0 held spare"
+      "label": "units in peak service"
      }
     },
     {
@@ -1256,8 +1255,7 @@
      ],
      "metric": {
       "value": "9%",
-      "label": "of peak shifts on rest-day overtime",
-      "delta": "14 drivers in training"
+      "label": "of peak shifts on rest-day overtime"
      }
     },
     {
@@ -1269,8 +1267,7 @@
      ],
      "metric": {
       "value": "2",
-      "label": "single-track sections on the Eastern line",
-      "delta": "£38m to double both"
+      "label": "single-track sections on the Eastern line"
      }
     },
     {
@@ -1281,8 +1278,7 @@
      ],
      "metric": {
       "value": "94%",
-      "label": "of depot sidings used overnight",
-      "delta": "+12 sidings planned"
+      "label": "of depot sidings used overnight"
      }
     }
    ],

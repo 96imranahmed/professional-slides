@@ -1146,12 +1146,16 @@ export function capsulesNodes({ id, frame, props }) {
 // an optional icon and an optional gauge - the dense "by the numbers" page a
 // strong report runs. Every tile is one fact; a tile with two numbers in it
 // is two tiles.
+const RATIO_FIGURE = /%|\d\s*\/\s*\d|\bout of\b/i;
 function normalizeFacts(props) {
   return between(props.items, 3, 9, "A fact grid").map((item, i) => {
     if (!clean(item?.value) || !clean(item?.label)) throw new Error(`Fact ${i + 1} needs a value and a label`);
     if (String(item.value).length > 10) throw new Error(`Fact ${i + 1}: "${item.value}" is too long for a figure; keep it to ten characters`);
     const gauge = item.gauge === undefined ? null : Number(item.gauge);
     if (gauge !== null && !(gauge >= 0 && gauge <= 1)) throw new Error(`Fact ${i + 1}: a gauge is a fraction from 0 to 1`);
+    // A gauge draws a share the figure does not state - 32.5m passengers in a terminal built for 45m. Under a figure
+    // that is itself the share or the score (47%, 4.8/5, 9 out of 10) it draws the same number twice, as a bar.
+    if (gauge !== null && RATIO_FIGURE.test(String(item.value))) throw new Error(`Fact ${i + 1}: "${item.value}" already states its share, so a gauge under it draws the figure again - drop \`gauge\`, or keep it where the figure is a count and the gauge its share of a capacity`);
     return { value: clean(item.value), label: clean(item.label), text: clean(item.text), icon: item.icon ?? null, gauge };
   });
 }
@@ -1650,7 +1654,7 @@ const SAMPLES = {
   "arrow-rows": { items: [{ label: "(Insert scenario 1)", text: "(Insert what follows)" }, { label: "(Insert scenario 2)", text: "(Insert what follows)" }] },
   "agenda-rows": { items: [{ topic: "(Insert topic 1)", text: "(Insert what it covers)" }, { topic: "(Insert topic 2)", text: "(Insert what it covers)" }, { topic: "(Insert topic 3)", text: "(Insert what it covers)" }] },
   capsules: { items: [{ title: "(Insert priority 1)", text: "(Insert what it means)" }, { title: "(Insert priority 2)", text: "(Insert what it means)" }, { title: "(Insert priority 3)", text: "(Insert what it means)" }] },
-  "fact-grid": { items: [{ value: "63m", label: "(Insert what it counts)" }, { value: "1,200+", label: "(Insert what it counts)" }, { value: "47%", label: "(Insert what share it measures)", gauge: 0.47 }], columns: 3 },
+  "fact-grid": { items: [{ value: "63m", label: "(Insert what it counts)" }, { value: "1,200+", label: "(Insert what it counts)" }, { value: "38m", label: "(Insert what it counts, against its capacity)", gauge: 0.73 }], columns: 3 },
   "zone-matrix": { xAxis: { label: "(Insert axis)" }, yAxis: { label: "(Insert axis)" }, points: [{ label: "(Insert item)", x: 0.3, y: 0.7 }, { label: "(Insert item)", x: 0.8, y: 0.8 }] },
   "device-frame": { device: "laptop", image: { alt: "(Insert what the screenshot shows)" } },
   worksheet: { fields: [{ label: "(Insert field)", prompt: "(Insert the question it answers)", span: 3 }, { label: "(Insert field)", prompt: "(Insert the question)" }, { label: "(Insert field)", prompt: "(Insert the question)" }] },

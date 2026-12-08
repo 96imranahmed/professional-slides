@@ -4335,8 +4335,9 @@
             "icon": "chart-line"
           },
           {
-            "value": "78%",
-            "label": "reader satisfaction",
+            "value": "3,900",
+            "label": "survey panel places filled",
+            "text": "Of 5,000 places",
             "gauge": 0.78,
             "icon": "people"
           },

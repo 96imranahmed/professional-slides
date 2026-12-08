@@ -601,6 +601,11 @@ function checkBlocks(page, id, exhibits) {
     if (keys.length) throw new Error(`${where}: unknown key${keys.length === 1 ? "" : "s"} ${keys.map((k) => `\`${k}\``).join(", ")} - a block is { label, icon?, points, metric | exhibit }`);
     if (block.metric && block.exhibit) throw new Error(`${where} carries a \`metric\` or an \`exhibit\` at its right, not both`);
     if (block.metric && !(block.metric.value !== undefined && String(block.metric.value).trim() && block.metric.label)) throw new Error(`${where}: a block's \`metric\` is { value, label }`);
+    // A row's figure reads in two lines: the figure and what it counts. A third under them - a comparison, a second
+    // figure - set every row of an executive summary as a stack of three sizes beside its points, and the reader
+    // reads three lines to take in one number. The comparison belongs in the label or in the row's points.
+    const third = block.metric && ["delta", "sublabel"].find((key) => block.metric[key] !== undefined);
+    if (third) throw new Error(`${where}: a row's \`metric\` is the figure and what it counts, two lines; \`${third}\` ("${block.metric[third]}") would set a third under them - fold it into the \`label\` or say it in the row's points`);
     if (block.metric && String(block.metric.value).length > 10) throw new Error(`${where}: a block's metric is a figure of 10 characters at most ("${block.metric.value}"); put the unit in the label`);
     if (block.exhibit) {
       if (!block.exhibit.type) throw new Error(`${where}: name the block exhibit's \`type\` (chart.bar, chart.column, table, ...)`);

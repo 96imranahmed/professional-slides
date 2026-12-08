@@ -243,7 +243,11 @@ function sharePlotFrame(charts) {
     // annotated bar chart would draw its dots under a strip of air as tall as
     // its neighbour's callout.
     const aligned = charts.filter((ex) => !["chart.waffle", "chart.treemap", "chart.pie", "chart.donut"].includes(ex.type));
-    const base = Math.max(0, ...aligned.map(baseBand));
+    // The band is shared by the peers whose plots meet on a line: columns and lines on their baseline, bars on their
+    // rows. A bar chart beside columns has no baseline to meet - its categories run down the panel - and handed the
+    // columns' bracket band it drew its bars in the lower half of its panel under a band of air.
+    const across = (ex) => aligned.filter((peer) => horizontalChart(peer.type) === horizontalChart(ex.type));
+    const baseOf = (ex) => Math.max(0, ...across(ex).map(baseBand));
     const scaleKey = (ex) => horizontalChart(ex.type) ? `rows:${JSON.stringify(ex.categories)}` : ex.yMax === undefined ? null : `scale:${ex.unit}:${ex.yMin}:${ex.yMax}`;
     const groups = new Map();
     for (const ex of aligned) { const key = scaleKey(ex); if (key) groups.set(key, [...(groups.get(key) || []), ex]); }
@@ -257,11 +261,11 @@ function sharePlotFrame(charts) {
       // panel's right, which narrows that plot and keeps the rows level.
       if (horizontalChart(ex.type) && group.length > 1 && !ex.comparisonDomain && (ex.annotations || []).length) {
         ex.annotations = ex.annotations.map((a) => (a && typeof a === "object" && !a._placement ? { ...a, _placement: "beside" } : a));
-        ex.plotTopInset = base;
+        ex.plotTopInset = baseOf(ex);
         continue;
       }
       const shared = group.filter((peer) => !(horizontalChart(peer.type) && !peer.comparisonDomain));
-      ex.plotTopInset = base + Math.max(0, ...shared.map(calloutBand));
+      ex.plotTopInset = baseOf(ex) + Math.max(0, ...shared.map(calloutBand));
       // The band is the row's: a callout here keeps it rather than moving into
       // the plot (charts.mjs renderResolved), or the plots would part.
       if (shared.some((peer) => (peer.annotations || []).length)) ex.calloutBand = "shared";
@@ -584,6 +588,12 @@ function halvesRow(id, ex, baseDir) {
   return { id: `${id}-row`, layout: "flow.row", size: SIZE, items: [half(body.slice(0, at), "a"), half(body.slice(at), "b")] };
 }
 
+// A column of points beside an exhibit, a photograph or a stack of exhibits stands as one group centred on what it
+// sits beside, its gaps opened to the loose step (layout-templates.mjs "middle" -> core.mjs "spread-center"): set from
+// the top, a short column ended halfway down beside a full-height picture and left the eye an empty lower half.
+// `pointsAlign: "top"` keeps the top line level with the exhibit's.
+const besideAlign = (slide) => (slide.pointsAlign === "top" ? {} : { align: "middle" });
+
 /**
  * The built-in arrangements, as the grids they are (layout-templates.mjs): an author's `grid` and the runtime's own
  * layouts are the same thing, read by the same composer. Each takes whichever of its slots the page carries.
@@ -617,7 +627,7 @@ export function builtInGrid(layout, slide, exhibits, id) {
       // The column is read against the exhibit beside it, so it centres on the exhibit's height: topped out level with a
       // taller exhibit, the points left the lower half of the column empty and the page looked unfinished. A column that
       // keys to the top of the exhibit (`pointsAlign: "top"`) keeps the top line.
-      place: { side: { ...commentary, heading: "commentary", ...(slide.pointsAlign === "top" ? {} : { align: "middle" }) } } }, null, id, { name: "row" });
+      place: { side: { ...commentary, heading: "commentary", ...besideAlign(slide) } } }, null, id, { name: "row" });
   }
   // `arranged`: the exhibit and its commentary are two blocks the engine sets beside each other or one over the other,
   // whichever reads better at what they measure (tasteful-layout); the points are blocks of their own, so under a wide
@@ -631,12 +641,12 @@ export function builtInGrid(layout, slide, exhibits, id) {
   if (layout === "metrics-beside") return resolveTemplate({ columns: ["1fr 2fr", "2fr 3fr"], gap: "space.6", areas: ["metrics exhibit"], place: { metrics: { content: "metrics", metrics: "column" }, exhibit: { content: "exhibit", panel: false } } }, null, id, { name: "row" });
   // One subject, the argument beside it: the copy takes the left column (a toned panel when `pointsTone` says so), the picture the right, both full height.
   if (layout === "picture-hero") return resolveTemplate({ columns: ["1.2fr 1fr", "1.5fr 1fr", "1fr 1fr"], areas: ["side picture"],
-    place: { side: { ...commentary, ...(slide.pointsHeading ? { heading: slide.pointsHeading } : {}), ...(slide.pointsAlign === "middle" ? { align: "center" } : {}) },
+    place: { side: { ...commentary, ...(slide.pointsHeading ? { heading: slide.pointsHeading } : {}), ...besideAlign(slide) },
       picture: { content: slide.pictures?.length ? "picture" : "photo", gap: "space.3" } } }, null, id, { name: "row" });
   if (layout === "stack") {
     const beside = hasCommentary(slide);
     return resolveTemplate({ columns: beside ? `2fr ${slide.kpi || slide.insight || slide.insights?.length ? 1.5 : 1}fr` : "1fr", areas: [beside ? "stack side" : "stack"],
-      place: { stack: { content: exhibits.map((_, at) => (at ? `exhibit-${at + 1}` : "exhibit")), ...(slide.stackWeights ? { tables: "hug" } : {}) }, ...(beside ? { side: { content: ["kpi", "insight", "points"], optional: true, heading: true } } : {}) } }, null, id, { name: "row" });
+      place: { stack: { content: exhibits.map((_, at) => (at ? `exhibit-${at + 1}` : "exhibit")), ...(slide.stackWeights ? { tables: "hug" } : {}) }, ...(beside ? { side: { content: ["kpi", "insight", "points"], optional: true, heading: true, ...besideAlign(slide) } } : {}) } }, null, id, { name: "row" });
   }
   if (layout === "grid") {
     // Three panels: the third takes the second row whole.

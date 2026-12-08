@@ -882,12 +882,11 @@
         "label": "Wells run dry",
         "points": [
           "Three of the seven oasis wells fall below a day's water for 60 camels by mid-August.",
-          "Caravans then wait four days at Tamrit while the well refills overnight."
+          "Caravans then wait four days at Tamrit, three more than in May, while the well refills overnight."
         ],
         "metric": {
           "value": "4 days",
-          "label": "average August wait at Tamrit",
-          "delta": "+3 days on May"
+          "label": "average August wait at Tamrit"
         }
       },
       {
@@ -898,8 +897,7 @@
         ],
         "metric": {
           "value": "€38",
-          "label": "toll per camel-load at the pass",
-          "delta": "+100% since 2024"
+          "label": "toll per camel-load at the pass"
         }
       },
       {
@@ -910,8 +908,7 @@
         ],
         "metric": {
           "value": "420",
-          "label": "camels hired out of 420 in peak",
-          "delta": "0 spare"
+          "label": "camels hired out of 420 in peak"
         }
       },
       {
@@ -922,8 +919,7 @@
         ],
         "metric": {
           "value": "6 days",
-          "label": "customs wait for spice crates",
-          "delta": "+4 days on cloth"
+          "label": "customs wait for spice crates"
         }
       }
     ],

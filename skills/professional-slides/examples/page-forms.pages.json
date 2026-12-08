@@ -5931,14 +5931,12 @@
      {
       "value": "88.8%",
       "label": "of trains on time",
-      "text": "Against a floor of 90%",
-      "gauge": 0.888
+      "text": "Against a floor of 90%"
      },
      {
       "value": "54%",
       "label": "of off-peak seats empty",
-      "text": "Over the whole network",
-      "gauge": 0.54
+      "text": "Over the whole network"
      },
      {
       "value": "£17.60",

@@ -101,7 +101,8 @@ assert.equal(centerSurface.data.geometry,'quoteCallout');assert.equal(leftSurfac
 assert.ok(Math.abs(centerSurface.data.caretCenterRatio-0.5)<1e-9);
 assert.ok(leftSurface.data.caretCenterRatio<centerSurface.data.caretCenterRatio);
 assert.equal(leftAttribution.frame.x,leftSurface.frame.x+16);
-assert.ok(body.frame.y>=marks[0].frame.y+marks[0].frame.height-8);
+// The quotation starts a step under the mark's ink (the top of its line), not under the line's foot.
+assert.ok(body.frame.y>=marks[0].frame.y+marks[0].frame.height*0.45 && body.frame.y<marks[0].frame.y+marks[0].frame.height);
 assert.equal(centerAttribution.data.attributionPlacement,'below-center');assert.equal(leftAttribution.data.attributionPlacement,'below-left');
 for(const bad of [
   {...d.variants['one-contained-grid-full'].props,attributionPlacement:'below-left'},

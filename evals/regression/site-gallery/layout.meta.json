@@ -1,22 +1,15 @@
 {
- "commit": "d7b3c2d1b5ec38387fd9a84bea8787f3a4123927",
+ "commit": "6e548b66c2a993152df73abf23dab7f4a192d05a",
  "clean": false,
  "uncommitted": [
-  "skills/professional-slides/SKILL.md",
-  "skills/professional-slides/references/drawing.md",
-  "skills/professional-slides/references/storylining.md",
-  "skills/professional-slides/runtime/author-deck.mjs",
-  "skills/professional-slides/runtime/bind.mjs",
-  "skills/professional-slides/runtime/chart-specialty.mjs",
+  "evals/regression/site-gallery/pages/batch-3.json",
+  "skills/professional-slides/examples/page-types.pages.json",
   "skills/professional-slides/runtime/compose-arrangements.mjs",
-  "skills/professional-slides/runtime/compose-page.mjs",
-  "skills/professional-slides/runtime/copy-floor.mjs",
-  "skills/professional-slides/runtime/core.mjs",
-  "skills/professional-slides/runtime/figures.mjs",
-  "skills/professional-slides/runtime/gates/deck-targets.json",
-  "skills/professional-slides/runtime/gates/deck_census.py",
-  "skills/professional-slides/runtime/layout-templates.mjs",
+  "skills/professional-slides/runtime/extras.mjs",
+  "skills/professional-slides/runtime/form-fields.mjs",
   "skills/professional-slides/runtime/page-types.mjs",
-  "skills/professional-slides/runtime/quote-cluster.mjs"
+  "skills/professional-slides/runtime/quote-cluster.mjs",
+  "skills/professional-slides/runtime/registry-process.mjs",
+  "skills/professional-slides/runtime/validate-overlap.mjs"
  ]
 }

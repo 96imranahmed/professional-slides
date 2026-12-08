@@ -5,7 +5,7 @@
 // is measured once here and carries its layout with it.
 import { token, tokenValue, stableId, ellipsePrimitive, linePrimitive, shapePrimitive, houseStyle, readableOn } from "./core.mjs";
 import { MARK_TOKENS, numberMarker, iconMarker, markerSize } from "./marks.mjs";
-import { mediaNode, markDrawable } from "./media.mjs";
+import { mediaNode, markDrawable, logoFrame } from "./media.mjs";
 import { fillRect } from "./draw.mjs";
 import { setText, drawText, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
 
@@ -352,43 +352,51 @@ export function logoColumns(count, frame) {
   return Math.max(2, columns);
 }
 
+// A logo wall sets its marks bare on the page, as an analyst's slide does: a box round each one would draw eight
+// frames for the eye to read before a single name. Every mark gets one visual area (`logoFrame`, as a table's logo
+// column and a chart's category logos do), so a wide wordmark runs long and low and a square mark stands as tall as
+// the slot, and none is fitted to fill its column: a mark is recognised at a wordmark's cap height, and at a cell's
+// width it outshouts the claim. The slot is the tallest any mark stands; captions sit on one line under it.
+const LOGO_WALL_SLOT = 56;
+const LOGO_WALL_AREA = LOGO_WALL_SLOT * LOGO_WALL_SLOT * 2;
+
 export function logosLayout(frame, props) {
   const items = normalizeLogos(props);
-  const gap = v("space.3"), pad = v("space.3"), captionGap = v("space.1");
+  const gap = v("space.3"), rowGap = v("space.5"), captionGap = v("space.2");
   const columns = logoColumns(items.length, frame), rows = Math.ceil(items.length / columns);
-  const width = (frame.width - gap * (columns - 1)) / columns, inner = width - 2 * pad;
+  const width = (frame.width - gap * (columns - 1)) / columns, inner = width;
   if (inner < 60) throw new Error("Logo cells are too narrow; use fewer logos");
   const measured = items.map((item) => {
     const name = item.image ? null : set("lead", item.name, inner, { face: "font.display" });
     const caption = item.caption ? set("note", item.caption, inner) : null;
-    return { item, name, caption, content: (name ? name.height : 0) + (caption ? captionGap + caption.height : 0) };
+    return { item, name, caption };
   });
-  const content = Math.max(...measured.map((m) => m.content + 2 * pad));
-  const cell = Math.max(content, Math.min(140, Math.round(width * 0.45)));
-  return { items: measured, columns, rows, gap, pad, captionGap, width, inner, cell, content, height: rows * cell + gap * (rows - 1) };
+  const slot = Math.max(LOGO_WALL_SLOT, ...measured.map((m) => (m.name ? m.name.height : 0)));
+  const captionHeight = Math.max(0, ...measured.map((m) => (m.caption ? captionGap + m.caption.height : 0)));
+  const cell = slot + captionHeight;
+  return { items: measured, columns, rows, gap, rowGap, captionGap, width, inner, slot, cell, content: cell, height: rows * cell + rowGap * (rows - 1) };
 }
 
 export function logosNodes({ id, frame, props }) {
   const L = logosLayout(frame, props);
-  const cell = (frame.height - L.gap * (L.rows - 1)) / L.rows;
-  if (cell + 0.01 < L.content) throw new Error(`Logo cells need ${Math.ceil(L.content)}px of height but have ${Math.floor(cell)}px; shorten the captions or use fewer logos`);
-  const nodes = [];
+  if (frame.height + 0.01 < L.height) throw new Error(`The logo wall needs ${Math.ceil(L.height)}px of height but has ${Math.floor(frame.height)}px; shorten the captions or use fewer logos`);
+  // A taller frame (up to the ceiling, a slot of air above, between and below the rows) spreads the rows evenly in it:
+  // set tight at the top, two rows of marks crowded the commentary under them over an empty lower page.
+  const air = (frame.height - L.height) / (L.rows + 1), rowGap = L.rowGap + air, nodes = [];
+  const top = frame.y + air;
   L.items.forEach((m, i) => {
-    const x = frame.x + (i % L.columns) * (L.width + L.gap), y = frame.y + Math.floor(i / L.columns) * (cell + L.gap), lid = stableId(id, "logo", i);
-    nodes.push(rect(stableId(lid, "surface"), "logo-surface", { x, y, width: L.width, height: cell }, SURFACE, RULE));
-    const captionHeight = m.caption ? L.captionGap + m.caption.height : 0;
+    const row = Math.floor(i / L.columns), inRow = Math.min(L.columns, L.items.length - row * L.columns);
+    // A short last row is centred under the full ones.
+    const x = frame.x + (L.columns - inRow) * (L.width + L.gap) / 2 + (i % L.columns) * (L.width + L.gap);
+    const y = top + row * (L.cell + rowGap), lid = stableId(id, "logo", i);
+    const slot = { x, y, width: L.width, height: L.slot };
     if (m.item.image) {
-      const box = { x: x + L.pad, y: y + L.pad, width: L.inner, height: cell - 2 * L.pad - captionHeight };
-      if (box.height < 24) throw new Error("Logo cells are too short for an image and caption");
-      nodes.push(mediaNode({ id: stableId(lid, "image"), role: "logo-image", frame: box, props: m.item.image }));
+      const image = m.item.image, box = image.dataUri && image.width > 0 ? logoFrame(slot, image.width, image.height, { area: LOGO_WALL_AREA }) : slot;
+      nodes.push(mediaNode({ id: stableId(lid, "image"), role: "logo-image", frame: box, props: image }));
     } else {
-      const top = y + (cell - m.content) / 2;
-      nodes.push(put(stableId(lid, "name"), "logo-name", { x: x + L.pad, y: top, width: L.inner }, m.name, INK, "center"));
+      nodes.push(put(stableId(lid, "name"), "logo-name", { x, y: y + (L.slot - m.name.height) / 2, width: L.width }, m.name, INK, "center"));
     }
-    if (m.caption) {
-      const cy = m.item.image ? y + cell - L.pad - m.caption.height : y + (cell - m.content) / 2 + m.name.height + L.captionGap;
-      nodes.push(put(stableId(lid, "caption"), "logo-caption", { x: x + L.pad, y: cy, width: L.inner }, m.caption, SECONDARY, "center"));
-    }
+    if (m.caption) nodes.push(put(stableId(lid, "caption"), "logo-caption", { x, y: y + L.slot + L.captionGap, width: L.width }, m.caption, SECONDARY, "center"));
   });
   return nodes;
 }
@@ -417,6 +425,7 @@ export function registerExtras(registry) {
     { items: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ name: `(Insert logo ${i})`, caption: i % 2 ? "(Insert segment)" : null })) },
     (input) => ({ nodes: logosNodes(input) }),
     ({ frame, props }) => logosLayout(frame, props),
-    { useWhen: "showing the membership of a customer, partner or peer set by name", why: "equal ruled cells give every member the same weight and make the count legible", actionTitle: "state what the membership proves" });
+    { useWhen: "showing the membership of a customer, partner or peer set by name", why: "bare marks at one visual area give every member the same weight and make the count legible without a frame round each", actionTitle: "state what the membership proves" },
+    ({ frame, props }) => { const L = logosLayout(frame, props); return L.height + (L.rows + 1) * L.slot; });
   return registry;
 }

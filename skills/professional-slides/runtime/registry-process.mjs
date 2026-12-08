@@ -133,14 +133,18 @@ function verticalProcessNodes({ id, frame, items, active }) {
   const centres = [];
   let y = frame.y;
   for (const row of L.rows) { centres.push(y + (row + extra) / 2); y += row + extra; }
-  const nodes = [], textX = frame.x + MARKER + L.gap;
-  if (items.length > 1) nodes.push(openLine(stableId(id, "rail"), frame.x + MARKER / 2, centres[0], frame.x + MARKER / 2, centres.at(-1), "process-rail", PRIMARY, STANDARD));
+  // The column is as wide as its markers and its longest line, and stands in the middle of its frame: set against the
+  // frame's left edge, five short stages beside a column of commentary left the right half of the page empty.
+  const ink = MARKER + L.gap + Math.max(...L.stages.flatMap((stage) => [stage.label, stage.qualifier, stage.detail].filter(Boolean).map((part) => part.width)));
+  const left = frame.x + Math.max(0, (frame.width - ink) / 2);
+  const nodes = [], textX = left + MARKER + L.gap;
+  if (items.length > 1) nodes.push(openLine(stableId(id, "rail"), left + MARKER / 2, centres[0], left + MARKER / 2, centres.at(-1), "process-rail", PRIMARY, STANDARD));
   items.forEach((item, index) => {
-    const on = active === index, y = centres[index], marker = { x: frame.x, y: y - MARKER / 2, width: MARKER, height: MARKER };
+    const on = active === index, y = centres[index], marker = { x: left, y: y - MARKER / 2, width: MARKER, height: MARKER };
     nodes.push(ellipsePrimitive({ id: stableId(id, "step-marker", index), role: "process-marker", frame: marker, style: boxStyle(on ? PRIMARY : SURFACE, PRIMARY, STANDARD, token("radius.round")) }));
     nodes.push(markerNumber(id, index, marker, on ? WHITE : PRIMARY));
     // The block is centred on its marker, so a one-line stage reads level with its number.
-    nodes.push(...stageNodes(id, index, L.stages[index], { x: textX, y: y - L.stages[index].height / 2, width: L.textWidth }, "left"));
+    nodes.push(...stageNodes(id, index, L.stages[index], { x: textX, y: y - L.stages[index].height / 2, width: frame.x + frame.width - textX }, "left"));
   });
   return nodes;
 }

@@ -121,6 +121,21 @@ export function resolveQuoteClusterVariant(props = {}) {
 const quoteSize = (count, placement, treatment) => (placement === "section" ? "type.body" : count === 1 ? "type.sectionTitle" : count === 2 || treatment === "speech-bubble" ? "type.heading" : "type.body");
 const markSizeOf = (count) => (count === 1 ? "type.quoteMarkHero" : count <= 2 ? "type.quoteMark" : "type.deckTitle");
 const markFrameOf = (count) => (count === 1 ? { width: 96, height: 116 } : count <= 2 ? { width: 66, height: 76 } : { width: 50, height: 58 });
+// An opening mark inks the top of its line and leaves the rest of it blank: measured from the line's foot, a quotation
+// under a hero mark started 70px below a mark 25px tall. The quotation starts a step under the mark's ink instead.
+const QUOTE_MARK_INK = 0.45;
+/**
+ * The quotation's rhythm down its box: where it starts under the mark, and what the box keeps under it (the attribution
+ * inside it, or the box's padding). quoteNeed measures a box by it and quoteItemNodes draws by it, so a box drawn at its
+ * measured height holds its quotation exactly, and a taller one centres the group rather than opening a gap inside it.
+ */
+function quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution) {
+  const inset = tokenValue(token("space.4")), step = tokenValue(token("space.2"));
+  const bodyTop = step + Math.round(markFrameOf(count).height * QUOTE_MARK_INK) + step;
+  const attributionBlock = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
+  const under = attributionPlacement === "inside" ? Math.max(attributionBlock + step + tokenValue(token(treatment === "speech-bubble" ? "space.1" : "space.3")), inset) : inset;
+  return { bodyTop, under, attributionBlock };
+}
 
 function gridFrames(frame, count, placement, arrangement, needs = []) {
   const gap = tokenValue(token("space.4"));
@@ -247,20 +262,17 @@ function attributionSets(item, count, width) {
  */
 function quoteNeed(frameWidth, item, ctx, body) {
   const { count, treatment, attributionPlacement, avatar, avatarSize, attribution } = ctx;
-  const inset = tokenValue(token("space.4")), mark = markFrameOf(count);
-  const bodyTop = tokenValue(token("space.2")) + mark.height - tokenValue(token("space.1"));
-  const attributionBlock = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
-  const under = attributionPlacement === "inside" ? Math.max(attributionBlock + tokenValue(token("space.2")) + tokenValue(token(treatment === "speech-bubble" ? "space.1" : "space.3")), inset) : inset;
+  const { bodyTop, under } = quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution);
   const surface = bodyTop + body.height + under;
   return surface + (treatment === "callout" ? outsideAttributionHeight(count, attribution) : avatar ? Math.max(attributionHeight(count, attribution), avatarSize) + tokenValue(token("space.4")) : 0);
 }
 
-function attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align, avatar, avatarSize: size, attribution, data }) {
+function attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align, avatar, avatarSize: size, attribution, data, drop = 0 }) {
   const outside = attributionPlacement !== "inside";
   const height = Math.max(attributionHeight(count, attribution), avatar ? size : 0);
   const caret = treatment === "callout" ? (count === 1 ? tokenValue(token("space.5")) : tokenValue(token("space.3"))) : tokenValue(token("space.2"));
   const surfaceBottom = frame.y + surfaceHeight(frame, treatment, count, avatar, size, attribution);
-  const y = outside ? surfaceBottom + caret + tokenValue(token("space.1")) : surfaceBottom - height - tokenValue(token("space.2"));
+  const y = outside ? surfaceBottom + caret + tokenValue(token("space.1")) : surfaceBottom - drop - height - tokenValue(token("space.2"));
   const columns = columnsOf(frame, count, treatment, attributionPlacement, avatar, size, item);
   const avatarSize = columns.showAvatar ? size : 0;
   const nodes = [];
@@ -286,22 +298,26 @@ function quoteItemNodes({ id, frame, item, index, count, treatment, placement, a
   const markColor = item.tone ? QUOTE_TONES[item.tone] : PRIMARY;
   if (item.tone) nodes.push(rectPrimitive({ id: stableId(id, "tone"), role: "quote-tone", frame: { x: frame.x, y: frame.y, width: 4, height: surfaceBottom - frame.y }, style: { fill: markColor, stroke: "none", lineWidth: HAIRLINE }, data }));
   const inset = tokenValue(token("space.4"));
-  const markFrame = markFrameOf(count), markY = frame.y + tokenValue(token("space.2"));
+  const rhythm = quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution);
+  // A box taller than its quotation needs (stretched to its neighbour's height) keeps the mark, the quotation and the
+  // attribution together and centres them in it.
+  const drop = Math.max(0, (surfaceBottom - frame.y - (rhythm.bodyTop + body.height + rhythm.under)) / 2);
+  const markFrame = markFrameOf(count), markY = frame.y + drop + tokenValue(token("space.2"));
   const mark = (glyph) => setText("mark", glyph, markFrame.width, { size: markSizeOf(count), face: "font.display" });
   const open = mark("“");
   nodes.push(drawText(stableId(id, "mark-open"), "quote-mark", { x: frame.x + inset, y: markY, width: markFrame.width }, open, { color: markColor, data }));
   const attributionBlockHeight = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
   const caret = count === 1 ? tokenValue(token("space.5")) : tokenValue(token("space.3"));
-  const attributionTop = attributionPlacement === "inside" ? surfaceBottom - attributionBlockHeight - tokenValue(token("space.2")) : surfaceBottom + caret + tokenValue(token("space.1"));
-  const closeY = attributionPlacement !== "inside" ? surfaceBottom - inset - markFrame.height : attributionTop - tokenValue(token("space.2")) - markFrame.height;
+  const attributionTop = attributionPlacement === "inside" ? surfaceBottom - drop - attributionBlockHeight - tokenValue(token("space.2")) : surfaceBottom + caret + tokenValue(token("space.1"));
+  const closeY = attributionPlacement !== "inside" ? surfaceBottom - drop - inset - markFrame.height : attributionTop - tokenValue(token("space.2")) - markFrame.height;
   const columns = columnsOf(frame, count, treatment, attributionPlacement, avatar, avatarSize, item);
-  const bodyTop = markY + markFrame.height - tokenValue(token("space.1"));
+  const bodyTop = frame.y + drop + rhythm.bodyTop;
   nodes.push(drawText(stableId(id, "body"), "quote-body", { x: columns.bodyX, y: bodyTop, width: columns.bodyWidth }, body, { color: INK, data }));
   if (treatment !== "speech-bubble") {
     const close = mark("”");
     nodes.push(drawText(stableId(id, "mark-close"), "quote-mark", { x: frame.x + frame.width - inset - markFrame.width, y: closeY + markFrame.height - close.height, width: markFrame.width }, close, { color: markColor, align: "right", data }));
   }
-  nodes.push(...attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align: attributionAlign, avatar, avatarSize, attribution, data }));
+  nodes.push(...attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align: attributionAlign, avatar, avatarSize, attribution, data, drop }));
   return nodes;
 }
 

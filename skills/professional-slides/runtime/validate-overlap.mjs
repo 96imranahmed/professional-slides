@@ -34,6 +34,8 @@ const TEXT_CLEAR = 1.5;
 // ascent and descent centred in its leading; figures and capitals reach the
 // cap height above the baseline, and only a descending glyph goes below it.
 const ASCENT = 0.905, DESCENT = 0.212, CAP = 0.716;
+// Quotation marks hang from the cap line and ink about its upper two fifths (measured on the display face's hero mark).
+const QUOTES_ONLY = /^\s*["'\u2018\u2019\u201C\u201D\u00AB\u00BB\u201E]+\s*$/, QUOTE_INK = 0.45;
 const DESCENDING = /[gjpqyQ,;()[\]{}|/_]/;
 
 /** The width `text` sets at in the node's face and size, or an estimate where the face cannot be measured. */
@@ -62,7 +64,10 @@ export function inkBox(node) {
   const px = pt * 96 / 72, line = Number.isFinite(layout?.lineHeight) ? layout.lineHeight : lineBox(pt);
   const width = Math.max(...lines.map((text) => setWidth(text, style, px)));
   const gap = (line - (ASCENT + DESCENT) * px) / 2, baseline = gap + ASCENT * px;
-  const top = baseline - CAP * px, bottom = (lines.length - 1) * line + baseline + (DESCENDING.test(lines.at(-1)) ? DESCENT * px : 0);
+  const top = baseline - CAP * px;
+  // A line of quotation marks alone inks the top of its cap height and nothing under it: read to the baseline, a hero
+  // mark claimed a 70px band and refused the quotation set a step under the glyph (quote-cluster.mjs QUOTE_MARK_INK).
+  const bottom = lines.length === 1 && QUOTES_ONLY.test(lines[0]) ? top + QUOTE_INK * CAP * px : (lines.length - 1) * line + baseline + (DESCENDING.test(lines.at(-1)) ? DESCENT * px : 0);
   return placed(node, width, lines.length * line, top, bottom);
 }
 
