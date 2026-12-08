@@ -6,11 +6,12 @@ Each page draws its evidence once, in the form a reader expects for the claim. T
 catalog                                   # every type, its forms, what each holds
 catalog --type ranking/bar --example      # a worked page
 catalog --type trend/line --schema        # every field the form reads
+catalog --type page --schema              # the title, badge, ground and notes every page takes
 node runtime/author-deck.mjs --scaffold composition   # a page that compiles, to fill in
 node runtime/author-deck.mjs --icons                  # the icon names a page can use
 ```
 
-A page names its `type`; its `form` defaults to the type's first and its `commentary` to the placement its own text asks for. Set either when the default is not what the page needs.
+A page names its `type`; its `form` defaults to the type's first and its `commentary` to the placement its own text asks for. Set either when the default is not what the page needs. A form's schema ends with its `presentation` keys - how its points are marked and toned, where a column beside sits, the mark joining evidence to meaning - each with what it does; a key no schema prints is not one to write.
 
 ## Pick the obvious chart
 

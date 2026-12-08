@@ -33,7 +33,7 @@ export { logoFrame } from "./media.mjs";
 
 const chartDefinitions = [
   {
-    id: "chart.column", render: (context) => categoricalChart(context), draws: [...CATEGORY_DECORATIONS, "focusSeries", "bands", "valueBreak", "categoryBreaks", "groupBrackets", "valueLabels", "categoryIcons"],
+    id: "chart.column", render: (context) => categoricalChart(context), draws: [...CATEGORY_DECORATIONS, "focusSeries", "bands", "valueBreak", "categoryBreaks", "timeSpaced", "groupBrackets", "valueLabels", "categoryIcons"],
     sample: { categories: ["2023", "2024", "2025", "2026"], series: [{ name: "value", values: [32, 46, 61, 74] }], highlights: [{ category: "2026" }], annotations: [], referenceLines: [{ value: 60, label: "Target" }] }
   },
   {
@@ -41,7 +41,7 @@ const chartDefinitions = [
     sample: { categories: ["North", "West", "South", "East"], series: [{ name: "value", values: [74, 62, 48, 35] }], highlights: [{ category: "North" }], annotations: [{ category: "North", text: "Scale leader" }] }
   },
   {
-    id: "chart.stacked-column", render: (context) => categoricalChart({ ...context, stacked: true }), draws: [...CATEGORY_DECORATIONS, "bands", "valueBreak", "categoryBreaks", "groupBrackets", "valueLabels", "segmentGrowth", "stackBracket", "diverging", "categoryIcons"], refuses: ["focusSeries"],
+    id: "chart.stacked-column", render: (context) => categoricalChart({ ...context, stacked: true }), draws: [...CATEGORY_DECORATIONS, "bands", "valueBreak", "categoryBreaks", "timeSpaced", "groupBrackets", "valueLabels", "segmentGrowth", "stackBracket", "diverging", "categoryIcons"], refuses: ["focusSeries"],
     sample: { categories: ["2024", "2025", "2026"], series: [{ name: "Core", values: [30, 32, 35] }, { name: "Growth", values: [12, 20, 30] }, { name: "New", values: [5, 9, 14] }], annotations: [{ series: "New", category: "2026", text: "New scales" }] }
   },
   {

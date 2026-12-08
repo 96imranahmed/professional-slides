@@ -487,6 +487,7 @@ export const CHART_DECORATIONS = Object.freeze({
   intervals: "intervals (`intervals`)",
   valueBreak: "a broken value axis (`valueBreak`)",
   categoryBreaks: "category-axis breaks (`categoryBreaks`)",
+  timeSpaced: "columns over uneven dates set where the dates fall (`timeSpaced`)",
   groupBrackets: "group brackets (`groupBrackets`)",
   valueLabels: "value-label overrides (`valueLabels`)",
   segmentGrowth: "a growth column per segment (`segmentGrowth`)",

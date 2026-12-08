@@ -13,7 +13,7 @@ async function readDesignFile(file){
   if(problems.length)throw new Error(`${file}: ${problems.join("; ")}`);
   return keys;
 }
-import { formFields } from "./form-fields.mjs";
+import { formFields, pageWideFields } from "./form-fields.mjs";
 import { workedExamples } from "./author-deck.mjs";
 import { referenceExample } from "./reference-page.mjs";
 import { complete, blocked, needed, newWorkspace, openWorkspace, inspectWorkspace, importSource, editWorkspace, buildWorkspace, checkWorkspace, applyStoredPreferences, packageRoot } from "./public/workspace.mjs";
@@ -35,7 +35,7 @@ export const COMMANDS = Object.freeze({
   import: {args:1,usage:"import SOURCE --out WORK",about:"Keep a supplied deck, image or PDF and import its evidence",flags:{out:flag()}},
   storyline: {args:1,usage:"storyline WORK [--approve \"USER'S WORDS\" | --scaffold]",about:"Show the storyline for approval, record the user's reply, or write the approved pages",flags:{approve:flag(),scaffold:flag("boolean")}},
   inspect: {args:1,usage:"inspect WORK [--slide ID_OR_NUMBER]",about:"Read source pages, evidence and required authoring inputs",flags:{slide:flag()}},
-  catalog: {args:0,usage:"catalog [--type TYPE[/FORM]|deck|house|storyline|sources] [--schema|--example]",about:"Discover registered capabilities, schemas and examples",flags:{type:flag(),schema:flag("boolean"),example:flag("boolean")}},
+  catalog: {args:0,usage:"catalog [--type TYPE[/FORM]|page|deck|house|storyline|sources] [--schema|--example]",about:"Discover registered capabilities, schemas and examples",flags:{type:flag(),schema:flag("boolean"),example:flag("boolean")}},
   edit: {args:1,usage:"edit WORK --file PATCH.json",about:"Apply content or design scoped page replacements",flags:{file:flag()}},
   options: {args:1,usage:"options WORK --slide ID_OR_NUMBER [--count 3] [--design SYSTEM] [--style PROFILE] [--no-fetch]",about:"Render distinct, content-preserving slide alternatives",flags:{slide:flag(),count:flag(),design:flag(),style:flag(),"no-fetch":flag("boolean")}},
   apply: {args:1,usage:"apply WORK --candidate ID",about:"Apply the exact saved candidate after freshness checks",flags:{candidate:flag()}},
@@ -86,6 +86,8 @@ export async function execute(argv) {
     if(v.type==="deck")return complete({schemaDefinition:deckSchema()});
     // The sources registry a page cites by key: research batches carry it, `insights --add` files it beside their part.
     if(v.type==="sources")return complete({schemaDefinition:pageSchema().properties.sources});
+    // The presentation keys every analytical page takes - its title's treatment, badge, ground and notes.
+    if(v.type==="page")return complete({schemaDefinition:pageWideFields()});
     const [type,form]=(v.type||"").split("/");
     if(type&&!PAGE_TYPES[type])throw new Error(`Unknown type ${type}`);
     if(v.schema)return complete({schemaDefinition:form?formFields(type,form):pageSchema(type||null)});

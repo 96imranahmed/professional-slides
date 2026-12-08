@@ -90,12 +90,12 @@ export const SLIDE_KEYS = Object.freeze({
   insights: "two statements in that column: a plain one above a boxed one",
   callout: "a boxed aside beside the evidence",
   soWhat: "the page's close, under everything else; { text, style: \"bar\" } is the filled so-what bar",
-  implication: "the gutter mark joining evidence to meaning: \"divider-chevron\", \"chevron\", \"rule\", or false when the words carry it",
+  implication: "the gutter mark joining evidence to meaning, beside an exhibit: true or \"divider-chevron\", \"chevron\", \"rule\", \"arrow\", or false when the words carry it",
   items: "the entries on an agenda or takeaways page",
   active: "which agenda entry the deck is on",
   summary: "a section's detail on the contents page (the divider itself carries no paragraph)",
   role: "semantic page role, including executive-summary",
-  evidenceStatus: "evidence qualifier in the shared subtitle band",
+  evidenceStatus: "a qualifier on the evidence (Preliminary, Illustrative), drawn as the page's badge (`tag`)",
   number: "a section divider's number",
   contents: "the deck's sections, listed down a divider with this one banded",
   contentsActive: "which of those sections the divider opens",
@@ -107,9 +107,8 @@ export const SLIDE_KEYS = Object.freeze({
   notes: "the speaker notes, which print in the file and never on the page",
   hidden: "true keeps the slide in the file but out of the slide show (PowerPoint's Hide Slide); it is still rendered and reviewed. An imported hidden slide carries it",
   // the rest
-  subject: "the declared player this page is about, drawn in the accent wherever its charts plot it; the compile writes it from `deck.conventions` (its section's subject, else the deck's) where the page names none",
+  serves: "an authoring note: which of the deck's ranked criteria this page answers; kept in the file, never drawn",
   sourceSlide: "on a revision's section or agenda page, the imported slide it stands for (a typed page keeps its own in `pageType`); never drawn",
-  serves: "which ranked criteria this page answers",
   pageType: "the page type and choices the page was compiled from (author-deck.mjs); the build checks the structure still matches",
   tone: "the page's ground: dark (the house's own dark) or primary (a field of its primary) on an analytical page, light to keep it on the light page in a dark deck; on a statement dark, light or primary, on takeaways dark or light",
   accent: "an accent phrase inside a statement",
@@ -253,7 +252,12 @@ const placesItem = (items, match) => items.some((item) => item && (match(String(
 
 /** The passes after the first three, with the standfirst read off first; returns the slide they produce and the slide they started from. */
 function analyticalPasses(slide, id, ctx) {
-  if (slide.evidenceStatus) slide = { ...slide, subtitle: [slide.evidenceStatus, slide.subtitle].filter(Boolean).join(" · ") };
+  // A qualifier on the evidence is a badge, not a phrase joined to the subtitle with a middle dot (SKILL.md: two facts are
+  // never joined by punctuation inside a line): it is drawn as the page's `tag`.
+  if (slide.evidenceStatus) {
+    if (slide.tag && slide.tag !== slide.evidenceStatus) throw new Error(`${id}: \`evidenceStatus\` is drawn as the page's badge, and \`tag\` sets one too - keep one`);
+    slide = { ...slide, tag: slide.evidenceStatus };
+  }
   // The journal sets the finding as the standfirst under the title, where a
   // reader of a data briefing looks for it, instead of closing the page on it.
   // It is still the page's takeaway, so it keeps a takeaway's role and counts

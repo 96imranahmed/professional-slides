@@ -19,6 +19,7 @@
 
 import { PAGE_TYPES, exhibitRange, pageSchema, placementsOf } from "./page-types.mjs";
 import { REGISTRY } from "./registry.mjs";
+import { SLIDE_KEYS } from "./compose-page.mjs";
 
 // The fields every chart reads, beside its own data.
 const CHART = {
@@ -320,7 +321,7 @@ const BOUND = Object.freeze({
 });
 // The page's own fields the placements read, each with the placements that read it.
 const PLACED = Object.freeze({
-  points: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text?, points?, icon?, highlight?, mark? }] - the commentary, as many points as the content has: a column beside, or across under the exhibit (three a row, four two by two); a point is a sentence with its phrase highlighted (`{ text, highlight }`), a lead over its sentence, a bold lead running into its sentence after a colon (`pointsStyle: \"inline\"`), a tinted panel a point under the exhibit (`pointsStyle: \"boxed\"`), or a lead over two to four bullets (`points: [string | { lead, text }]`); a point that reads one mark of the chart names it (`mark`: a category, or { category, series?, exhibit? }) and its number is set on that mark, the points numbered to match; led findings with no `pointsStyle` vary page by page" },
+  points: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text?, points?, icon?, highlight?, mark? }] - the commentary, as many points as the content has: a column beside, or across under the exhibit (three a row, four two by two); a point is a sentence with its phrase highlighted (`{ text, highlight }`), a lead over its sentence, or a lead over two to four bullets; a point that reads one mark of the chart names it (`mark`) and is numbered to match; how they are marked is `presentation.pointsStyle" },
   paragraphs: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text }] - prose in place of points" },
   rail: { in: ["rail"], line: "string - one claim in a filled side panel, eight lines at most" },
   bar: { in: ["so-what-bar"], line: "string - the implication across the foot, 2 lines" },
@@ -331,6 +332,24 @@ const PAGE = Object.freeze({
   subtitle: "string - one line", takeaway: "false | string - a closing line", source: "string | registry key[]",
   note: "string | string[] - the footer note", footnotes: "[{ on, text }] - a marker on a figure", highlight: "phrase | phrase[] - set in the accent",
 });
+
+// The page's presentation choices, each described once in compose-page.mjs SLIDE_KEYS: an option the compiler acts on
+// and no schema prints is an option no author finds. Those every analytical page takes print once (`catalog --type
+// page`); a form's schema prints those its placements add, and points to the rest.
+const PAGE_WIDE = ["titleLead", "kicker", "tag", "titlePlacement", "titleNumeral", "evidenceStatus", "tone", "notes", "hidden", "choices", "grid"];
+const PRESENTATION = Object.freeze({
+  points: ["pointsStyle", "pointsHeading"],
+  beside: ["pointsTone", "pointsAlign", "implication", "kpi", "insight", "insights", "callout"],
+});
+const described = (keys) => Object.fromEntries(keys.map((key) => [key, SLIDE_KEYS[key]]));
+/** The presentation keys every analytical page takes, as `catalog --type page` prints them. */
+export const pageWideFields = () => ({ presentation: described(PAGE_WIDE), more: "a form's own presentation keys: catalog --type <type>/<form> --schema" });
+function presentationOf(type, form, placements) {
+  return described([
+    ...(placements.some((p) => ["beside", "beside-left", "below"].includes(p)) ? PRESENTATION.points : []),
+    ...(placements.some((p) => ["beside", "beside-left"].includes(p)) ? PRESENTATION.beside : []),
+    ...(type === "argument" ? ["textColumns"] : [])]);
+}
 
 /** The kind a form draws, as KINDS names it: the form's own entry where PAGE_TYPES maps it to one, else its alias. */
 const kindOf = (type, form) => { const own = PAGE_TYPES[type]?.forms?.[form]; return own === undefined ? null : KINDS[own] ? own : ALIASES[own] ?? own; };
@@ -414,10 +433,11 @@ export function formFields(type, form) {
     form: `${type}/${form}`, task: t.task, draws: entry.page || panels ? `${form === "labelled-rows" ? "rows of blocks" : "a page construction"} (${PAGE_TYPES[type].forms[form]})` : PAGE_TYPES[type].forms[form],
     exhibits: lo === hi ? lo : `${lo}-${hi}`, commentary: placements,
     page: { ...PAGE, ...placed, ...(entry.page ?? {}), ...(panels ?? {}) },
+    presentation: presentationOf(type, form, placements),
     ...(exhibit ? { exhibit } : {}),
     ...(ALIASES[PAGE_TYPES[type].forms[form]] ? { coded: `a ${form} scorecard codes its cells: ${CODED[form]}` } : {}),
     ...(rule?.required || counted.length ? { required: [...(rule.required ?? []), ...counted] } : {}),
-    more: `--example ${type}/${form} prints a worked page; --limits ${type}/${form} its countable limits; --schema kinds every exhibit kind`,
+    more: `--example ${type}/${form} prints a worked page; --limits ${type}/${form} its countable limits; --schema kinds every exhibit kind; catalog --type page the title, badge, ground and notes every page takes`,
   };
 }
 

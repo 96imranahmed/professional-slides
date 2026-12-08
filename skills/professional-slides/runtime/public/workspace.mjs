@@ -185,7 +185,7 @@ export async function importSource(source, dir) {
 // Design-only edits compare semantic payloads, not layout field names. Unknown
 // fields are preserved in the comparison, so a new capability cannot silently
 // acquire permission to rewrite content.
-const PRESENTATION = new Set(["form", "commentary", "tone", "pointsStyle", "pointsTone", "pointsAlign", "variant", "layout", "frame", "style"]);
+const PRESENTATION = new Set(["form", "commentary", "tone", "pointsStyle", "pointsTone", "pointsAlign", "titlePlacement", "implication", "choices", "grid", "variant", "layout", "frame", "style"]);
 // They are read past only on the page and its exhibits: inside the data, a cell's `tone` (positive against negative)
 // or an item's `variant` is meaning, and a design edit that changes it changes the content.
 const FRAME = /^(?:|exhibit|exhibits\[\d+\])$/;
