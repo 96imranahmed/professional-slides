@@ -138,5 +138,23 @@ console.log(JSON.stringify(out));
         self.assertEqual(result["count"], "accepted", "a gauge under a count draws its share of a capacity")
 
 
+class PortraitTests(unittest.TestCase):
+    def test_a_quotes_portrait_is_read_from_its_path_and_cropped_into_its_circle(self):
+        result = run_node(PNG + r"""
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveMediaRefs } from './skills/professional-slides/runtime/compose-pictures.mjs';
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portrait-'));
+fs.writeFileSync(path.join(dir, 'face.png'), Buffer.from(png(300, 560).dataUri.split(',')[1], 'base64'));
+const props = resolveMediaRefs({ avatar: true, avatarSize: 56, treatment: 'speech-bubble',
+  quotes: [{ quote: 'We chose the one our own team could build on.', attribution: 'Chief Transformation Officer', portrait: { path: 'face.png', alt: 'The speaker', credit: 'Supplied' } }] }, dir);
+const node = REGISTRY.get('quote-cluster').render({ id: 'q', frame: { x: 0, y: 0, width: 560, height: 360 }, props }).nodes.find((n) => n.role === 'quote-avatar');
+console.log(JSON.stringify({ circular: node.data.circular, fit: node.data.fit, square: node.frame.width === node.frame.height }));
+""")
+        self.assertEqual(result, {"circular": True, "fit": "cover", "square": True})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@ export const isIllustration = (picture) => Boolean(picture && typeof picture ===
 // How a picture fills its frame when the page does not say: a photograph is cropped to it, an illustration is drawn whole.
 const fitOf = (picture) => picture.fit || (isIllustration(picture) ? "contain" : "cover");
 
-const PICTURE_KEYS = new Set(["photo", "image", "media", "logo"]);
+const PICTURE_KEYS = new Set(["photo", "image", "media", "logo", "portrait"]);
 /**
  * Every `kind` a compiled page writes on a picture, held to the kinds there
  * are, or the page is refused: an unknown kind would be searched as a
@@ -139,7 +139,7 @@ export function playerMarks(spec, baseDir) {
 }
 
 // Keys under which a component expects embedded media rather than a file name.
-const MEDIA_KEYS = new Set(["media", "photo", "image", "logo"]);
+const MEDIA_KEYS = new Set(["media", "photo", "image", "logo", "portrait"]);
 
 /**
  * Turn `{path, alt, credit}` references inside an exhibit into embedded media.

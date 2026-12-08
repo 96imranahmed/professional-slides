@@ -33,7 +33,7 @@ function polylineShape(id, role, points, style, closed = false) {
   return shapePrimitive({ id, role, geometry: "iconPath", frame: { x: minX, y: minY, width, height }, style, data: { paths: [{ points: points.map(([x, y]) => [(x - minX) / width, (y - minY) / height]), closed }] } });
 }
 
-/** A portrait clipped to a circle: mediaNode's fit, then the circular flag portraitPrimitive uses. */
+/** A portrait clipped to a circle: mediaNode's fit, then the circular flag the renderers clip by. */
 function circularMedia(id, role, frame, image) {
   const node = mediaNode({ id, role, frame, props: image });
   return { ...node, data: { ...node.data, circular: true } };

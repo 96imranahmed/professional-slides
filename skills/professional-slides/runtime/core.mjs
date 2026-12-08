@@ -452,14 +452,6 @@ export function ellipsePrimitive({ id, role = "marker", frame, style = {}, data 
   return primitive({ type: "ellipse", id, role, frame, style, data, tokens });
 }
 
-export function portraitPrimitive({ id, frame, portrait, data = {} }) {
-  if (!portrait || typeof portrait.dataUri !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(portrait.dataUri)) throw new Error("Portrait requires an embedded PNG data URI");
-  if (typeof portrait.alt !== "string" || !portrait.alt.trim() || typeof portrait.authorization !== "string" || !portrait.authorization.trim()) throw new Error("Portrait requires alt text and an asset authorization record");
-  const bytes = Buffer.from(portrait.dataUri.split(",")[1], "base64");
-  if (bytes.length < 24 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || bytes.readUInt32BE(16) < 1 || bytes.readUInt32BE(16) !== bytes.readUInt32BE(20)) throw new Error("Portrait PNG must be square; crop the authorized source before embedding");
-  return primitive({ type: "image", id, role: "quote-avatar", frame, data: { ...data, ...portrait, circular: true } });
-}
-
 export function linePrimitive({ id, role = "rule", x1, y1, x2, y2, style = {}, data = {}, tokens = [] }) {
   return primitive({
     type: "line",

@@ -1,7 +1,7 @@
+import { mediaNode, markDrawable } from "./media.mjs";
 import {
   cardFill,
   ellipsePrimitive,
-  portraitPrimitive,
   rectPrimitive,
   shapePrimitive,
   stableId,
@@ -249,6 +249,17 @@ function columnsOf(frame, count, treatment, attributionPlacement, avatar, avatar
   return { inset, showAvatar, contentX, contentWidth: frame.x + frame.width - inset - snipInset - contentX, bodyX, bodyWidth: frame.x + frame.width - bodyRightInset - bodyX };
 }
 
+/**
+ * A speaker's portrait in its circle: a photograph like any other on the page (a `{ path, alt, credit }` the build reads
+ * in, PNG or JPEG), filled into the circle and cropped evenly from its long sides, so a head-and-shoulders shot taller
+ * than it is wide keeps the face in the middle.
+ */
+function portraitNode(id, frame, portrait, data) {
+  if (!markDrawable(portrait)) throw new Error(`A quote's portrait is a picture the build reads in - { path, alt, credit } - and "${portrait?.alt ?? "this one"}" has no file`);
+  const node = mediaNode({ id, role: "quote-avatar", frame, props: portrait, fit: "cover" });
+  return { ...node, data: { ...data, ...node.data, circular: true } };
+}
+
 /** A quotation's byline and source line set in the attribution's column. */
 function attributionSets(item, count, width) {
   const name = setText("byline", item.attribution, width, { size: count === 1 ? "type.body" : "type.label" });
@@ -278,7 +289,7 @@ function attributionNodes({ id, frame, item, count, treatment, attributionPlacem
   const nodes = [];
   if (columns.showAvatar) {
     const avatarFrame = { x: frame.x + columns.inset, y, width: avatarSize, height: avatarSize };
-    nodes.push(item.portrait ? portraitPrimitive({ id: stableId(id, "avatar"), frame: avatarFrame, portrait: item.portrait, data }) : ellipsePrimitive({ id: stableId(id, "avatar"), role: "quote-avatar", frame: avatarFrame, style: { fill: MUTED, stroke: RULE, lineWidth: HAIRLINE, radius: ROUND }, data }));
+    nodes.push(item.portrait ? portraitNode(stableId(id, "avatar"), avatarFrame, item.portrait, data) : ellipsePrimitive({ id: stableId(id, "avatar"), role: "quote-avatar", frame: avatarFrame, style: { fill: MUTED, stroke: RULE, lineWidth: HAIRLINE, radius: ROUND }, data }));
     if (item.avatarText && !item.portrait) {
       const initials = setText("mark", item.avatarText, avatarSize, { size: avatarSize >= 40 ? "type.body" : "type.label" });
       nodes.push(drawText(stableId(id, "avatar-label"), "quote-avatar-label", { x: avatarFrame.x, y: avatarFrame.y + (avatarSize - initials.height) / 2, width: avatarSize }, initials, { color: INK, align: "center", data }));
