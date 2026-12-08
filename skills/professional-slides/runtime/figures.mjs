@@ -194,12 +194,20 @@ export function flowLayout(frame, props) {
       const title = set("body", node.label, inner, { bold: true });
       const body = node.text ? set("body", node.text, inner) : null;
       if (title.lines.length > 3) throw new Error(`Flow step "${node.label}" is too long to label; shorten it`);
-      return { node, title, body, height: title.height + (body ? v("space.1") + body.height : 0) + 2 * v("space.3") };
+      const content = title.height + (body ? v("space.1") + body.height : 0) + 2 * v("space.3");
+      return { node, title, body, content, height: content };
     });
-    const height = measured.reduce((s, m) => s + m.height, 0) + rowGap * (measured.length - 1);
-    tallest = Math.max(tallest, height);
-    measured.forEach((m) => boxes.set(m.node.id, { ...m, column: c }));
     columns[c] = measured;
+  });
+  // Steps are peers, one box each: every step takes the tallest step's height, so a step whose copy runs a line longer
+  // does not stand taller than the rest. Where the deepest column cannot hold that many full-height steps, each keeps
+  // its own height.
+  const step = Math.max(...columns.flat().map((m) => m.content));
+  const even = Math.max(...columns.map((col) => col.length * step + rowGap * (col.length - 1)));
+  if (!Number.isFinite(frame.height) || even <= frame.height) columns.flat().forEach((m) => { m.height = step; });
+  columns.forEach((col, c) => {
+    tallest = Math.max(tallest, col.reduce((s, m) => s + m.height, 0) + rowGap * (col.length - 1));
+    col.forEach((m) => boxes.set(m.node.id, { ...m, column: c }));
   });
   // The steps and the gaps between them grow together to fill the frame's
   // height, up to FLOW_STEP_GROWTH and FLOW_GAP_GROWTH: the deepest column
@@ -213,6 +221,13 @@ export function flowLayout(frame, props) {
   const grown = columns.map((col) => col.map((m) => m.height * scale));
   const height = Math.max(tallest, ...grown.map((hs) => hs.reduce((s, h) => s + h, 0) + gap * (hs.length - 1)));
   return { nodes, edges, columns, boxes, colWidth, colGap, rowGap, gap, scale, inner, natural: tallest, height: Math.min(height, Math.max(tallest, room)) };
+}
+
+// How tall a flow grows legibly: its deepest column at the full step and gap growth. Offered more, the flow stops
+// there and the frame's spare height is the page's to place, not a band of air under the steps.
+function flowCeiling(frame, props) {
+  const L = flowLayout({ ...frame, height: Infinity }, props);
+  return Math.max(L.natural, ...L.columns.map((col) => col.reduce((s, m) => s + m.height * FLOW_STEP_GROWTH, 0) + L.rowGap * FLOW_GAP_GROWTH * (col.length - 1)));
 }
 
 /**
@@ -280,7 +295,7 @@ export function flowNodes({ id, frame, props }) {
       const ink = m.node.tone === "muted" ? INK : WHITE;
       out.push(fillRect(stableId(id, "step", m.node.id), "flow-step", box, tone, { radius: "radius.small" }));
       // The copy centres in a step that grew.
-      const top = y + v("space.3") + (h - m.height) / 2;
+      const top = y + v("space.3") + (h - m.content) / 2;
       out.push(put(stableId(id, "label", m.node.id), "flow-step-label", { x: x + v("space.3"), y: top, width: L.inner }, m.title, ink, "center"));
       if (m.body) out.push(put(stableId(id, "text", m.node.id), "flow-step-text", { x: x + v("space.3"), y: top + m.title.height + v("space.1"), width: L.inner }, m.body, ink, "center"));
       y += h + L.gap;
@@ -1689,7 +1704,7 @@ const RENDER = {
 };
 
 // The figures that say how far they grow in a frame taller than their content (core.mjs ceilingOf).
-const CEILING = { "fact-grid": factGridCeiling, "agenda-rows": agendaRowsCeiling, "icon-rows": listCeiling(iconRowsLayout), "arrow-rows": listCeiling(arrowRowsLayout), pictogram: listCeiling(pictogramLayout),
+const CEILING = { flow: flowCeiling, "fact-grid": factGridCeiling, "agenda-rows": agendaRowsCeiling, "icon-rows": listCeiling(iconRowsLayout), "arrow-rows": listCeiling(arrowRowsLayout), pictogram: listCeiling(pictogramLayout),
   spectrum: listCeiling(spectrumLayout), "stat-list": listCeiling(statListLayout, (L) => L.perColumn) };
 
 // The figures whose layouts set their words by role (text-roles.mjs) and so report the texts they set.

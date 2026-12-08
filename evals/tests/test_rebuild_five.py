@@ -127,5 +127,38 @@ console.log(JSON.stringify({
         self.assertIn("marks none", result["every"])
 
 
+class FlowStepTests(unittest.TestCase):
+    def test_a_flows_steps_are_one_height_and_it_stops_at_its_ceiling(self):
+        result = run_node("""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const flow = REGISTRY.get('flow');
+const props = { nodes: [{ id: 'a', label: 'Your CX team', text: 'Knows the exceptions, workflows and moments that matter' }, { id: 'b', label: 'Change request', text: 'Every fix becomes a ticket' },
+  { id: 'c', label: 'Vendor queue', text: 'Scoped and billed by someone else' }, { id: 'd', label: 'AI agent', text: 'Updated weeks later' }],
+  edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' }] };
+const frame = { x: 60, y: 152, width: 1160, height: 332 };
+const steps = flow.render({ id: 'f', frame, props }).nodes.filter((n) => n.role === 'flow-step');
+console.log(JSON.stringify({ heights: [...new Set(steps.map((n) => Math.round(n.frame.height)))], ceiling: flow.measureCeiling({ frame, props }) }));
+""")
+        self.assertEqual(len(result["heights"]), 1, "a step with a longer description is not taller than its peers")
+        self.assertLess(result["ceiling"], 332, "a frame taller than the flow can grow is not taken whole")
+        self.assertAlmostEqual(result["ceiling"], result["heights"][0], delta=1)
+
+
+class StairTests(unittest.TestCase):
+    def test_stepped_horizons_are_one_stair_and_name_each_horizon(self):
+        result = run_node("""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const owner = REGISTRY.get('chart.horizons');
+const horizons = ['Automate', 'Resolve', 'Redesign'].map((title, at) => ({ id: 'h' + at, label: 'Horizon ' + (at + 1), title, description: 'Who leads it and what it measures' }));
+const nodes = owner.render({ id: 'h', frame: { x: 60, y: 152, width: 754, height: 496 }, props: { variant: 'stepped', horizons } }).nodes;
+const step = (order) => nodes.find((n) => n.role === 'horizon-step-line' && n.data.order === order).data;
+const risers = nodes.filter((n) => n.role === 'horizon-riser' && n.data.x1 === n.data.x2).map((n) => n.data);
+console.log(JSON.stringify({ labels: nodes.filter((n) => n.role === 'horizon-label').map((n) => n.text),
+  joined: risers.map((r) => [Math.round(r.y1) === Math.round(step(r.order - 1).y1), Math.round(r.y2) === Math.round(step(r.order).y1), Math.round(r.x1) === Math.round(step(r.order).x1)]) }));
+""")
+        self.assertEqual(result["labels"], ["Horizon 1", "Horizon 2", "Horizon 3"])
+        self.assertEqual(result["joined"], [[True, True, True], [True, True, True]])
+
+
 if __name__ == "__main__":
     unittest.main()
