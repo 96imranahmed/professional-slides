@@ -1378,8 +1378,9 @@ function withPageType({ page, slide, adjusted }) {
  * table whose verdict column read "OpenAI" / "Anthropic" set the names as
  * green status pills, which reads as good and bad rather than as who; the
  * mark says who at a glance and leaves colour to mean a state. Only exact
- * names (or a player's `short`/`aliases`) outside the row-label column are
- * marked, so a sentence that mentions a player stays prose. The mark is the
+ * names (or a player's `short`/`aliases`) are marked, so a sentence that
+ * mentions a player stays prose; the row-label column is marked only when
+ * every label in it is a player. The mark is the
  * one the player declares (players.mjs plannedMark): a logo, filled from
  * assets/logos/ or fetched by the build (fetch-logos.mjs), as a players
  * page's are; a place's outline, drawn from the geography data; a thing's
@@ -1425,9 +1426,27 @@ export function markPlayerCells(slide, players) {
     return { ...(typeof column === "string" ? { label: column } : column), logo: markOf(player) };
   });
   if (!names.size) return;
+  // A row-label column that lists the players themselves (Customer: Lenovo,
+  // Canon, ...) is a column of organisations, and the reader knows them by
+  // their marks: each label becomes its player's mark, the name beside it
+  // where the mark does not spell it (tables.mjs drops the name beside a
+  // wordmark). It takes two such rows and no label that is not a player, so a
+  // column of criteria that happens to open with a firm's name stays words.
+  const labelOf = (row) => Array.isArray(row) ? row[0] : row && Array.isArray(row.cells) && row.label === undefined ? row.cells[0] : undefined;
+  const labelName = (cell) => {
+    const text = typeof cell === "string" ? cell : cell && typeof cell === "object" && !cell.type && typeof cell.text === "string" && cell.highlight === undefined && cell.accent === undefined ? cell.text : null;
+    return text === null ? null : names.get(text.trim().toLowerCase()) ?? null;
+  };
+  const playerLabels = (rows) => {
+    const labels = rows.map(labelOf).filter((cell) => cell !== undefined && cell !== null && !(typeof cell === "string" && !cell.trim()));
+    return labels.length >= 2 && labels.every((cell) => labelName(cell));
+  };
+  const markLabel = (cell) => { const name = labelName(cell); return name ? { type: "logo", player: name, media: markOf(name), text: String(typeof cell === "string" ? cell : cell.text).trim() } : cell; };
   for (const ex of exhibitsOf(slide).filter(isTable)) {
-    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? cell : mark(cell))
-      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? cell : mark(cell)) } : row);
+    const labels = playerLabels(ex.rows);
+    const first = (cell) => labels ? markLabel(cell) : cell;
+    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? first(cell) : mark(cell))
+      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? first(cell) : mark(cell)) } : row);
     if (Array.isArray(ex.columns)) ex.columns = markHeaders(ex.columns, 1);
   }
   // Bars or columns whose categories are all declared players carry each player's mark beside its name (`categoryIcons`),

@@ -45,6 +45,7 @@ import { carriedEntries, carriedFindings, carriedProblem, isCarried, revisionCha
 import { ICONS, ICON_NAMES, ICON_ALIASES } from "./icons.mjs";
 import { deckLimits, pageLimits } from "./limits.mjs";
 import { storylineHold, holdRefusal } from "./public/storyline.mjs";
+import { playerNames } from "./players.mjs";
 import { comparesTooLittle } from "./chart-sense.mjs";
 import { readPagesFile, withParts, compiledFrom, staleCompile } from "./pages-file.mjs";
 import { exhibitKinds, formFields, kindFields, unreadKeys } from "./form-fields.mjs";
@@ -313,6 +314,8 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   if (insights) add(untracedFindings(doc, insights));
   add(copyAdvisories(doc));
   add(dividersWithoutContents(doc));
+  add(sectionsThin(doc));
+  add(namesWithoutMarks(doc));
   const revised = imported ? revisionChanges(spec, imported) : null;
   add(consistencyFindings(doc, insights, { spec, inventory: imported, changed: revised?.content ?? null }));
   const gates = composed.deck ? sceneGateFindings(composed.deck, python) : { ran: false, findings: [], advisories: [], reason: composed.error };
@@ -379,6 +382,47 @@ export function dividersWithoutContents(doc) {
   if (!dividers.length) return [];
   return [{ code: "DIVIDERS_WITHOUT_CONTENTS", severity: "advisory", pages: dividers, measured: { dividers: dividers.length, pages: (doc.pages ?? []).length },
     repair: `The deck sets \`contents: false\`, so its ${dividers.length} section divider${dividers.length === 1 ? " is a numeral" : "s are each a numeral"} and title on an empty page (${dividers.join(", ")}). Delete them and let the tracker name each page's section, or drop \`contents: false\` so each divider stands beside the contents it marks` }];
+}
+
+// A section earns its divider and its place in the tracker when a reader stays in it: three pages at the least, and
+// about four or more on average. Six sections of two or three pages each set a divider between every pair, and the
+// tracker names a section the reader leaves on the next page.
+const SECTION_FEWEST = 3, SECTION_MEAN = 4;
+export function sectionsThin(doc) {
+  const pages = (doc?.pages ?? []).filter((page) => page && typeof page === "object");
+  const sections = [];
+  for (const page of pages) {
+    if (page.kind === "section") sections.push({ id: String(page.id), title: page.title, count: 0 });
+    else if (sections.length) sections.at(-1).count += 1;
+  }
+  if (sections.length < 2) return [];
+  const mean = sections.reduce((sum, section) => sum + section.count, 0) / sections.length;
+  const short = sections.filter((section) => section.count < SECTION_FEWEST);
+  if (mean >= SECTION_MEAN && !short.length) return [];
+  return [{ code: "SECTIONS_THIN", severity: "advisory", pages: sections.map((section) => section.id), measured: { sections: sections.length, mean: Number(mean.toFixed(1)), short: short.map((section) => `${section.title ?? section.id} (${section.count})`) },
+    repair: `${sections.length} sections average ${mean.toFixed(1)} pages${short.length ? `, and ${short.map((section) => `"${section.title ?? section.id}" holds ${section.count}`).join(", ")}` : ""}. A divider and a tracker entry earn their place over a section a reader stays in - ${SECTION_FEWEST} pages at the least, about ${SECTION_MEAN} on average. Merge sections that make one argument into fewer, longer ones (each title a claim the section proves), or drop the dividers and set \`tracker: false\` and let the contents page and the titles carry the structure` }];
+}
+
+// A table whose rows are organisations - customers, competitors, vendors, partners - is read by their marks before
+// their names, as the reader knows them. A column of plain names there means no one declared them: the compiler
+// draws a declared player's logo in every cell that names it (page-types.mjs markPlayerCells), and nothing else does.
+const ORGANISATION_HEADER = /\b(customers?|clients?|compan(y|ies)|competitors?|vendors?|providers?|partners?|brands?|insurers?|banks?|carriers?|airlines?|retailers?|operators?|platforms?|firms?|peers?|accounts?|logos?)\b/i;
+export function namesWithoutMarks(doc) {
+  const declared = playerNames(doc?.deck?.players ?? []);
+  const out = [];
+  for (const page of doc?.pages ?? []) {
+    for (const table of [page?.exhibit, ...(page?.exhibits ?? [])]) {
+      if (!table || typeof table !== "object" || !Array.isArray(table.columns) || !Array.isArray(table.rows)) continue;
+      const head = table.columns[0], header = typeof head === "string" ? head : head?.label ?? "";
+      if (!ORGANISATION_HEADER.test(String(header)) || (typeof head === "object" && head?.type === "logo")) continue;
+      const names = table.rows.map((row) => (Array.isArray(row) ? row[0] : row?.cells?.[0])).filter((cell) => typeof cell === "string" && cell.trim());
+      const plain = names.filter((name) => !declared.has(name.trim().toLowerCase()));
+      if (plain.length < 2) continue;
+      out.push({ code: "PLAYERS_UNMARKED", severity: "advisory", pages: [String(page.id)], measured: { column: header, names: plain },
+        repair: `${page.id}: the "${header}" column names ${plain.length} organisations as plain text (${plain.slice(0, 4).join(", ")}${plain.length > 4 ? ", ..." : ""}). A reader knows them by their marks: declare them in the deck's \`players\` (\`compared: false\` where the deck does not choose between them) and each row carries its logo - the build fetches it, or reads the file its \`logo\` names - or keep the names where the column is read, not recognised` });
+    }
+  }
+  return out;
 }
 
 export function floatingStrips(scene) {

@@ -18,9 +18,9 @@
 // keys (deck-keys.mjs), which refuse an entry whose mark cannot be drawn; the
 // compile (page-types.mjs), which plans each entity's own mark wherever a page
 // draws a player's mark (planPlayerMarks); the rules that hold a deck to
-// introducing what it compares (gates/variety_gates.mjs PLAYERS_UNMARKED,
-// gates/craft_gates.mjs CRAFT_PLAYERS_UNINTRODUCED), which count a mark only in
-// the kind its entity declares; and the fetches - fetch-logos.mjs for the
+// introducing what it compares (author-deck.mjs namesWithoutMarks,
+// PLAYERS_UNMARKED: a table column of organisations named as plain text);
+// and the fetches - fetch-logos.mjs for the
 // logos alone, fetch-pictures.mjs for the photographs, nothing for an outline.
 import { placeOutline } from "./maps.mjs";
 
