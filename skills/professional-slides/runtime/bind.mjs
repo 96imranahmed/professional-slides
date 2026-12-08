@@ -166,7 +166,9 @@ export function renderValue(value, format) {
   const scaled = (format.abs ? Math.abs(value) : value) * format.factor;
   const fixed = digitsOf(value, format);
   const [whole, fraction] = fixed.split(".");
-  const digits = `${format.grouped ? Number(whole).toLocaleString("en-US") : whole}${fraction ? `.${fraction}` : ""}`;
+  // A count of five digits or more is written with its thousands separated, as a deck writes figures (246,000, not
+  // 246000) - "0" chooses the decimal places, not the house style; four digits stay whole, so a year prints as a year.
+  const digits = `${format.grouped || whole.length >= 5 ? Number(whole).toLocaleString("en-US") : whole}${fraction ? `.${fraction}` : ""}`;
   // A value that rounds to zero prints no sign: "-0.0" says nothing true.
   const sign = Number(fixed) === 0 ? "" : scaled < 0 ? "-" : format.sign ? "+" : "";
   return `${sign}${format.prefix}${digits}${format.suffix}`;

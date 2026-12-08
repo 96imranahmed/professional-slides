@@ -14,7 +14,7 @@ from node_probe import run_node
 
 
 class FreeSpaceTests(unittest.TestCase):
-    def test_points_beside_an_exhibit_start_level_with_it(self):
+    def test_points_beside_an_exhibit_centre_on_it(self):
         result = run_node('''
 import { toDeckPlan } from './evals/support/compose.mjs';
 import { planDeck } from './skills/professional-slides/runtime/planner.mjs';
@@ -31,9 +31,8 @@ console.log(JSON.stringify({ row, blocks, gaps: blocks.slice(1).map((block, at) 
         self.assertAlmostEqual(gaps[0], gaps[1], delta=1)
         self.assertGreater(gaps[0], 16)
         self.assertLessEqual(gaps[0], 48.01)
-        # ...and the group starts on the row's top line, what height is still left falling to the foot.
-        self.assertLess(above, 2)
-        self.assertGreaterEqual(below, 0)
+        # ...and the group centres on the exhibit beside it, what height is still left split above and below it.
+        self.assertAlmostEqual(above, below, delta=2)
 
 
 if __name__ == '__main__':

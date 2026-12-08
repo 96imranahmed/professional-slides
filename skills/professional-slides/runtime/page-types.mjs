@@ -1246,7 +1246,13 @@ function layOutPage(given) {
     if (page.grid === undefined) throw new Error(`${id}: commentary "grid" sets the page on its own grid - write it as \`grid\`, or name one of the deck's \`layouts\``);
     Object.assign(slide, { layout: "template", grid: resolveTemplate(page.grid, layouts, id) });
     if (page.exhibit && page.exhibits) { slide.exhibits = [page.exhibit, ...page.exhibits]; delete slide.exhibit; }
-  } else if (page.grid !== undefined && !(page.type === "panels" && page.form === "dashboard")) throw new Error(`${id}: \`grid\` sets the page on a grid of its own - choose commentary "grid" with it, or leave \`commentary\` out`);
+  } else if (page.grid !== undefined && !(page.type === "panels" && page.form === "dashboard")) {
+    // Said as the page can take it: a form that sets no page on a grid of its own is not told to choose "grid".
+    const placements = placementsOf(page.type, page.form);
+    throw new Error(placements.includes("grid")
+      ? `${id}: \`grid\` sets the page on a grid of its own - choose commentary "grid" with it, or leave \`commentary\` out`
+      : `${id}: a ${page.type}/${page.form} page is not set on a grid of its own - drop \`grid\` and place its words with \`commentary\` (${placements.map((c) => `"${c}"`).join(", ")})`);
+  }
 }
 function arrangeByType({ page, id, type, slide, target, exhibits, setType, primary, points, adjusted, layouts }) {
   const layoutFor = { beside: "exhibit-left", "beside-left": "exhibit-right", below: "exhibit-top", auto: "arranged", rail: "sidebar" };

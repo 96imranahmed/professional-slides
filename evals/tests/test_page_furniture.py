@@ -18,10 +18,10 @@ const dark=composeSlide({title:'T',exhibit:chart,pointsTone:'dark',pointsHeading
 const side=find(dark.items,i=>i.id==='s01-side');
 assert.equal(side.treatment,'dark');assert.equal(side.heading,'Key insights');
 assert.equal(find(side.items,i=>i.component==='bullet-list').props.tone,'inverse');
-// Muted and tint panels keep ink text; pointsHeading:false drops the heading; middle centres.
+// Muted and tint panels keep ink text; pointsHeading:false drops the heading; the column centres on the exhibit.
 const muted=composeSlide({title:'T',exhibit:chart,pointsTone:'muted',pointsHeading:false,pointsAlign:'middle',points:['p']},0);
 const ms=find(muted.items,i=>i.id==='s01-side');
-assert.equal(ms.treatment,'muted');assert.equal(ms.heading,undefined);assert.equal(ms.leftover,'center');
+assert.equal(ms.treatment,'muted');assert.equal(ms.heading,undefined);assert.equal(ms.leftover,'spread-center');
 assert.equal(find(ms.items,i=>i.component==='bullet-list').props.tone,undefined);
 assert.throws(()=>composeSlide({title:'T',exhibit:chart,pointsTone:'neon',points:['p']},0),/pointsTone/);
 // An open column with an unheaded exhibit still centres as before.

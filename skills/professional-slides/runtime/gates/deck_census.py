@@ -393,6 +393,13 @@ def report(result):
         target = f"{bar} {m['target']}" if bar else ""
         reference = "" if m["reference"] is None else f"ref {m['reference']}"
         lines.append(f"{key:<22} {str(m['value']):>7}  {target:<8} {reference:<10} {mark:<5}  {m['say']}")
+    # A drift is a mix far from well-made decks', either way: what to read in it, said once under the table.
+    for key in result.get("drift", []):
+        fix = result["measures"][key].get("fix")
+        if fix:
+            lines.append(f"DRIFT {key}: {fix}")
+    if result.get("drift"):
+        lines.append("DRIFT is information, not a bar: change a page only where its own claim calls for another form.")
     return "\n".join(lines)
 
 

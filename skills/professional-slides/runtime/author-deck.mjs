@@ -312,6 +312,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   // A number typed on a page that no measure of the log holds: advised, with the token that prints the recorded one.
   if (insights) add(untracedFindings(doc, insights));
   add(copyAdvisories(doc));
+  add(dividersWithoutContents(doc));
   const revised = imported ? revisionChanges(spec, imported) : null;
   add(consistencyFindings(doc, insights, { spec, inventory: imported, changed: revised?.content ?? null }));
   const gates = composed.deck ? sceneGateFindings(composed.deck, python) : { ran: false, findings: [], advisories: [], reason: composed.error };
@@ -367,6 +368,19 @@ const STRIP_FILL = 0.45, STRIP_FRAME = 240;
 // down on its own beside its commentary. A chevron row, a journey and a spectrum read across only.
 const RUNS_DOWN = { timeline: "run it down the page beside its commentary (`orientation: \"down\"`)", roadmap: "run it down the page beside its commentary (`orientation: \"down\"`)",
   process: "set its commentary beside it (`commentary: \"beside\"`), where the process runs down the column on its own" };
+/**
+ * Section dividers in a deck that draws no contents page. A divider is its numeral and title beside the deck's contents
+ * (storylining.md); with `contents: false` it is a numeral on an empty page, and six of them were a fifth of a pre-read
+ * that the tracker already led through its sections. Advised with the two coherent choices.
+ */
+export function dividersWithoutContents(doc) {
+  if (doc?.deck?.contents !== false) return [];
+  const dividers = (doc.pages ?? []).filter((page) => page?.kind === "section").map((page) => String(page.id));
+  if (!dividers.length) return [];
+  return [{ code: "DIVIDERS_WITHOUT_CONTENTS", severity: "advisory", pages: dividers, measured: { dividers: dividers.length, pages: (doc.pages ?? []).length },
+    repair: `The deck sets \`contents: false\`, so its ${dividers.length} section divider${dividers.length === 1 ? " is a numeral" : "s are each a numeral"} and title on an empty page (${dividers.join(", ")}). Delete them and let the tracker name each page's section, or drop \`contents: false\` so each divider stands beside the contents it marks` }];
+}
+
 export function floatingStrips(scene) {
   const out = [];
   for (const slide of scene?.slides ?? []) {

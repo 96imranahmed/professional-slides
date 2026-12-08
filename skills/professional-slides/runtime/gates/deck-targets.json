@@ -41,7 +41,8 @@
       "op": "report",
       "reference": 0.254,
       "from": 8,
-      "unit": "share"
+      "unit": "share",
+      "fix": "Well-made decks carry about a quarter of their pages in words: the summary, the case for a recommendation, the risks, the argument a reader weighs rather than reads off a figure. Far under it, look for argument drawn as a diagram or cards that would read better as developed text; far over it, for claims left without their evidence. Never add a page of words to move the share."
     },
     "diagramShare": {
       "say": "content pages carried by a diagram",

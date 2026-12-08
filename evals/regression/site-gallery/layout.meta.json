@@ -1,11 +1,22 @@
 {
- "commit": "836aba617520991f271dcff75ff7e064e558da9b",
+ "commit": "d7b3c2d1b5ec38387fd9a84bea8787f3a4123927",
  "clean": false,
  "uncommitted": [
+  "skills/professional-slides/SKILL.md",
   "skills/professional-slides/references/drawing.md",
+  "skills/professional-slides/references/storylining.md",
   "skills/professional-slides/runtime/author-deck.mjs",
+  "skills/professional-slides/runtime/bind.mjs",
+  "skills/professional-slides/runtime/chart-specialty.mjs",
+  "skills/professional-slides/runtime/compose-arrangements.mjs",
+  "skills/professional-slides/runtime/compose-page.mjs",
+  "skills/professional-slides/runtime/copy-floor.mjs",
+  "skills/professional-slides/runtime/core.mjs",
+  "skills/professional-slides/runtime/figures.mjs",
+  "skills/professional-slides/runtime/gates/deck-targets.json",
   "skills/professional-slides/runtime/gates/deck_census.py",
-  "skills/professional-slides/runtime/public/insights.mjs",
-  "skills/professional-slides/runtime/registry-process.mjs"
+  "skills/professional-slides/runtime/layout-templates.mjs",
+  "skills/professional-slides/runtime/page-types.mjs",
+  "skills/professional-slides/runtime/quote-cluster.mjs"
  ]
 }

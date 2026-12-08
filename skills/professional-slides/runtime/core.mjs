@@ -480,7 +480,7 @@ export function shapePrimitive({ id, role = "shape", geometry = "rect", frame, s
   return primitive({ type: "shape", id, role, frame, style, data: { ...data, geometry }, tokens });
 }
 
-export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "center", "end", "spread"]);
+export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "center", "end", "spread", "spread-center"]);
 
 /**
  * `leftover` names what happens to main-axis space no child claimed. Every child
@@ -492,7 +492,8 @@ export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "cen
  * rather than a stack over an empty foot. "spread" is what a column of a page's
  * grid takes: the gaps open evenly as far as the page's loosest (`space.loose`)
  * and what is still left sits above and below the group, so a list is neither
- * left tight in a tall column nor stretched edge to edge. "distribute" pins the
+ * left tight in a tall column nor stretched edge to edge. "spread-center" opens the gaps the same way and centres the
+ * group on what is left, as a column of points read against the exhibit beside it takes. "distribute" pins the
  * first and last blocks to the two ends and shares everything between them.
  */
 export function flow({ id, direction = "row", gap = token("space.4"), padding = 0, size = {}, cell = null, frame = null, children = [], leftover = "start" }) {
@@ -871,7 +872,7 @@ function fillsNode(node, registry) {
 }
 
 /** Whether a section is as tall as its own blocks, set as one group in the frame it is given: a column of blocks whose free height is spread, none of them drawn to its frame. */
-const standsAsGroup = (node, registry) => node.composition?.nodeType === "flow" && node.composition.leftover === "spread" && node.composition.direction !== "row" && !fillsNode(node, registry);
+const standsAsGroup = (node, registry) => node.composition?.nodeType === "flow" && ["spread", "spread-center"].includes(node.composition.leftover) && node.composition.direction !== "row" && !fillsNode(node, registry);
 
 /** How much of `available` such a section takes: its blocks at their own heights, the gaps between them opened evenly as far as the page's loosest (`space.loose`). */
 function groupHeight(node, registry, width, available) {
@@ -1118,10 +1119,10 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
         // neatly run its length; what is left past that falls to the foot, so the group starts level with what stands
         // beside it (a column of points tops out with the chart it reads, not halfway down it).
         const free = Math.max(0, leftover - slack), between = lengths.length - 1;
-        const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
+        const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" || policy === "spread-center" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
         // A near miss reads as a mistake: an exhibit that stops at its ceiling less than a major gap short of the top
         // starts at the top, as a section's group does (`placeSection`). Blocks centred in a small cell are aligned, not missed.
-        const middle = policy === "center" ? free / 2 : 0;
+        const middle = policy === "center" ? free / 2 : policy === "spread-center" ? Math.max(0, free - extraGap * between) / 2 : 0;
         const lead = policy === "end" ? leftover : m.held?.size && middle <= tokenValue(token("space.major")) ? 0 : middle;
         const box = layout && layoutBox(layout, parent, { kind, id: item.id, frame: placedAt, area, padding,
           tracks: lengths.map(px), template: m.specs.map(trackTemplate), gap: px(m.gap + extraGap), baseGap: px(m.gap),
@@ -1755,7 +1756,9 @@ function placeSection({ slideId, registry, slideTokens, nodes, componentInstance
   let frame = given;
   if (standsAsGroup(node, registry)) {
     const tall = groupHeight(node, registry, frame.width, frame.height);
-    if (frame.height - tall > tokenValue(token("space.major"))) { frame = { ...frame, height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame) }); }
+    // A group centred on what stands beside it (`spread-center`) takes the middle of its frame, heading and ground with it.
+    const centred = node.composition.leftover === "spread-center";
+    if (frame.height - tall > tokenValue(token("space.major"))) { frame = { ...frame, y: frame.y + (centred ? (frame.height - tall) / 2 : 0), height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame) }); }
   }
   const sectionDefinition = registry.get("section");
   if (!sectionDefinition) throw new Error("The component registry must define section");

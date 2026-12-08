@@ -614,7 +614,10 @@ export function builtInGrid(layout, slide, exhibits, id) {
     // A reading note sits over the side column, in a row of its own that the exhibit and the rest span.
     const lines = slide.callout ? [areas.map((name) => (name === "side" ? "callout" : name)).join(" "), areas.join(" ")] : [areas.join(" ")];
     return resolveTemplate({ columns: sides.map(tracks), ...(slide.callout ? { rows: "auto 1fr" } : {}), areas: lines,
-      place: { side: { ...commentary, heading: "commentary", ...(slide.pointsAlign === "middle" ? { align: "center" } : {}) } } }, null, id, { name: "row" });
+      // The column is read against the exhibit beside it, so it centres on the exhibit's height: topped out level with a
+      // taller exhibit, the points left the lower half of the column empty and the page looked unfinished. A column that
+      // keys to the top of the exhibit (`pointsAlign: "top"`) keeps the top line.
+      place: { side: { ...commentary, heading: "commentary", ...(slide.pointsAlign === "top" ? {} : { align: "middle" }) } } }, null, id, { name: "row" });
   }
   // `arranged`: the exhibit and its commentary are two blocks the engine sets beside each other or one over the other,
   // whichever reads better at what they measure (tasteful-layout); the points are blocks of their own, so under a wide

@@ -226,7 +226,10 @@ function columnsOf(frame, count, treatment, attributionPlacement, avatar, avatar
   // Keep the entire caption frame outside the lower-right snip, even for long names.
   const snipInset = treatment === "speech-bubble" && !outside ? frame.width * 0.12 : 0;
   const mark = markFrameOf(count);
-  const bodyX = frame.x + inset + mark.width + tokenValue(token("space.2"));
+  // A quotation framed between an opening and a closing mark is indented from both. A speech bubble sets only the
+  // opening mark, over the quotation, so the quotation starts on the mark's left edge as the attribution does: indented
+  // by the mark's width as well, it opened a blank gutter down the bubble's left side.
+  const bodyX = frame.x + inset + (treatment === "speech-bubble" ? 0 : mark.width + tokenValue(token("space.2")));
   const bodyRightInset = treatment === "speech-bubble" ? inset : inset + mark.width + tokenValue(token("space.2"));
   return { inset, showAvatar, contentX, contentWidth: frame.x + frame.width - inset - snipInset - contentX, bodyX, bodyWidth: frame.x + frame.width - bodyRightInset - bodyX };
 }
@@ -304,7 +307,8 @@ function quoteItemNodes({ id, frame, item, index, count, treatment, placement, a
 
 const opening = (quote) => { const words = quote.split(/\s+/); return words.length > 8 ? `${words.slice(0, 8).join(" ")}...` : quote; };
 
-export function quoteClusterNodes({ id, frame, props }) {
+/** Each quotation measured at its box's width: the settings, the bodies set and the height each box needs. */
+function measuredQuotes(frame, props) {
   const quoteItems = items(props);
   const resolved = settings({ ...props, quotes: quoteItems });
   if (quoteItems.length > 3 && resolved.placement === "section") throw new Error("Four-up and five-up quote clusters require full-field placement");
@@ -322,6 +326,23 @@ export function quoteClusterNodes({ id, frame, props }) {
     catch (error) { throw new Error(`Quote ${index + 1} ("${opening(item.quote)}"): ${error.message}`); }
   });
   const needs = quoteItems.map((item, index) => quoteNeed(widths[index], item, ctx, bodies[index]));
+  return { quoteItems, resolved, count, ctx, bodies, needs };
+}
+
+/**
+ * How tall a cluster is when its words size it: its boxes at what their quotations need, stacked as its arrangement
+ * stacks them. Sized by its sample instead, a twenty-word quotation in a panel beside a chart claimed 370px.
+ */
+function quoteClusterHeight({ frame, props }) {
+  const { count, resolved, needs } = measuredQuotes(frame, props);
+  const gap = tokenValue(token("space.4")), box = Math.max(...needs);
+  const rows = count === 1 || (count <= 3 && resolved.arrangement !== "staggered" && !(count === 2 && resolved.placement === "section")) ? 1
+    : count === 3 ? 3 : 2;
+  return { height: rows * box + (rows - 1) * gap };
+}
+
+export function quoteClusterNodes({ id, frame, props }) {
+  const { quoteItems, resolved, count, ctx, bodies, needs } = measuredQuotes(frame, props);
   const frames = gridFrames(frame, count, resolved.placement, resolved.arrangement, needs);
   const over = frames.findIndex((box, index) => needs[index] > box.height + 0.5);
   if (over >= 0) throw new Error(`Quote ${over + 1} ("${opening(quoteItems[over].quote)}") needs a box ${Math.ceil(needs[over])}px tall at ${Math.floor(frames[over].width)}px wide and has ${Math.floor(frames[over].height)}px - over by ${Math.ceil(needs[over] - frames[over].height)}px; shorten the quotation, use fewer quotes, or give the cluster more height`);
@@ -341,7 +362,8 @@ export function registerQuoteCluster(registry) {
       why: "a shared quote grammar keeps evidence comparable while count, placement and enclosure adapt to the source material",
       actionTitle: "state the pattern, contrast or decision consequence established across the quoted voices"
     },
-    render: input => ({ nodes: quoteClusterNodes(input) })
+    render: input => ({ nodes: quoteClusterNodes(input) }),
+    measureContent: quoteClusterHeight
   });
   return registry;
 }

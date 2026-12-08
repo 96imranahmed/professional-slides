@@ -33,6 +33,8 @@ export const ON_EXHIBIT_NOTES = 2, ON_EXHIBIT_WORDS = 12, ON_EXHIBIT_SHARE = 0.3
  * it says its finding, the evidence and what follows, never whether it reaches the number.
  */
 export const COPY_REFUSAL_SHARE = 0.75;
+/** Within a tenth of the typical length a page is of typical length: nothing to advise (72 of a pre-read's 80 words). */
+export const COPY_TYPICAL_SHARE = 0.9;
 /** A point or block shorter than this reads as a caption, not a finding (references/storylining.md: 20 to 40 words). */
 export const POINT_WORDS_MIN = 15;
 
@@ -129,6 +131,7 @@ export function copyAdvisories(doc) {
   return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, density, { appendix, carried });
     // A pre-read is advised only what it is not refused (copyProblem): a page a little under the floor.
     if (!found || (density === "pre-read" && (found.code !== "COPY_THIN" || found.words < COPY_FLOOR[density] * COPY_REFUSAL_SHARE))) return [];
+    if (density === "pre-read" && found.code === "COPY_THIN" && found.words >= COPY_FLOOR[density] * COPY_TYPICAL_SHARE) return [];
     const message = density === "pre-read" ? nearMiss(page.id ?? "page", found.words, COPY_FLOOR[density]) : found.message;
     return [{ code: found.code, id: page.id, severity: "advisory", ...(found.words !== undefined ? { measured: found.words } : {}), repair: message }]; });
 }

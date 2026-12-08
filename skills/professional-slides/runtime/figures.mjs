@@ -1254,12 +1254,16 @@ export function factGridNodes({ id, frame, props }) {
   let y = frame.y;
   for (let r = 0; r < L.rows; r++) {
     const h = L.rowHeights[r] * stretch;
-    L.tiles.slice(r * L.columns, (r + 1) * L.columns).forEach((t, c) => {
+    const row = L.tiles.slice(r * L.columns, (r + 1) * L.columns);
+    // The tiles of a row are peers read across: their copy centres as one block, on the row's tallest, so every figure
+    // in the row sits on one line rather than a figure with a two-line label riding higher than its neighbour's.
+    const block = Math.max(...row.map((t) => t.height));
+    row.forEach((t, c) => {
       const x = frame.x + c * (L.width + L.gap), tid = stableId(id, "fact", r * L.columns + c);
       out.push(fillRect(stableId(tid, "tile"), "fact-tile", { x, y, width: L.width, height: h }, surface, { radius: "radius.small" }));
-      // `t.height` counts the gauge's band, which stays on the foot, so the
+      // `block` counts the gauges' band, which stays on the foot, so the
       // copy centres in what is above it by the same half of the growth.
-      let ty = y + L.pad + Math.max(0, h - t.height) / 2;
+      let ty = y + L.pad + Math.max(0, h - block) / 2;
       if (t.item.icon) { out.push(...iconMarker({ id: stableId(tid, "icon"), role: "fact-icon", x: x + L.pad, y: ty, size: 28, icon: t.item.icon, tone: dark ? "inverse" : "accent" })); ty += 28 + v("space.2"); }
       out.push(put(stableId(tid, "value"), "fact-value", { x: x + L.pad, y: ty, width: L.inner }, t.value, valueColor));
       ty += t.value.height + v("space.1");
