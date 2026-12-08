@@ -279,6 +279,17 @@ def longest_run(values):
     return best, best_value
 
 
+def meets_bar(target, value, population):
+    """Whether a measure meets its bar. A share is a count of pages, so it is met to the nearest whole page: a deck
+    less than half a page from the bar is not told to change a page for a fraction of one (three of eight charts meets a
+    35% ceiling of 2.8 pages), and one half a page or more off still is (four of ten misses a 45% floor of 4.5; five of
+    eight a 70% floor of 5.6)."""
+    if target["unit"] == "share" and population:
+        count, bar = round(value * population), target["target"] * population
+        return count > bar - 0.5 if target["op"] == "min" else count < bar + 0.5
+    return value >= target["target"] if target["op"] == "min" else value <= target["target"]
+
+
 def census(scene):
     """Every measure in deck-targets.json, read off a composed scene."""
     slides = scene.get("slides", [])
@@ -302,7 +313,10 @@ def census(scene):
     column_run, column_value = longest_run([column_device(s) if column_device(s) in ("icon", "numbered") else None for s in content])
     image_run, _ = longest_run([True if flag else None for flag in image_pages])
     page_id = lambda s: str(s.get("sourceSlideId") or s.get("id"))
-    emphasised = lambda s: any(any(r.get("accent") or r.get("bold") for r in (node.get("runs") or [])) for node in s.get("nodes", []))
+    # A phrase highlighted inside a sentence, or a block led by a bold lead (a node of its own, `*-lead`): either tells
+    # the reader where the point is, and the measure's own advice offers both.
+    lead = lambda node: str(node.get("role") or "").endswith("-lead") and (node.get("style") or {}).get("bold")
+    emphasised = lambda s: any(lead(node) or any(r.get("accent") or r.get("bold") for r in (node.get("runs") or [])) for node in s.get("nodes", []))
     sourced = lambda s: any(str(node.get("role") or "") in SOURCE_ROLES for node in s.get("nodes", []))
     measured = {
         "evidenceShare": (share(sum(family_counts[f] for f in ("chart", "table", "metrics")), n), n),
@@ -345,7 +359,7 @@ def census(scene):
         applies = value is not None and n >= MINIMUM_PAGES and population >= target.get("from", 0) and target["op"] != "report"
         meets = None
         if applies:
-            meets = value >= target["target"] if target["op"] == "min" else value <= target["target"]
+            meets = meets_bar(target, value, population)
         reference = target.get("reference")
         drift = None
         if target["op"] == "report" and reference and value is not None and n >= MINIMUM_PAGES and population >= target.get("from", 0):

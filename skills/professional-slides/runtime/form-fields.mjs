@@ -158,7 +158,7 @@ export const KINDS = Object.freeze({
     "columns[].better": "\"up\" | \"down\" - on a heat column, the direction that is good; a row's or a cell's `better` colours its trend cells",
     "columns[].bar": "true - in-cell bars on one scale (needs `label` and `unit`; `barScale` shares one across columns)",
     "columns[].implication": "true - a \"therefore\" chevron before the column; its header names the inference",
-    treatment: "\"open\" | \"standard\" | \"dimensions\" | \"categories\" - the header and label styling; unset, inferred",
+    treatment: "\"open\" | \"standard\" | \"dimensions\" | \"categories\" - the header and label styling; unset, inferred. `categories` groups rows under a filled category column: type that column `{ label, type: \"category\" }` (the column, not its cells), and a cell spanning its group's rows carries `rowSpan`, with null in the cells it covers",
     density: "\"body\" | \"compact\" | \"dense\" - type size; stepped down to fit",
     highlightRow: "row index | first-cell label - the row accented (the subject's row by default)",
     highlightColumn: "column index - tinted end to end (`recommended`: by label)",

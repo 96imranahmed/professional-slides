@@ -69,11 +69,11 @@ const chartDefinitions = [
     sample: { points: [{ name: "A", x: 18, y: 38, size: 12 }, { name: "B", x: 43, y: 66, size: 36 }, { name: "C", x: 72, y: 76, size: 58 }, { name: "D", x: 84, y: 42, size: 20 }] }
   },
   {
-    id: "chart.pie", render: (context) => partToWhole(context), draws: [], refuses: ["changeAnnotations", "annotationRail"],
+    id: "chart.pie", render: (context) => partToWhole(context), draws: ["focus"], refuses: ["changeAnnotations", "annotationRail"],
     sample: { labels: ["Direct", "Partner", "Digital", "Other"], values: [42, 28, 18, 12] }
   },
   {
-    id: "chart.donut", render: (context) => partToWhole({ ...context, donut: true }), draws: [], refuses: ["changeAnnotations", "annotationRail"],
+    id: "chart.donut", render: (context) => partToWhole({ ...context, donut: true }), draws: ["focus"], refuses: ["changeAnnotations", "annotationRail"],
     sample: { labels: ["Core", "Growth", "New"], values: [52, 31, 17] }
   },
   {

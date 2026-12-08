@@ -97,7 +97,7 @@
       "target": 0.35,
       "from": 8,
       "of": "charts",
-      "fix": "Take a page's next candidate where its first chart is the deck's commonest.",
+      "fix": "The chart follows the comparison, so a ranking is bars however many pages rank. Read each page on the commonest chart: does its claim rank, or does it compare a change over time (columns, a line), parts of one whole that sum (a stacked or 100% bar), the gap between two values per member (a dumbbell or slope), or one figure against a target (a bullet)? Redraw only a page whose claim is one of those; never move a page to a chart that compares something its claim does not.",
       "unit": "share"
     },
     "tablesTreated": {

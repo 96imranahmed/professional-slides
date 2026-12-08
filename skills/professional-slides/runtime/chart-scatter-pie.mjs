@@ -589,8 +589,9 @@ function stackOutsidePercentages(labels, circle, sweeps, plotBounds) {
 function drawPieSlices(pie) {
   const { id, frame, props, donut, variant, showLegend, legendRows, total, sweeps, percentText, size, circle, keyed } = pie;
   const colorIndices = props.labels.map((label, index) => props.categoryKeys ? props.categoryKeys.indexOf(label) : index);
+  const focus = props.focus === undefined ? [] : [props.focus].flat().map(String);
   if (colorIndices.some(i => i < 0 || i >= SERIES.length)) throw new Error("Pie/donut category is missing from the shared legend mapping");
-  const nodes = showLegend ? legendNodes({ id: stableId(id, "legend"), frame: { x: frame.x + 16, y: frame.y + 7, width: frame.width - 32, height: 28 + Math.max(0, legendRows - 1) * 26 }, props: { placement: "top-right", items: props.labels.map((label, index) => ({ label: keyed.has(index) ? `${label} ${percentText(index)}` : label, colorIndex: colorIndices[index], ...(keyed.has(index) ? { key: label } : {}) })) } }) : [];
+  const nodes = showLegend ? legendNodes({ id: stableId(id, "legend"), frame: { x: frame.x + 16, y: frame.y + 7, width: frame.width - 32, height: 28 + Math.max(0, legendRows - 1) * 26 }, props: { placement: "top-right", items: props.labels.map((label, index) => ({ label: keyed.has(index) ? `${label} ${percentText(index)}` : label, colorIndex: colorIndices[index], ...(focus.length ? { color: focus.includes(label) ? SUBJECT : CONTEXT_FILL } : {}), ...(keyed.has(index) ? { key: label } : {}) })) } }) : [];
   let angle = -90;
   const labelAngles = sweeps.map(sweep => sweep.mid);
   props.values.forEach((value, index) => {
@@ -602,8 +603,9 @@ function drawPieSlices(pie) {
       frame: circle,
       startAngle: angle,
       endAngle: angle + sweep,
-      style: fillStyle(SERIES[colorIndices[index]], token("color.surface"), token("line.hairline")),
-      data: { value, label: props.labels[index], categoryKey: props.labels[index], colorIndex: colorIndices[index], variant, plotFrame: circle }
+      // A focused part is the subject, drawn in the accent; the other parts recede to the context grey.
+      style: fillStyle(focus.length ? (focus.includes(props.labels[index]) ? SUBJECT : CONTEXT_FILL) : SERIES[colorIndices[index]], token("color.surface"), token("line.hairline")),
+      data: { value, label: props.labels[index], categoryKey: props.labels[index], colorIndex: colorIndices[index], variant, plotFrame: circle, ...(focus.includes(props.labels[index]) ? { highlighted: true } : {}) }
     }));
     angle += sweep;
   });

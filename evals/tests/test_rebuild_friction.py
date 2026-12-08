@@ -95,7 +95,7 @@ const story = (extra) => ({ question: 'q', answer: 'a', alternative: 'x', reader
 console.log(JSON.stringify({
   bare: shortPages(story({})).map((f) => f.code),
   beside: shortPages(story({ commentary: 'beside' })),
-  valid: storylineProblems(story({ commentary: 'beside', picture: 'The intake team at work' })),
+  valid: storylineProblems(story({ commentary: 'beside' })),
   wrong: storylineProblems(story({ commentary: 'sideways' })),
 }));
 """)

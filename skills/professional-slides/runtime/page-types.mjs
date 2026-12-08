@@ -1294,7 +1294,9 @@ function arrangeByType({ page, id, type, slide, target, exhibits, setType, prima
   } else if (page.type === "parallel" && page.form === "labelled-rows") {
     slide.layout = target;
   } else if (page.type === "options") {
-    if (page.form === "compare") setType(primary, "compare");
+    // The comparison takes the placement the page asked for, as every other exhibit does: left to the engine, the
+    // points of a compare page "below" were set in a column beside it.
+    if (page.form === "compare") { setType(primary, "compare"); if (layoutFor[page.commentary]) slide.layout = layoutFor[page.commentary]; }
     else slide.layout = target;
   } else if (page.type === "argument") {
     if (!(page.paragraphs || []).length && !points) throw new Error(`${id}: an argument page carries its \`paragraphs\``);

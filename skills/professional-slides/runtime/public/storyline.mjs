@@ -125,6 +125,10 @@ export function storylineProblems(storyline) {
       // What people said is drawn as quotes (a quote-cluster, or a speech of two to four turns), and only a page that
       // sets exhibits side by side or is made of quotes draws one: planned as a chart page's commentary, the quote had
       // nowhere to go until the build refused it.
+      // A photograph is drawn by a picture page or as one panel of a row; planned on any other form it was dropped
+      // when the pages were written, and the page that was to carry it went without.
+      if (text(page?.picture) && name !== "picture" && name !== "panels")
+        problems.push(`${at}: \`picture\` plans a photograph, and a ${name}/${form} page draws none: plan it as a \`picture\` page (picture-hero beside its words, picture-pair, picture-strip, photo-backdrop) or a \`panels/row\` with the picture beside the evidence, or drop \`picture\``);
       if (page?.says?.shape === "quotes" && name !== "panels" && !(name === "statement" && form === "quotes"))
         problems.push(`${at}: quotes are drawn as an exhibit of their own: plan the page as \`panels/row\` (the evidence and a \`quote-cluster\` side by side) or \`statement/quotes\`, not ${name}/${form}`);
       if (holdsData(page.type)) {

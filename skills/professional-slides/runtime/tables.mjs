@@ -1539,7 +1539,7 @@ function assertComparisonAxis(props) {
     if (props.comparisonAxis === "rows" && props.columns?.[0]?.type !== "category") throw new Error("Row dimensions require a category first column");
     if (props.comparisonAxis === "columns" && !["dimensions", "categories"].includes(props.treatment)) throw new Error("Column dimensions require dimensions treatment or a higher category hierarchy");
   }
-  if (props.treatment === "categories" && !props.columns?.some(column => column.type === "category")) throw new Error("Category hierarchy requires category cells");
+  if (props.treatment === "categories" && !props.columns?.some(column => column.type === "category")) throw new Error("Category hierarchy requires a category column: type the grouping column `{ label, type: \"category\" }` in `columns` (the column, not its cells), and give a cell that spans its group `rowSpan`, with null in the cells it covers");
 }
 
 /** The measured table placed in its frame: column and row origins, the rules' runs, the text writer, and the header and label surfaces. */

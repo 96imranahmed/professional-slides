@@ -367,7 +367,7 @@ const STRIP_FILL = 0.45, STRIP_FRAME = 240;
 // down on its own beside its commentary. A chevron row, a journey and a spectrum read across only.
 const RUNS_DOWN = { timeline: "run it down the page beside its commentary (`orientation: \"down\"`)", roadmap: "run it down the page beside its commentary (`orientation: \"down\"`)",
   process: "set its commentary beside it (`commentary: \"beside\"`), where the process runs down the column on its own" };
-function floatingStrips(scene) {
+export function floatingStrips(scene) {
   const out = [];
   for (const slide of scene?.slides ?? []) {
     for (const instance of slide.componentInstances ?? []) {
@@ -378,8 +378,12 @@ function floatingStrips(scene) {
       const fill = (bottom - top) / instance.frame.height;
       if (fill >= STRIP_FILL) continue;
       const id = String(slide.sourceSlideId ?? slide.id);
+      // Advice the page has already taken is not advice: words already set under the strip are not told to go there.
+      const under = (slide.componentInstances ?? []).some((other) => other !== instance && other.frame && ["bullet-list", "paragraph", "cards", "callout", "insight"].includes(other.component)
+        && other.frame.y >= instance.frame.y + instance.frame.height - 1);
+      const turn = RUNS_DOWN[instance.component] ?? (under ? null : "set its words under it rather than beside it so the strip takes the page's width");
       out.push({ code: "STRIP_FLOATS", id, severity: "advisory", measured: { drawn: Math.round(bottom - top), frame: Math.round(instance.frame.height) },
-        repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks, ${RUNS_DOWN[instance.component] ?? "set its words under it rather than beside it so the strip takes the page's width"}, or pair it with the exhibit that proves it (\`panels/stack\`)` });
+        repair: `${id}: the ${instance.component} is drawn ${Math.round(bottom - top)}px tall in a ${Math.round(instance.frame.height)}px frame and floats with air above and below it. Give each stage the measure or detail it lacks${turn ? `, ${turn},` : ""} or pair it with the exhibit that proves it (\`panels/stack\`)` });
     }
   }
   return out;
