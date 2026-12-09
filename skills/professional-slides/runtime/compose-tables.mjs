@@ -868,6 +868,56 @@ function untreatedGrid(ex, columns, rows, extra) {
   });
 }
 
+/**
+ * A column declared `type: "harvey"` (no `scale`): its cells read as rating balls whichever way the author wrote them -
+ * the rating word ("High", "Partial"), the level (0-4) or a typed cell `{ type: "harvey", value, text? }` - on a scale of
+ * the column's own, named by its header, whose anchors are the author's words. A typed cell's `text` names its level the
+ * same way in a column of no type. Before, a declared column set plain numbers as digits, a typed cell's `text` was
+ * dropped for the default scale's word ("Strong" for the author's "High"), and the key under the table read "Rating: 0 =
+ * None; 1 = Weak; ..." beside a column headed "How sure" - five tries on the BA benchmark's executive summary.
+ */
+const LEVEL = /^[0-4]$/;
+function ratingColumns(ex) {
+  const columns = ex.columns || [];
+  const body = (ex.rows || []).filter(isBodyRow);
+  const typed = (cell) => cell && typeof cell === "object" && cell.type === "harvey" && !cell.scale;
+  const scales = { ...(ex.scales || {}) };
+  let rows = ex.rows, changed = false;
+  columns.forEach((column, i) => {
+    const declared = column && typeof column === "object" && column.type === "harvey" && !column.scale;
+    const cells = body.map((row) => rowCellsOf(row)[i]);
+    if (!declared && !cells.some((cell) => typed(cell) && typeof cell.text === "string" && cell.text.trim())) return;
+    const label = columnLabel(column) || `Column ${i + 1}`;
+    // The scale whose words the column uses: a typed cell's own text counts towards it, so "High" and "Medium" keep
+    // "Low" and "Very high" beside them in the key, not "Weak" and "Full".
+    const words = cells.map((cell) => (typed(cell) ? null : typeof cell === "string" && !LEVEL.test(cell.trim()) ? cell.trim().toLowerCase() : null)).filter(Boolean);
+    const texts = cells.map((cell) => (typed(cell) && typeof cell.text === "string" ? cell.text.trim().toLowerCase() : null)).filter(Boolean);
+    const named = words.length ? RATING_SCALES.find((sc) => words.every((w) => w in sc.levels))
+      : RATING_SCALES.find((sc) => texts.length && texts.every((w) => w in sc.levels)) ?? RATING_SCALES[0];
+    if (!named) throw new Error(`Table column "${label}" is a harvey column, and ${words.filter((w) => !RATING_SCALES.some((sc) => w in sc.levels)).map((w) => `"${w}"`).join(", ") || "its words"} ${words.length === 1 ? "is" : "are"} no rating word: write each cell as a level 0-4, as { type: "harvey", value, text } naming the level, or as one of ${RATING_SCALES.map((sc) => sc.anchors.slice(1).join("/")).join(" or ")}`);
+    const anchors = Object.fromEntries(named.anchors.map((a, level) => [level, a]));
+    const levelOf = (cell) => {
+      if (typed(cell)) { if (!Number.isInteger(cell.value) || cell.value < 0 || cell.value > 4) throw new Error(`Table column "${label}": a harvey cell's value is a level 0-4, not ${JSON.stringify(cell.value)}`);
+        if (typeof cell.text === "string" && cell.text.trim()) anchors[cell.value] = cell.text.trim(); return cell.value; }
+      if (typeof cell === "number" && Number.isInteger(cell) && cell >= 0 && cell <= 4) return cell;
+      const text = typeof cell === "string" ? cell.trim() : null;
+      if (text && LEVEL.test(text)) return Number(text);
+      if (text && text.toLowerCase() in named.levels) { const level = named.levels[text.toLowerCase()]; anchors[level] = text.charAt(0).toUpperCase() + text.slice(1); return level; }
+      return undefined;
+    };
+    const levels = cells.map(levelOf);
+    const unread = cells.filter((_, k) => levels[k] === undefined && cells[k] !== undefined && cells[k] !== null && cells[k] !== "");
+    if (declared && unread.length) throw new Error(`Table column "${label}" is a harvey column, and ${unread.slice(0, 3).map((c) => JSON.stringify(c)).join(", ")} ${unread.length === 1 ? "is" : "are"} no rating: write a level 0-4, a rating word, or { type: "harvey", value, text }`);
+    const id = `${barScaleId(label).replace(/-bar$/, "")}-rating`;
+    scales[id] = { type: "harvey", label, min: 0, max: 4, anchors };
+    let k = 0;
+    rows = rows.map((row) => (isBodyRow(row) ? mapTableCells(row, (rc) => rc.map((cell, c) => { if (c !== i) return cell; const level = levels[k++]; return level === undefined ? cell : { type: "harvey", value: level, scale: id }; })) : row));
+    changed = true;
+  });
+  if (!changed) return ex;
+  return { ...ex, rows, scales };
+}
+
 // An authored rubric maps its anchor words to marks. Words alone never invent a scale.
 function rubricColumns(ex) {
   const selected = ex.columns.map(c => c && typeof c === "object" && c.scale && ex.scales?.[c.scale]?.type === "harvey" ? c.scale : null);
@@ -916,7 +966,7 @@ export function styleTable(ex) {
   validateCategoryLabels(ex);
   const authored = ex;
   if (ex.treatment === undefined && ex.columns.some(c => c?.type === "category")) ex = { ...ex, treatment: "categories" };
-  for (const transform of [rubricColumns, iconColumn, inferredTreatments, columnTreatments, implicationColumn, deriveColumns, totalRow, groupNumericColumns]) ex = transform(ex);
+  for (const transform of [ratingColumns, rubricColumns, iconColumn, inferredTreatments, columnTreatments, implicationColumn, deriveColumns, totalRow, groupNumericColumns]) ex = transform(ex);
   // An object column (one that names a `group`, a `unit`, an alignment) still
   // gets its width from what it holds, unless it sets one: otherwise adding a
   // unit to a header would silently reweight every column to equal shares and

@@ -154,7 +154,9 @@ export function timePositions(categories) {
  * observation keeps its tick; an even step would label a bunch and skip a gap.
  */
 export function spacedLabelIndices(xs, minGap) {
-  const clear = (a, b) => Math.abs(xs[a] - xs[b]) >= minGap;
+  // `minGap` is one room for every pair, or `(a, b) => room` for each: two short years beside a long "H1 2026" need only
+  // their own widths between them.
+  const clear = (a, b) => Math.abs(xs[a] - xs[b]) >= (typeof minGap === "function" ? minGap(a, b) : minGap);
   return xs.reduce((kept, _, index) => {
     if (!kept.length || clear(kept.at(-1), index)) kept.push(index);
     else if (index === xs.length - 1 && kept.length > 1 && clear(kept.at(-2), index)) kept[kept.length - 1] = index;

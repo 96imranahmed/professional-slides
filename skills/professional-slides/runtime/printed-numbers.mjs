@@ -29,6 +29,10 @@ const LEAD = /([+\-−–])?((?:[A-Za-z]{1,3})?[$£€¥]|[A-Z]{2,3}|(?:USD|EUR|
 const SCALE_ATTACHED = /^(k|mn|m|bn|b|tn)(?![A-Za-z])/, SCALE_CAPITAL = /^(K|MN|M|BN|B|TN)(?![A-Za-z])/;
 const SCALE_WORD = /^\s(thousand|million|billion|trillion|mn|bn|m|k)(?![A-Za-z])/;
 const PERCENT = /^(?:%|\s?(?:percent|per cent)\b)/i;
+// Percentage points: a difference between two percentages, stated after the figure or after the end of its range
+// ("5.7 to 10.2 points", "3-4pp"). Basis points are not.
+const POINTS = /^\s?(?:pp|pts?|(?:percentage\s+)?points?)(?![A-Za-z])/i;
+const RANGE_END = /^(?:\s?[-\u2013]\s?|\s+to\s+)[+\-\u2212]?\d[\d,]*(?:\.\d+)?/;
 const ORDINAL = /^(?:st|nd|rd|th)(?![A-Za-z])/i;
 // A unit set against the digits: "2.9x", "4.3pp", "12bps", "5km". A lone "s" is a plural ("500s", "1990s").
 const UNIT = /^(?!s(?![A-Za-z]))[a-z]{1,3}(?![A-Za-z])/;
@@ -147,7 +151,11 @@ function readNumber(source, hit) {
   const compound = /^-[A-Za-z]/.test(after);
   // A figure that takes its scale from the end of its range prints none of its own.
   const suffix = (own ?? ownPercent ?? (scale || percent ? null : unit))?.[0] ?? "";
-  return { n, decimals, sign: signChar === "+" ? 1 : signChar ? -1 : 0, scaled: Boolean(scale), scale: scale ? SCALE_OF[scale[1].toLowerCase()] : null, percent: Boolean(percent), currency: Boolean(currency), ...(currency ? { currencyMark: currency } : {}),
+  // A figure in percentage points states a gap between two percentages, not a level of either (`points`): the BA
+  // benchmark's title "widened from 5.7 to 10.2 points" was held traced because one airline's margin was 5.7%.
+  const rangeEnd = RANGE_END.exec(after);
+  const points = !percent && !scale && !currency && Boolean(POINTS.exec(after) ?? (rangeEnd ? POINTS.exec(after.slice(rangeEnd[0].length)) : null));
+  return { n, decimals, ...(points ? { points: true } : {}), sign: signChar === "+" ? 1 : signChar ? -1 : 0, scaled: Boolean(scale), scale: scale ? SCALE_OF[scale[1].toLowerCase()] : null, percent: Boolean(percent), currency: Boolean(currency), ...(currency ? { currencyMark: currency } : {}),
     kind: year || day ? "period" : marked && !compound ? "measure" : "integer",
     shown: `${signChar}${currency}${hit[0]}${suffix}`.trim(), start: start - signChar.length - currency.length, end: end + suffix.length };
 }

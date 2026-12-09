@@ -61,7 +61,7 @@ Read the source fully and collect what it measures: series over time, the whole 
       "members": ["A", "B", "C"], "values": [71, 64, 58] } }, "cite": ["benchmark"] } ] }
 ```
 
-A page then prints the numbers by reference - an exhibit's `series: [{ "measure": "i-scores/score", "name": "Score" }]`, or `{{i-scores/score@A | 0}}` in any text - and the runtime writes them, so a number is typed once. A number typed on a page that matches no recorded value is advised (`NUMBER_UNTRACED`). Cite each source once in the pages file's `sources` registry and name it on the page by key (`source: ["benchmark"]`); the runtime writes the footer line from it, at the fullest form that fits.
+A page then prints the numbers by reference - an exhibit's `series: [{ "measure": "i-scores/score", "name": "Score" }]`, or `{{i-scores/score@A | 0}}` in any text - and the runtime writes them, so a number is typed once. A number typed on a page that matches no recorded value is advised (`NUMBER_UNTRACED`). A figure in percentage points ("widened from 5.7 to 10.2 points", "3pp") is a gap between two percentages, so it traces only a measure recorded in points, never a level that happens to share its digits: record the gap as its own measure. A rating's level (a harvey ball's 0 to 4) is not a measurement and is not traced. Cite each source once in the pages file's `sources` registry and name it on the page by key (`source: ["benchmark"]`); the runtime writes the footer line from it, at the fullest form that fits.
 
 ## Carry each claim with its evidence
 

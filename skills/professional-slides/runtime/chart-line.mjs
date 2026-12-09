@@ -293,9 +293,14 @@ function lineAxes(chart) {
   const categoryMap = new Map();
   const categorySlot = labelSlot;
   const slotX = (index) => Math.max(frame.x, Math.min(frame.x + frame.width - categorySlot, xScale(index) - categorySlot / 2));
-  // On a time-spaced axis the labels are the ones whose slots clear their
-  // neighbours' (time-axis.mjs spacedLabelIndices).
-  const spacedLabels = spacing ? spacedLabelIndices(categories.map((_, index) => slotX(index)), categorySlot + 4) : null;
+  // On a time-spaced axis the labels are the ones whose ink clears their
+  // neighbours' (time-axis.mjs spacedLabelIndices), each pair by its own
+  // widths. Held to a whole label slot (76px or more), the BA leverage line at
+  // half width named 2019, 2022 and H1 2026 and left 2023 to 2025 bare, where
+  // each "2024" needs 30px of the 50 between years.
+  // Each pair needs half of each label's ink between their centres, and a gap.
+  const inks = categories.map((category) => Math.min(categorySlot, Math.ceil(measureText(String(category), 400, { fontFamily: tokenValue(token("font.body")), fontSize: tokenValue(AXIS_LABEL) }).width) + 4));
+  const spacedLabels = spacing ? spacedLabelIndices(categories.map((_, index) => xScale(index)), (a, b) => (inks[a] + inks[b]) / 2 + 8) : null;
   // Dense periods (more categories than the plot has label slots) name every nth point, and the first and last (periodsNamed).
   const named = periodsNamed(categories, categories.length > 1 ? xScale(1) - xScale(0) : plot.width, { atLeast: monthlyLabelStep(categories) });
   categories.forEach((category, index) => {
@@ -306,7 +311,7 @@ function lineAxes(chart) {
     const shown = spacedLabels ? spacedLabels.includes(index) : named(index);
     // The label is held inside the frame by its own width, not its slot's: a last point at the plot's edge, its slot clamped
     // in by half a slot, pushed "Q3-2026" into "Q3-2025" where its own ink needed a few pixels.
-    const ink = Math.min(categorySlot, Math.ceil(measureText(String(category), 400, { fontFamily: tokenValue(token("font.body")), fontSize: tokenValue(AXIS_LABEL) }).width) + 4);
+    const ink = inks[index];
     const labelX = Math.max(frame.x, Math.min(frame.x + frame.width - ink, xScale(index) - ink / 2));
     if (shown) nodes.push(textPrimitive({ id: stableId(id, "category", category), role: "category-label", frame: { x: labelX, y: plot.y + plot.height + 16, width: ink, height: Math.min(40, Math.ceil(labelHeight) + 4) }, text: category, style: textStyle(AXIS_LABEL, INK, false, "center") }));
   });

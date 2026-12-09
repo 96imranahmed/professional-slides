@@ -43,6 +43,9 @@ export function requiredCitations(page, registry, printed = []) {
   return [...new Set(refs.flatMap((ref) => registry.get(ref)?.cite || []))];
 }
 
+// The cells that set a level on a scale (tables.mjs CELL_TYPES) rather than print a figure.
+const SCALE_MARKS = new Set(["harvey", "rating", "binary", "check", "dot", "rag", "lights", "lamp", "status", "tag"]);
+
 // Keys of a page that are not something it says to the reader about a number: what the page rests on and how it is
 // built, and the names along an axis (a category, a column head, a series), which are labels whatever digits they hold.
 const NOT_PROSE = new Set(["id", "type", "form", "kind", "commentary", "why", "adds", "evidence", "settles", "source", "basis", "measure", "format", "select", "role", "relevance",
@@ -76,7 +79,11 @@ function untracedNumbers(page, pool, names = []) {
 // With no measure named, a number is matched across every measure the page rests on, so the units must agree: a
 // percentage states a percentage (or a recorded ratio or fraction, a hundred times over), and money or a scaled count states
 // neither. A number that prints a scale is held to the scale the unit names ("1,600bn" is not 1.6 kept in billions).
+// A figure in percentage points states a gap between percentages: it traces a measure recorded in points, never a level
+// that happens to share its digits (printed-numbers.mjs `points`).
+const POINTS_UNIT = /(?:^|[^A-Za-z])(?:pp|pts?|points?)(?![A-Za-z])/i;
 const tracesValue = (number, m, value, { rounded = false } = {}) => {
+  if (number.points && !POINTS_UNIT.test(String(m.unit ?? ""))) return false;
   const percent = percentUnit(m.unit);
   if (percent && (number.scaled || number.currency)) return false;
   if (!number.percent || percent) return states(number, value, { unit: m.unit, rounded });
@@ -119,7 +126,12 @@ export function pageTexts(page) {
     if (Array.isArray(node)) return node.forEach((child, i) => walk(child, `${field}[${i}]`, figure));
     // A table's cells are figures; the first of each row names the row.
     const table = Array.isArray(node.rows) && (isTable(node) || node.rows.every((row) => rowCells(row).length));
-    if (table) node.rows.forEach((row, r) => rowCells(row).forEach((cell, c) => { if (c > 0 || !Array.isArray(row)) read(cell && typeof cell === "object" ? cellText(cell) : cell, `${field ? `${field}.` : ""}rows[${r}][${c}]`, true); }));
+    // A mark on a scale - a rating ball, a check, a light - states a level, not a measurement: its level is no number
+    // to trace, and only its own words are read. The BA benchmark's "How sure" balls, 3 and 2, were each advised as untraced.
+    const rated = (c) => { const column = Array.isArray(node.columns) ? node.columns[c] : null; return Boolean(column && typeof column === "object" && SCALE_MARKS.has(column.type)); };
+    const said = (cell, c) => (cell && typeof cell === "object" ? (SCALE_MARKS.has(cell.type) ? (typeof cell.text === "string" ? cell.text : null) : cellText(cell))
+      : rated(c) ? (typeof cell === "string" && !/^\s*\d+\s*$/.test(cell) ? cell : null) : cell);
+    if (table) node.rows.forEach((row, r) => rowCells(row).forEach((cell, c) => { const text = said(cell, c); if ((c > 0 || !Array.isArray(row)) && text !== null && text !== undefined) read(text, `${field ? `${field}.` : ""}rows[${r}][${c}]`, true); }));
     for (const [key, child] of Object.entries(node)) {
       if (NOT_PROSE.has(key) || (key === "rows" && table)) continue;
       // A typed metric with a basis is already held to its measure, number for number.

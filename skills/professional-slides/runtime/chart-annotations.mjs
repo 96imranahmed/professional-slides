@@ -613,8 +613,12 @@ function openPlacementSearch({ annotation, index, target: mark, bounds, obstacle
   const body = own.length ? { x: Math.min(...own.map((n) => n.frame.x)), y: Math.min(...own.map((n) => n.frame.y)), right: Math.max(...own.map((n) => n.frame.x + n.frame.width)), bottom: Math.max(...own.map((n) => n.frame.y + n.frame.height)) } : null;
   // Only the underside, and only its middle: a dot on a column's side or corner leads the reader to the gap between two
   // bars (leaderTarget), so a box beside a mark still points at its value end.
+  // A column keyed by its category stands on its baseline, and its underside is that baseline unless the column hangs
+  // below it (its value end is its foot): a box under a positive column pointed at the zero line. The BA benchmark's
+  // "Pre-Covid peak" note on 2018's column hung under the axis among the Covid losses, its leader on the column's foot.
+  const undersideIsEnd = !keyed.length || Math.abs(mark.y - (body?.bottom ?? mark.y)) <= 1;
   const endFor = (frame) => {
-    if (!body || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
+    if (!body || !undersideIsEnd || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
     const inset = (body.right - body.x) * 0.2, x = Math.max(body.x + inset, Math.min(body.right - inset, Math.max(frame.x + 10, Math.min(frame.x + frame.width - 10, (body.x + body.right) / 2))));
     return x >= frame.x + 10 && x <= frame.x + frame.width - 10 ? { x, y: body.bottom } : valueEnd;
   };

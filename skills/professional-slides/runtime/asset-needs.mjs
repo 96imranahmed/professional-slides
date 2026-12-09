@@ -70,12 +70,28 @@ export function assetsDeclarationErrors(deck) {
 }
 
 /** How many photographs are supplied beside the deck: the image files in its assets/pictures/ folder. */
-export async function suppliedPictures(baseDir) {
-  const names = await fs.readdir(path.resolve(baseDir, "assets", "pictures")).catch(() => []);
-  return names.filter((name) => /\.(?:jpe?g|png)$/i.test(name)).length;
+/**
+ * The photographs a deck supplies itself: the files in assets/pictures/, and each file a page names by its own `path`
+ * on a picture (`{ path, alt }`) that is on disk. Counted from the folder alone, the BA benchmark's two photographs,
+ * given by path from assets/, were reported as none supplied beside the page that showed them.
+ */
+export async function suppliedPictures(baseDir, spec = null) {
+  const folder = path.resolve(baseDir, "assets", "pictures");
+  const names = await fs.readdir(folder).catch(() => []);
+  const files = new Set(names.filter((name) => /\.(?:jpe?g|png)$/i.test(name)).map((name) => path.join(folder, name)));
+  const named = [];
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    if (typeof value.path === "string" && typeof value.alt === "string" && /\.(?:jpe?g|png)$/i.test(value.path) && !/(?:^|[\\/])(?:logos|flags)[\\/]/.test(value.path)) named.push(path.resolve(baseDir, value.path));
+    Object.values(value).forEach(walk);
+  };
+  if (spec) walk([spec.cover, spec.slides, spec.pages, spec.appendix]);
+  for (const file of named) if (await fs.access(file).then(() => true, () => false)) files.add(file);
+  return files.size;
 }
 // What a deck built without the network says of its photographs, to the author, in the build result and to the reviewers.
-const photographsLine = (supplied) => (supplied ? `${plural(supplied, "photograph")} supplied in assets/pictures/; none is fetched`
+const photographsLine = (supplied) => (supplied ? `${plural(supplied, "photograph")} supplied (in assets/pictures/ or by a page's own \`path\`); none is fetched`
   : "no photograph is supplied in assets/pictures/ and none is fetched, so the deck is expected to carry no picture page");
 
 /**
@@ -150,7 +166,7 @@ export async function assetFindings(spec, baseDir) {
   const what = [needs.logos.length ? `${plural(needs.logos.length, "logo")} (${needed.logos.join(", ")})` : "", needs.flags.length ? `${plural(needs.flags.length, "flag")} (${needed.flags.join(", ")})` : "",
     needs.pictures.length ? plural(needs.pictures.length, "photograph") : "", needs.illustrations.length ? plural(needs.illustrations.length, "illustration") : "", needs.places.length ? plural(needs.places.length, "place") : ""].filter(Boolean).join(", ");
   if (declared.fetch === "none") {
-    const supplied = await suppliedPictures(baseDir);
+    const supplied = await suppliedPictures(baseDir, spec);
     const frames = needs.pictures.length + needs.illustrations.length;
     const repair = `${count(needs)
       ? `The deck declares it is built without the network ("${declared.reason}"), so the build fetches nothing: ${what} will not be available. The players are introduced by name, and the build result, the reviewer's packet and the delivery report say so. To show them instead, ${choices(needs)[0].slice(4)}`
@@ -186,7 +202,7 @@ export async function assetReport(spec, baseDir, { fetched = true } = {}) {
   const declared = assetsDeclaration(spec);
   const needs = await assetNeeds(spec, baseDir);
   if (!count(needs) && declared.fetch !== "none") return null;
-  return { fetch: declared.fetch === "none" ? "none" : fetched ? "build" : "skipped", ...(declared.fetch === "none" ? { reason: declared.reason, photographs: { supplied: await suppliedPictures(baseDir) } } : {}),
+  return { fetch: declared.fetch === "none" ? "none" : fetched ? "build" : "skipped", ...(declared.fetch === "none" ? { reason: declared.reason, photographs: { supplied: await suppliedPictures(baseDir, spec) } } : {}),
     notAvailable: namesOf(needs) };
 }
 

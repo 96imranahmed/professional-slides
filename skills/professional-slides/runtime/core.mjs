@@ -1705,7 +1705,13 @@ function drawSlide(slideSpec, slideIndex, { registry, designTokens, ground = "li
   // A derived citation the footer set in a shorter form is kept whole in the
   // speaker notes, so no source a page rests on is lost to the fit.
   const fullCitation = nodes.find((node) => node.data?.fullCitation)?.data.fullCitation;
-  const compiled = { id: slideId, notes: [slideSpec.notes, fullCitation].filter(Boolean).join("\n\n"), nodes, componentInstances, tokens: slideTokens, density, ...(slideSpec.template ? { template: structuredClone(slideSpec.template) } : {}), palette: palette.id, pageTemplate: resolvedPageTemplate, contentFrame: slideSpec.frame || contentFrame, layout: page, ...(decisions.length ? { decisions } : {}), ...(ground !== "light" ? { ground } : {}) };
+  // Every photograph on the page is credited in its notes as its credit reads, whether or not its licence also asks for
+  // the credits page (compose-pictures.mjs pictureCredits, CC BY only): the BA benchmark's two supplied photographs,
+  // each with a credit, were credited nowhere. A player's mark (a logo, a portrait standing for the player) is not one.
+  const pictured = [...new Map(nodes.filter((node) => node.type === "image" && node.role === "image" && !node.data?.mark && !node.data?.player
+    && typeof node.data?.authorization === "string" && node.data.authorization.trim()).map((node) => [`${node.data.alt}|${node.data.authorization}`, node])).values()];
+  const pictureLine = pictured.length ? `Picture credits: ${pictured.map((node) => `${node.data.alt} - ${node.data.authorization.trim()}`).join("; ")}` : null;
+  const compiled = { id: slideId, notes: [slideSpec.notes, fullCitation, pictureLine].filter(Boolean).join("\n\n"), nodes, componentInstances, tokens: slideTokens, density, ...(slideSpec.template ? { template: structuredClone(slideSpec.template) } : {}), palette: palette.id, pageTemplate: resolvedPageTemplate, contentFrame: slideSpec.frame || contentFrame, layout: page, ...(decisions.length ? { decisions } : {}), ...(ground !== "light" ? { ground } : {}) };
   if (slideSpec.sourceSlideId) compiled.sourceSlideId = slideSpec.sourceSlideId;
   slideCache?.set(cacheKey,structuredClone(compiled));
   return compiled;

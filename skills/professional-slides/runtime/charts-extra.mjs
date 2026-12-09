@@ -287,16 +287,27 @@ const measureIfFits = (text, width, options) => {
 };
 // What a tile can show: its name and value (two blocks), its name alone, or
 // nothing - in which case it takes a number and its entry in the key below.
+// Parts already stated as shares of their whole (a unit in % whose parts sum to
+// 100) print that share once: their share of the total is the value again, and
+// rounded on its own it disagreed with the text - the BA benchmark's 34.5 came
+// out "34.5 (35%)" on a page that said 34%.
+const SHARE_UNIT = /%|\bper ?cent\b|\bshare\b/i;
+const statedAsShares = (items, props) => SHARE_UNIT.test(String(props.unit ?? "")) && Math.abs(items.reduce((sum, it) => sum + it.value, 0) - 100) <= 1.5;
+const tileValue = (item, total, props) => statedAsShares(props.items.map((it) => ({ value: Number(it.value) })), props)
+  ? `${formatValue(item.value, props)}%` : `${formatValue(item.value, props)} (${Math.round(100 * item.value / total)}%)`;
 function tileText(item, tile, total, props) {
   const label = measureIfFits(item.label, Math.max(10, tile.width - 12), { bold: true });
-  const value = `${formatValue(item.value, props)} (${Math.round(100 * item.value / total)}%)`;
+  const value = tileValue(item, total, props);
   const valueLayout = measureIfFits(value, Math.max(10, tile.width - 12));
   if (label && valueLayout && tile.width >= label.width + 12 && tile.height >= label.height + valueLayout.height + 12) return { label, valueLayout };
   if (label && tile.width >= label.width + 12 && tile.height >= label.height + 12) return { label, valueLayout: null };
   return null;
 }
 const tileOf = (r) => ({ x: r.x + 1, y: r.y + 1, width: Math.max(0, r.width - 2), height: Math.max(0, r.height - 2) });
-const keyEntry = (number, item, total, props) => `${number} ${item.label} ${formatValue(item.value, props)} (${Math.round(100 * item.value / total)}%)`;
+// A tile with no room for its name is numbered and named in the key; one with room for its name but not its value keeps
+// its name and gives its value in the key, unnumbered. Named but unvalued, the BA benchmark's smallest tile said nothing of
+// its 1%.
+const keyEntry = (number, item, total, props) => `${number ? `${number} ` : ""}${item.label} ${tileValue(item, total, props)}`;
 function treemapLayout(frameIn, props) {
   const frame = probe(frameIn);
   const items = (props.items || []).map((it) => ({ label: it?.label, value: Number(it?.value) }));
@@ -307,21 +318,24 @@ function treemapLayout(frameIn, props) {
   // Tiles too small for their name are numbered and named in a key under the
   // map; the key's height comes out of the map, which can only make more tiles
   // small, so the split is settled over a few passes.
-  let keyed = [], key = null, body = null, rects = null;
+  let keyed = [], valued = [], key = null, body = null, rects = null;
   for (let pass = 0; pass < 4; pass += 1) {
     const keyHeight = key ? key.height + 8 : 0;
     body = { x: plot.x, y: plot.y, width: plot.width, height: plot.height + 40 - keyHeight };
     rects = squarify(sorted, body);
-    const next = rects.filter(({ item, frame: r }) => !tileText(item, tileOf(r), total, props)).map(({ item }) => item);
-    const nextKey = next.length ? measure(next.map((item, index) => keyEntry(index + 1, item, total, props)).join("  ·  "), plot.width) : null;
-    const settled = next.length === keyed.length && next.every((item, index) => item === keyed[index]);
-    keyed = next; key = nextKey;
+    const texts = rects.map(({ item, frame: r }) => ({ item, text: tileText(item, tileOf(r), total, props) }));
+    const next = texts.filter(({ text }) => !text).map(({ item }) => item);
+    const unvalued = texts.filter(({ text }) => text && !text.valueLayout).map(({ item }) => item);
+    const entries = [...next.map((item, index) => keyEntry(index + 1, item, total, props)), ...unvalued.map((item) => keyEntry(0, item, total, props))];
+    const nextKey = entries.length ? measure(entries.join("  ·  "), plot.width) : null;
+    const settled = [...next, ...unvalued].length === [...keyed, ...valued].length && [...next, ...unvalued].every((item, index) => item === [...keyed, ...valued][index]);
+    keyed = next; valued = unvalued; key = nextKey;
     if (settled) break;
   }
-  return { items: sorted, plot, body, rects, keyed, key, height: aspectHeight(frame, plot) };
+  return { items: sorted, plot, body, rects, keyed, valued, key, height: aspectHeight(frame, plot) };
 }
 function treemapChart({ id, frame, props, tokens = TOKENS }) {
-  const { items, rects, keyed, key, body } = treemapLayout(frame, props);
+  const { items, rects, keyed, valued, key, body } = treemapLayout(frame, props);
   assertHighlighted(id, props, items.map((item) => item.label), "the tiles a treemap draws");
   // A treemap compares sizes: tiles within a factor of two of each other read as equal, and the area says nothing - the
   // Spacebar deck drew a rubric of five 15s and a 25 as six near-equal tiles.
@@ -352,7 +366,7 @@ function treemapChart({ id, frame, props, tokens = TOKENS }) {
     const numeral = measure(String(number), 100, { bold: true });
     if (tile.width >= numeral.width + 6 && tile.height >= numeral.height + 4) nodes.push(textPrimitive({ id: stableId(id, "key-number", item.label), role: "data-label", frame: { x: tile.x + (tile.width - numeral.width - 2) / 2, y: tile.y + (tile.height - numeral.height) / 2, width: numeral.width + 2, height: numeral.height }, text: String(number), style: { ...textStyle(CHART_LABEL, color, true, "center"), valign: "top", lineHeight: numeral.lineHeight, wrap: false }, data: { label: item.label, keyNumber: number, textLayout: numeral } }));
   });
-  if (key) nodes.push(textPrimitive({ id: stableId(id, "key"), role: "chart-annotation", frame: { x: body.x, y: body.y + body.height + 8, width: body.width, height: key.height }, text: key.text, style: { ...textStyle(CHART_LABEL, SECONDARY, false, "left"), valign: "top", lineHeight: key.lineHeight, wrap: false }, data: { keyedItems: keyed.map(item => item.label), textLayout: key } }));
+  if (key) nodes.push(textPrimitive({ id: stableId(id, "key"), role: "chart-annotation", frame: { x: body.x, y: body.y + body.height + 8, width: body.width, height: key.height }, text: key.text, style: { ...textStyle(CHART_LABEL, SECONDARY, false, "left"), valign: "top", lineHeight: key.lineHeight, wrap: false }, data: { keyedItems: keyed.map(item => item.label), valuedItems: valued.map(item => item.label), textLayout: key } }));
   return nodes;
 }
 

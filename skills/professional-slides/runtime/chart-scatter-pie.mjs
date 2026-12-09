@@ -63,15 +63,19 @@ function scatterQuadrantNodes({ id, plot, quadrants, xScale, yScale }) {
   return nodes;
 }
 
-function scatterLegend({ id, frame, props, bubble, seriesNames }) {
-  if (props.legend === false) return [];
-  const items = seriesNames.length > 1 ? seriesNames.map((name, index) => ({ label: name, colorIndex: props.colorIndices?.[index] ?? index })) : [];
+// `legend: false` drops the series key, not the size key: what a bubble's area
+// stands for is read nowhere else on the chart. The exhibit compiler sets
+// `legend: false` on every single-series chart (compose-exhibits.mjs), and the
+// BA benchmark's profit-share bubbles came out with their sizeLegend dropped.
+function scatterLegend({ id, frame, props, bubble, seriesNames, seriesEnds }) {
+  const items = props.legend !== false && !seriesEnds && seriesNames.length > 1 ? seriesNames.map((name, index) => ({ label: name, colorIndex: props.colorIndices?.[index] ?? index })) : [];
   if (props.sizeLegend !== undefined) {
     if (!bubble) throw new Error("Only bubble charts accept a size legend");
     if (!props.sizeLegend || typeof props.sizeLegend !== "object" || typeof props.sizeLegend.label !== "string" || !props.sizeLegend.label.trim()) throw new Error("Bubble size legend requires a non-empty label");
     const markerSize = props.sizeLegend.markerSize ?? 16;
     items.push({ label: props.sizeLegend.label, colorIndex: 0, color: token("color.surfaceMuted"), stroke: token("color.rule"), markerSize });
   }
+  if (!items.length) return [];
   return topLegend({ id: stableId(id, "legend"), frame, items, variant: "marker" });
 }
 
@@ -137,7 +141,7 @@ function scatterOptions(chart) {
   // colours of dot say nothing about which is which.
   if (seriesNames.length > 1 && !focus.length && props.legend === false && !seriesEnds)
     throw new Error(`The scatter colours ${seriesNames.length} series (${seriesNames.join(", ")}) and names none of them; keep its legend, or connect each series (connect: true) so its name sits at its end`);
-  const showLegend = props.legend !== false && !seriesEnds && (seriesNames.length > 1 || props.sizeLegend !== undefined);
+  const showLegend = (props.legend !== false && !seriesEnds && seriesNames.length > 1) || props.sizeLegend !== undefined;
   // Named series ends sit in a gutter right of the plot, as a line chart's do,
   // clear of the curves they name.
   const endFace = { fontFamily: tokenValue(FONT), fontSize: tokenValue(CHART_LABEL), bold: true };
@@ -178,14 +182,20 @@ function scatterPlot(chart) {
 
 /** Both value scales and the quadrants laid on them. */
 function scatterScales(chart) {
-  const { props, plot } = chart;
+  const { props, plot, bubble } = chart;
   // `xScale` / `yScale: { min, max }` name the same domain as xMin/xMax.
   // A band on the x axis (chart-bands.mjs) is a range the points are read against, so its ends are in the domain; a ring
   // round named points takes room round them, so the domain of a ringed scatter reaches a tenth past its points each way.
+  // So does a bubble chart's: a bubble is drawn round its point, and at the data's low the domain's floor put it on the
+  // axis (the BA benchmark's 2.5% margin sat on a value axis that started at 2.5). Measures that are never negative are
+  // not padded below zero.
   const ringed = (props.bands || []).some((band) => Array.isArray(band?.points));
-  const reach = (values) => { if (!ringed || values.length < 2) return []; const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo) * 0.1; return [lo - pad, hi + pad]; };
-  const xBounds = numericBounds([...props.points.map(point => point.x), ...bandXValues(props), ...reach(props.points.map(point => point.x))], { min: props.xMin ?? props.xScale?.min, max: props.xMax ?? props.xScale?.max, axis: "x" });
-  const yBounds = numericBounds(withReferenceValues([...props.points.map(point => point.y), ...reach(props.points.map(point => point.y))], props), { min: props.yMin ?? props.yScale?.min, max: props.yMax ?? props.yScale?.max, axis: "y" });
+  // An end the author sets (xMin, yScale.max) is kept as set; only an open end is padded.
+  const reach = (values, min, max) => { if (!(ringed || bubble) || values.length < 2) return []; const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo) * 0.1;
+    return [...(min === undefined ? [lo >= 0 ? Math.max(0, lo - pad) : lo - pad] : []), ...(max === undefined ? [hi + pad] : [])]; };
+  const xMin = props.xMin ?? props.xScale?.min, xMax = props.xMax ?? props.xScale?.max, yMin = props.yMin ?? props.yScale?.min, yMax = props.yMax ?? props.yScale?.max;
+  const xBounds = numericBounds([...props.points.map(point => point.x), ...bandXValues(props), ...reach(props.points.map(point => point.x), xMin, xMax)], { min: xMin, max: xMax, axis: "x" });
+  const yBounds = numericBounds(withReferenceValues([...props.points.map(point => point.y), ...reach(props.points.map(point => point.y), yMin, yMax)], props), { min: yMin, max: yMax, axis: "y" });
   const xScale = (value) => plot.x + (value - xBounds.min) / xBounds.span * plot.width;
   const yScale = (value) => plot.y + plot.height - (value - yBounds.min) / yBounds.span * plot.height;
   const quadrants = normalizedQuadrants(props.quadrants, xBounds, yBounds);
@@ -198,7 +208,7 @@ function scatterAxes(chart) {
   const nodes = [
     ...scatterQuadrantNodes({ id, plot, quadrants, xScale, yScale }),
     ...axes(id, plot, yBounds.min, yBounds.max, scaleTicks(props.yScale, yBounds), { gridlines: props.gridlines === true }),
-    ...scatterLegend({ id, frame, props, bubble, seriesNames })
+    ...scatterLegend({ id, frame, props, bubble, seriesNames, seriesEnds: chart.seriesEnds })
   ];
   if (thresholdLabelLayout) {
     const width = Math.min(plot.width, Math.ceil(thresholdLabelLayout.width) + 2);

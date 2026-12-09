@@ -1,0 +1,134 @@
+"""What re-making twelve pages of the published BA sample deck met, fixed where it stands.
+
+A bubble chart of one series dropped its size key, and its value axis started at
+the lowest point, so a bubble sat on the axis. A treemap of shares took each
+share's share again ("34.5 (35%)") and left a small tile named but unvalued. A
+time-spaced line axis thinned its labels to a whole label slot, so 2023 to 2025
+went bare. A callout set in the open space under a positive column pointed at
+its foot on the zero line. A rating column set plain words or levels as text,
+dropped a typed cell's own word for the default scale's, and keyed itself
+"Rating" beside a column headed "How sure"; the levels were then advised as
+untraced numbers. A figure in percentage points traced to a level with the same
+digits. A photograph supplied by its own path counted as none supplied, and its
+credit was printed nowhere.
+"""
+from __future__ import annotations
+
+import unittest
+
+from node_probe import run_node
+
+
+class BubbleChartTests(unittest.TestCase):
+    def test_a_single_series_bubble_keeps_its_size_key_and_clears_its_axis(self):
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const points = [{ name: 'A', x: 11.4, y: 15.8, size: 16.9 }, { name: 'B', x: 3.5, y: 15.1, size: 34.5 }, { name: 'C', x: 8.0, y: 2.5, size: 1.0 }, { name: 'D', x: 1.2, y: 5.7, size: 1.7 }];
+const props = { points, legend: false, focus: ['B'], sizeLegend: { label: 'Bubble area: share of profit, %' }, annotations: [], highlights: [], referenceLines: [] };
+const nodes = REGISTRY.get('chart.bubble').render({ id: 'b', frame: { x: 60, y: 160, width: 1160, height: 300 }, props }).nodes;
+const legend = nodes.filter((n) => n.text === 'Bubble area: share of profit, %').length;
+const ticks = nodes.filter((n) => n.role === 'axis-label').map((n) => Number(String(n.text).replace(/,/g, ''))).filter(Number.isFinite);
+console.log(JSON.stringify({ legend, ticks }));
+""")
+        self.assertEqual(result["legend"], 1, "legend: false drops the series key, not what a bubble's area stands for")
+        self.assertIn(0, result["ticks"], "a never-negative measure is padded down to zero, not to the lowest point")
+
+
+class TreemapShareTests(unittest.TestCase):
+    def test_shares_print_once_and_a_small_tile_gives_its_value_in_the_key(self):
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const items = [['Northwind', 34.5], ['Southgate', 16.9], ['Eastfield', 13.7], ['Westbrook', 13.4], ['Harbourline', 13.2], ['Brightwing', 5.6], ['Coastal', 1.7], ['Skylark', 1.0]].map(([label, value]) => ({ label, value }));
+const render = (unit) => REGISTRY.get('chart.treemap').render({ id: 't', frame: { x: 60, y: 160, width: 760, height: 420 }, props: { items, unit, heading: 'Share of profit', highlights: [{ category: 'Northwind' }] } }).nodes;
+const texts = (nodes) => nodes.filter((n) => typeof n.text === 'string').map((n) => n.text);
+const shares = texts(render('% of total')), amounts = texts(render('EUR bn'));
+const key = render('% of total').find((n) => n.role === 'chart-annotation');
+console.log(JSON.stringify({ shares, amounts, valued: key?.data?.valuedItems ?? [], keyText: key?.text ?? '' }));
+""")
+        self.assertIn("34.5%", result["shares"])
+        self.assertFalse(any("(35%)" in t for t in result["shares"]), "a share is not taken as a share of the shares")
+        self.assertTrue(any("(35%)" in t for t in result["amounts"]), "amounts still show their share of the whole")
+        self.assertIn("Skylark 1.0%", result["keyText"], "every tile's value is printed somewhere")
+
+
+class TimeAxisLabelTests(unittest.TestCase):
+    def test_short_years_keep_their_labels_beside_a_long_one(self):
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const categories = ['2019', '2022', '2023', '2024', '2025', 'H1 2026'];
+const props = { categories, series: [{ name: 'Northwind', values: [1.4, 3.1, 1.7, 1.1, 0.8, 0.6] }, { name: 'Peer', values: [2.8, 2.3, 1.7, 2.0, 1.8, 2.0] }], directLabels: 'end', focusSeries: 'Northwind', annotations: [], highlights: [], referenceLines: [] };
+const nodes = REGISTRY.get('chart.line').render({ id: 'l', frame: { x: 60, y: 160, width: 570, height: 380 }, props }).nodes;
+const labels = nodes.filter((n) => n.role === 'category-label');
+const overlaps = labels.some((a, i) => labels.some((b, j) => j > i && a.frame.x < b.frame.x + b.frame.width && b.frame.x < a.frame.x + a.frame.width));
+console.log(JSON.stringify({ shown: labels.map((n) => n.text), overlaps }));
+""")
+        for year in ("2019", "2022", "2023", "2024", "H1 2026"):
+            self.assertIn(year, result["shown"])
+        self.assertFalse(result["overlaps"])
+
+
+class ColumnCalloutTests(unittest.TestCase):
+    def test_a_callout_on_a_positive_column_points_at_its_value_end(self):
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const categories = ['2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'];
+const props = { categories, series: [{ name: 'Profit', values: [1375, 1473, 1754, 1952, 1921, -2349, -1900, 303, 1344, 2048, 2230] }], dataLabels: true, legend: false,
+  highlights: [{ category: '2025' }], referenceLines: [], annotations: [{ category: '2018', text: 'Pre-Covid peak of £1.95bn' }, { category: '2020', text: 'Covid grounding: a loss of £2.35bn' }] };
+const nodes = REGISTRY.get('chart.column').render({ id: 'c', frame: { x: 60, y: 160, width: 1160, height: 420 }, props }).nodes;
+const bar = nodes.find((n) => n.role === 'chart-mark' && n.data?.category === '2018').frame;
+const ends = nodes.filter((n) => n.role === 'annotation-endpoint').map((n) => n.frame.y + n.frame.height / 2);
+console.log(JSON.stringify({ top: bar.y, foot: bar.y + bar.height, ends }));
+""")
+        self.assertTrue(any(end <= result["top"] + 1 for end in result["ends"]), "the 2018 note's leader ends at or above its column's top")
+        self.assertFalse(any(abs(end - result["foot"]) < 2 for end in result["ends"]), "no leader ends on the positive column's foot")
+
+
+TABLE = r"""
+import { styleTable } from './skills/professional-slides/runtime/compose-tables.mjs';
+const rows = %s;
+const out = styleTable({ type: 'table', columns: ['Question', 'Lean', { label: 'How sure', type: 'harvey' }, 'What would reverse it'], rows });
+const cells = out.rows.map((row) => (Array.isArray(row) ? row : row.cells)[2]);
+console.log(JSON.stringify({ scales: out.scales, cells }));
+"""
+
+
+class RatingColumnTests(unittest.TestCase):
+    def assertBalls(self, rows, levels, anchors):
+        result = run_node(TABLE % rows)
+        self.assertEqual([cell["value"] for cell in result["cells"]], levels)
+        self.assertTrue(all(cell["type"] == "harvey" and cell["scale"] == "how-sure-rating" for cell in result["cells"]))
+        scale = result["scales"]["how-sure-rating"]
+        self.assertEqual(scale["label"], "How sure", "the key is named by the column's header")
+        for level, word in anchors.items():
+            self.assertEqual(scale["anchors"][str(level)], word)
+
+    def test_words_levels_and_typed_cells_all_read_as_balls(self):
+        self.assertBalls('[["A", "x", "High", "y"], ["B", "x", "Medium", "y"], ["C", "x", "high", "y"]]', [3, 2, 3], {1: "Low", 2: "Medium", 3: "High", 4: "Very high"})
+        self.assertBalls('[["A", "x", 3, "y"], ["B", "x", "2", "y"], ["C", "x", 4, "y"]]', [3, 2, 4], {3: "Strong"})
+        self.assertBalls('[["A", "x", {"type": "harvey", "value": 3, "text": "High"}, "y"], ["B", "x", {"type": "harvey", "value": 2, "text": "Medium"}, "y"], ["C", "x", {"type": "harvey", "value": 3, "text": "High"}, "y"]]',
+                         [3, 2, 3], {1: "Low", 2: "Medium", 3: "High"})
+
+    def test_a_word_that_is_no_rating_is_refused_in_words(self):
+        with self.assertRaises(Exception) as raised:
+            run_node(TABLE % '[["A", "x", "Sure", "y"], ["B", "x", "2", "y"], ["C", "x", 4, "y"]]')
+        self.assertIn("no rating word", str(raised.exception))
+
+
+class TracedNumberTests(unittest.TestCase):
+    def test_rating_levels_are_not_read_and_points_trace_only_points(self):
+        result = run_node(r"""
+import { pageTexts } from './skills/professional-slides/runtime/page-numbers.mjs';
+import { measurementsIn } from './skills/professional-slides/runtime/printed-numbers.mjs';
+const page = { title: 'T', exhibit: { type: 'table', columns: ['Q', { label: 'How sure', type: 'harvey' }, 'Score'], rows: [['A', 3, '4.5'], ['B', { type: 'harvey', value: 2, text: 'Medium' }, '3.5']] } };
+const read = pageTexts(page).map((t) => t.text);
+const parsed = measurementsIn('widened from 5.7 to 10.2 points, a 12.5% margin', false);
+console.log(JSON.stringify({ read, points: parsed.map((n) => [n.shown, Boolean(n.points)]) }));
+""")
+        self.assertNotIn("3", result["read"], "a rating's level is not a measurement")
+        self.assertIn("Medium", result["read"])
+        self.assertIn("4.5", result["read"])
+        self.assertEqual(result["points"], [["5.7", True], ["10.2", True], ["12.5%", False]])
+
+
+if __name__ == "__main__":
+    unittest.main()
