@@ -1427,9 +1427,14 @@ export function nativeChartSpec(componentId, props = {}, frame, renderedNodes) {
   const highlightToken = litMark?.style?.fill?.tokenId;
   // Its peers in the colour the scene drew them in: the peer colour, calmer than the subject where the lead outshouts it.
   const peerToken = litMark && marks.some((node) => node.style?.fill?.tokenId === "color.chartPeer") ? "color.chartPeer" : undefined;
+  // A line drawn in a shade of its palette colour, to stand apart from a line too close to it (chart-line.mjs
+  // distinctLineColors), keeps that shade in PowerPoint: the emitter paints the token the scene stroked each line in.
+  const strokes = type === "line" ? series.map((item) => (renderedNodes || []).find((node) => node.role === "chart-line" && node.data?.series === item.name)?.style?.stroke?.tokenId) : [];
+  const seriesTokens = strokes.length && strokes.every(Boolean) ? strokes : undefined;
   return {
     ...(focusIndex >= 0 ? { focusIndex } : {}),
     ...(highlightToken ? { highlightToken } : {}),
+    ...(seriesTokens ? { seriesTokens } : {}),
     ...(peerToken ? { peerToken } : {}),
     labelBold,
     type,

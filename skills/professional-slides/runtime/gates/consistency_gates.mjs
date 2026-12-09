@@ -357,14 +357,19 @@ function labelled(page, entries) {
     // A chart of several series prints each value to its own measure's places (value-format.mjs measurePlaces), as the
     // chart does: read the labels by that rule, or a series kept in whole numbers is expected at another's decimals.
     const perValue = !declared && !(Array.isArray(ex.totals) && Array.isArray(ex.values))
-      ? (value) => chartDecimals(values, quoted, measurePlaces({ series: ex.series, quotedFigures: quoted }, value)) : null;
+      ? (value, label) => {
+        // The series a value is labelled for is the one holding it at its category: two series can hold the same number.
+        const at = Array.isArray(ex.categories) && label != null ? ex.categories.indexOf(label) : -1;
+        const owner = at >= 0 ? ex.series?.find((item) => item?.values?.[at] === value)?.name : undefined;
+        return chartDecimals(values, quoted, measurePlaces({ series: ex.series, quotedFigures: quoted }, value, owner));
+      } : null;
     formats.set(whatOf(ex, i, page), { decimals, perValue, factor: declared?.compactUnit ? 1 / (SCALES_OF[declared.compactUnit] ?? 1) : 1, path: paths[i] });
   });
   return entries.map((entry) => {
     const found = entry.how === "exhibit" ? formats.get(entry.field) : null;
     if (!found || !Number.isFinite(entry.value)) return entry;
     const { perValue, ...format } = found;
-    if (perValue) format.decimals = perValue(entry.value);
+    if (perValue) format.decimals = perValue(entry.value, entry.label);
     return { ...entry, ...format, shown: roundHalfAway(Math.abs(entry.value) * format.factor, format.decimals).toFixed(format.decimals) };
   });
 }

@@ -50,6 +50,22 @@ console.log(JSON.stringify(nodes.filter((n) => n.role === 'data-label').map((n) 
         self.assertNotIn("15.00", joined)
         self.assertIn("251.95", joined)
 
+    def test_a_value_two_series_share_prints_to_the_places_of_the_series_it_labels(self):
+        # Both series hold 100. Read by the value alone, the whole-number series' 100 took the quoted series' two places
+        # and printed "100.00" beside its own "105".
+        result = run_node(r"""
+import { formatValue } from './skills/professional-slides/runtime/value-format.mjs';
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const props = { categories: ['A', 'B'], series: [{ name: 'Quoted', values: [100, 251.95] }, { name: 'Whole', values: [100, 105] }],
+  quotedFigures: [{ value: 251.95, decimals: 2 }], dataLabels: true };
+const nodes = REGISTRY.get('chart.column').render({ id: 'c', frame: { x: 60, y: 160, width: 900, height: 380 }, props }).nodes;
+console.log(JSON.stringify({ quoted: formatValue(100, props, 'Quoted'), whole: formatValue(100, props, 'Whole'),
+  drawn: nodes.filter((n) => n.role === 'data-label' && n.data?.series === 'Whole').map((n) => n.text) }));
+""")
+        self.assertEqual(result["quoted"], "100.00")
+        self.assertEqual(result["whole"], "100")
+        self.assertEqual(result["drawn"], ["100", "105"])
+
     def test_one_series_still_takes_the_quoted_places_throughout(self):
         result = run_node(r"""
 import { formatValue } from './skills/professional-slides/runtime/value-format.mjs';

@@ -842,6 +842,10 @@ class Emitter:
         idx = spec.get("colorIndices")
         ci = idx[i] if idx and i < len(idx) else i
         color = self.series_colors[ci % len(self.series_colors)] if self.series_colors else None
+        tokens = spec.get("seriesTokens")
+        if tokens and i < len(tokens) and tokens[i] in self.colors:
+            # The line as the scene stroked it, a shade where its palette colour was too close to another's.
+            return self.colors[tokens[i]]
         if spec.get("peerToken") and ci == 0:
             # A highlighted bar's peers in the colour the scene drew them in.
             color = self.colors.get(spec["peerToken"], color)

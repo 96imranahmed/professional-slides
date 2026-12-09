@@ -145,7 +145,7 @@ function sparseLineChart({ id, frame, props }) {
       pointMap.set(`${item.name}:${point.key}`, { x: point.px, y: point.py, value: point.y, category: point.key, nodeId: point.nodeId });
       if (series.length === 1) pointMap.set(`value:${point.key}`, pointMap.get(`${item.name}:${point.key}`));
       if (props.dataLabels === true || point.label) {
-        const label = formatValue(point.y, props), measured = measureText(label, 200, { fontFamily: tokenValue(FONT), fontSize: tokenValue(CHART_LABEL), bold: true, wrapWidthRatio: ENGINE_RESERVE });
+        const label = formatValue(point.y, props, item.name), measured = measureText(label, 200, { fontFamily: tokenValue(FONT), fontSize: tokenValue(CHART_LABEL), bold: true, wrapWidthRatio: ENGINE_RESERVE });
         const labelFrame = { x: Math.max(plot.x, Math.min(point.px - measured.width / 2, plot.x + plot.width - measured.width)), y: point.py - measured.height - 8, width: measured.width, height: measured.height };
         if (labelFrame.y < plot.y - 1 || labelFrames.some(other => other.x < labelFrame.x + labelFrame.width + 4 && other.x + other.width + 4 > labelFrame.x && other.y < labelFrame.y + labelFrame.height + 4 && other.y + other.height + 4 > labelFrame.y)) fail("selected point labels overlap or exceed plot; allocate height or label fewer anchors");
         labelFrames.push(labelFrame);
@@ -248,7 +248,7 @@ function lineOptions(chart) {
   }
   const endLabels = props.directLabels === "end" || props.endLabels === true;
   // Each line's name and latest value, set past its last point: measured before the plot is laid out, which gives up width for them.
-  const endTexts = endLabels ? series.map((item) => `${stateLabel(item, categories)} ${formatValue(item.values.filter(Number.isFinite).at(-1), props)}`) : [];
+  const endTexts = endLabels ? series.map((item) => `${stateLabel(item, categories)} ${formatValue(item.values.filter(Number.isFinite).at(-1), props, item.name)}`) : [];
   const showLegend = !endLabels && props.legend !== false && series.length > 1;
   const values = series.flatMap((item) => item.values).filter(Number.isFinite);
   // `seriesGrowth: { from, to, label? }`: each line's growth in a column beside
@@ -447,7 +447,7 @@ function drawLines(chart) {
       x2: point.x,
       y2: point.y,
       style: reference || assumed(index + 1) ? lineStyle(lineColor(seriesIndex), token("line.standard"), "dash") : lineStyle(lineColor(seriesIndex), weight.line),
-      ...(reference || assumed(index + 1) ? { data: { series: item.name, state } } : {})
+      data: reference || assumed(index + 1) ? { series: item.name, state } : { series: item.name }
     })));
     const labelSides = lineLabelSides(points.map(point => (point.gap ? null : rank ? -point.value : point.value)));
     const radius = weight.marker / 2;
@@ -478,7 +478,7 @@ function drawLines(chart) {
           : last ? [{ frame: { x: point.x + beside, y: point.y - 12, width: 68 - beside, height: 24 }, align: "left" }] : [];
         // Each label offers its frames in order - beside an end point, else the side its line leaves open - and the chart's
         // labels are placed together (label-placement.mjs), the subject's first.
-        pointLabels.push({ text: formatValue(point.value, props), subject: props.focusSeries === item.name,
+        pointLabels.push({ text: formatValue(point.value, props, item.name), subject: props.focusSeries === item.name,
           frames: [...side, ...(labelSides[points.indexOf(point)] === "below" ? [below, above] : [above, below])],
           id: stableId(id, "value-label", item.name, point.category), data: { series: item.name, category: point.category, value: point.value, labelKind: "point" } });
       }

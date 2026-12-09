@@ -11,7 +11,7 @@ import { groupThousands } from "./draw.mjs";
  * values decide it - a decimal while the largest of them is under a hundred
  * and any of them needs one, and whole numbers above that.
  */
-export function decimalsFor(props, value) {
+export function decimalsFor(props, value, owner) {
   // Every figure the chart prints from its data, wherever the chart keeps it:
   // keyed line points, a range's two ends, a bullet's targets, a treemap's tiles, a sparkline's
   // closing figure, a box's median. Reading only `series` and `values` would
@@ -28,7 +28,7 @@ export function decimalsFor(props, value) {
   // lollipop printed one peer's 1.58% as "1.6" beside the subject's quoted "1.60", higher-looking yet lower, and a bridge
   // printed its quoted ends to two places and its steps to one, so the steps did not add up to the ends.
   if (Number.isInteger(props?.labelDecimals)) return props.labelDecimals;
-  return all.length > 1 ? chartDecimals(all, props?.quotedFigures, measurePlaces(props, value)) : Math.max(Number.isInteger(value) ? 0 : Math.abs(value) >= 10 ? 0 : 1, quotedDecimals(props, value));
+  return all.length > 1 ? chartDecimals(all, props?.quotedFigures, measurePlaces(props, value, owner)) : Math.max(Number.isInteger(value) ? 0 : Math.abs(value) >= 10 ? 0 : 1, quotedDecimals(props, value));
 }
 
 /**
@@ -36,13 +36,17 @@ export function decimalsFor(props, value) {
  * holding it carries (recordedPlaces), or the places the copy quotes the value itself to, if more. Precision belongs to
  * a measure. A line chart whose copy quoted one series' 251.95 printed its other series' ends, recorded in whole
  * numbers, as "105.00" and "15.00": digits no record had. Infinity - no bound - for a chart of one series, and for a
- * value no series holds (a stack's total), which keep the chart's one precision.
+ * value no series holds (a stack's total), which keep the chart's one precision. `owner`, the name of the series the
+ * label is drawn for, decides which measure the value is: two series can hold the same number, and a whole-number series
+ * holding another's 100 was printed "100.00" beside its own "105".
  */
-export function measurePlaces(props, value) {
-  const series = (Array.isArray(props?.series) ? props.series : [])
+export function measurePlaces(props, value, owner) {
+  const listed = Array.isArray(props?.series) ? props.series : [];
+  const series = listed
     .map((item) => [...(Array.isArray(item?.values) ? item.values : []), ...(Array.isArray(item?.points) ? item.points.map((point) => point?.y) : [])].filter((entry) => Number.isFinite(entry)));
   if (series.filter((values) => values.length).length < 2) return Infinity;
-  const holding = series.filter((values) => values.some((entry) => entry === value));
+  const own = owner === undefined ? -1 : listed.findIndex((item) => item?.name === owner);
+  const holding = own >= 0 && series[own].some((entry) => entry === value) ? [series[own]] : series.filter((values) => values.some((entry) => entry === value));
   if (!holding.length) return Infinity;
   return Math.max(...holding.flatMap((values) => values.map(recordedPlaces)), quotedDecimals(props, value));
 }
@@ -161,7 +165,7 @@ const round = (value, decimals) => (decimals
   ? Math.round(value * 10 ** decimals) / 10 ** decimals
   : Math.round(value));
 
-export function formatValue(value, props) {
+export function formatValue(value, props, owner) {
   const format = props.valueFormat;
   // Without a declared format, labels round the way a reader reads them: whole
   // numbers from ten up, one decimal below ten. Marks keep the raw value.
@@ -171,7 +175,7 @@ export function formatValue(value, props) {
   if (!format) {
     // The chart's precision is printed, not only rounded to: String() of a
     // rounded 32 is "32", which then sits beside "40.8" on the same series.
-    const decimals = decimalsFor(props, value);
+    const decimals = decimalsFor(props, value, owner);
     const [whole, fraction] = round(value, decimals).toFixed(decimals).split(".");
     const sign = whole.startsWith("-") ? "-" : "";
     const digits = sign ? whole.slice(1) : whole;

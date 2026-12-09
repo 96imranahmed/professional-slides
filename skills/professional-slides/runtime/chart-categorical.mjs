@@ -833,7 +833,7 @@ function barSpans(chart) {
   if (stacked && !horizontal && showDataLabels) {
     for (const category of categories) for (const item of series) {
       const value=item.values[categories.indexOf(category)];
-      const text=attachedLabelText(formatValue(value,props),stackLabels.secondary.get(`${category}:${item.name}`),props);
+      const text=attachedLabelText(formatValue(value,props,item.name),stackLabels.secondary.get(`${category}:${item.name}`),props);
       try {
         const label=measureDataLabel(text,Math.max(1,groupSpan-8));
         if(label.height>Math.abs(value)/bounds.span*plot.height) stackExternalWidth=Math.max(stackExternalWidth,measureDataLabel(text,categorySpan*.45).width);
@@ -937,7 +937,7 @@ function drawCategoryMarks(chart, category, categoryIndex, categoryStart) {
     // one-pixel placeholder both invents a visible segment and fails fit.
     if (showDataLabels && (!stacked || value !== 0) && (!horizontal || rowShown(categoryIndex))) {
       // A diverging scale's answers print unsigned: a share of respondents, whichever side of zero it is drawn.
-      let labelText = attachedLabelText(said(seriesIndex)?.display ?? formatValue(diverging ? Math.abs(value) : value, props), stackLabels.secondary.get(`${category}:${item.name}`),props);
+      let labelText = attachedLabelText(said(seriesIndex)?.display ?? formatValue(diverging ? Math.abs(value) : value, props, item.name), stackLabels.secondary.get(`${category}:${item.name}`),props);
       let labelMetrics;
       try { labelMetrics = measureDataLabel(labelText, stacked && !horizontal ? Math.max(1, bar.width - 4) : 1000); }
       catch (error) { throw stackCrowded(error, props, labelText, bar.width); }
