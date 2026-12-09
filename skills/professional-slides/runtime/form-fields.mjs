@@ -296,7 +296,7 @@ export const MARKS = Object.freeze({
   intervals: "[{ low: (number|null)[], high: (number|null)[], label? }] <= 3 - a scenario range or fan",
   valueBreak: "{ from, to } - a cut in the value axis",
   categoryBreaks: "[category, ...] - a // after each, for periods that are not adjacent; columns over uneven dates are broken at every long gap without it (a data table's too)",
-  timeSpaced: "true - columns over uneven dates stand where the dates fall, instead of one slot each with a // at every long gap",
+  timeSpaced: "true - columns or a line over uneven dates stand where the dates fall, instead of one slot each with a // at every long gap",
   groupBrackets: "[{ categories: 2+ contiguous, label?, value?: sum|share|none }] <= 3",
   valueLabels: "[{ category, series?, display? (<= 12 characters, an estimate), estimate?, ring? }] - a value said another way",
   segmentGrowth: "{ from, to, label? } | list <= 3 - a growth column per segment",

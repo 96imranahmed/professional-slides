@@ -324,7 +324,11 @@ function makeComposition(plan, items, { root = false } = {}) {
         // which is most of what made an editorial deck look unfinished. Two
         // columns reading down and across keep the measure and fill the width.
         const hug = (item) => ({ ...item, size: { width: { fr: 1 }, height: "hug" } });
-        if (children.length >= 2) {
+        // Three are three columns, one a column: folded into two reading down they stood two over one, an empty corner
+        // beside the third - the BA benchmark's "What it means" under its bubble chart. Two columns reading down are for
+        // four and more, where the split is even or one short.
+        if (children.length === 3) children = children.map(hug);
+        else if (children.length >= 2) {
           const half = Math.ceil(children.length / 2);
           children = [children.slice(0, half), children.slice(half)].map((part, k) => ({
             id: `${plan.id}-reading-${k}`, layout: "flow.column", gap: plan.gap, size: { width: { fr: 1 }, height: "hug" }, items: part.map(hug) }));

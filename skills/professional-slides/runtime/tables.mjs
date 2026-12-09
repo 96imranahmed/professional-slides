@@ -1047,6 +1047,15 @@ function minimumDrawnWidth(cell, props = {}) {
   if (cell.type === "trend") return v("icon.small") + v("space.2");
   if (cell.type === "sparkline") return Math.ceil(measure(cell.text ?? String((cell.values || []).at(-1) ?? ""), 100000, true, "type.label").width + gap + SPARK.width);
   if (cell.type === "dot" || cell.type === "check") return v("icon.small") + (cell.type === "check" ? v("space.2") : 0);
+  // A Harvey ball prints its scale's word beside the disc ("High"): the disc, the gap and the word's longest piece. Weighted
+  // by its header alone, the BA benchmark's "How sure" column at two thirds of the page left "High" 13px.
+  if (cell.type === "harvey" && Number.isInteger(cell.value)) {
+    const word = props.scales?.[cell.scale]?.anchors?.[cell.value];
+    if (typeof word !== "string" || !word.trim()) return 0;
+    const dense = props.density === "dense";
+    const longest = Math.max(0, ...word.split(/\s+/).filter(Boolean).map((piece) => measure(piece, 100000, false, bodySize(props)).width));
+    return Math.ceil(v(dense ? "icon.small" : "icon.medium") + gap + longest);
+  }
   // A verdict with its player's mark, or a flag before its country: the mark (or the slot it keeps), the gap and the longest word.
   if (cell.type === "logo" && cell.text && (cell.media?.width || String(cell.media?.alt ?? "").trim())) {
     const lineHeight = measure("M", 1000, false, bodySize(props)).lineHeight;

@@ -583,3 +583,31 @@ def gate_heading_wraps(slide_no, slide, findings):
         findings.append(finding(slide_no, "HEADING_WRAPS", text[:90], "one line", repair))
 
 
+def gate_parallel_leads(slide_no, slide, findings):
+    """PARALLEL_LEADS_UNEVEN. Columns side by side under one band are parallel: their leads set on as many lines as each
+    other, so each column's body starts on the same line as its neighbours'. The BA benchmark's summary set "BA holds half
+    of a full Heathrow" on one line beside two leads of two, and the first column's words stood a line clear of their
+    heading. Caught here, at authoring, the repair is a few words; the finding names the line each lead must fit."""
+    heads = [n for n in text_nodes(slide) if n.get("role") == "section-heading" and isinstance(layout_of(n).get("lines"), list)]
+    rows = {}
+    for node in heads:
+        frame = node.get("frame") or {}
+        key = (round(float(frame.get("y") or 0)), round(float(frame.get("width") or 0) / 4), font_size(node))
+        rows.setdefault(key, []).append(node)
+    for row in rows.values():
+        if len(row) < 2:
+            continue
+        counts = [len(layout_of(n)["lines"]) for n in sorted(row, key=lambda n: float((n.get("frame") or {}).get("x") or 0))]
+        if len(set(counts)) == 1:
+            continue
+        ordered = sorted(row, key=lambda n: float((n.get("frame") or {}).get("x") or 0))
+        target = min(counts)
+        # What one line of these leads holds: the first line of the shortest lead that wraps.
+        holds = min(len(layout_of(n)["lines"][0]) for n in ordered if len(layout_of(n)["lines"]) > target) if target == 1 else None
+        long = [f"\"{source_text(n)}\" ({len(layout_of(n)['lines'])} lines)" for n in ordered if len(layout_of(n)["lines"]) > target]
+        said = ", ".join(str(c) for c in counts)
+        fit = (f" One line of these columns holds about {holds} characters: cut {'; '.join(long)} to that, so every lead is one line."
+               if holds else f" Cut {'; '.join(long)} to {target} lines, or let each lead run to the same count.")
+        findings.append(finding(slide_no, "PARALLEL_LEADS_UNEVEN", f"leads on {said} lines", "the same lines in every column",
+                                f"The leads of {len(ordered)} parallel columns set on {said} lines, so the bodies under them start out of step.{fit}"))
+

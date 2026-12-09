@@ -60,11 +60,24 @@ const props = { categories, series: [{ name: 'Northwind', values: [1.4, 3.1, 1.7
 const nodes = REGISTRY.get('chart.line').render({ id: 'l', frame: { x: 60, y: 160, width: 570, height: 380 }, props }).nodes;
 const labels = nodes.filter((n) => n.role === 'category-label');
 const overlaps = labels.some((a, i) => labels.some((b, j) => j > i && a.frame.x < b.frame.x + b.frame.width && b.frame.x < a.frame.x + a.frame.width));
-console.log(JSON.stringify({ shown: labels.map((n) => n.text), overlaps }));
+const centres = labels.map((n) => n.frame.x + n.frame.width / 2);
+const steps = centres.slice(1).map((x, i) => Math.round(x - centres[i]));
+const breaks = nodes.filter((n) => /break/i.test(n.id) || /break/i.test(n.role ?? '')).map((n) => n.frame.x);
+console.log(JSON.stringify({ shown: labels.map((n) => n.text), overlaps, steps, breaks, between: breaks.filter((x) => x > centres[0] && x < centres[1]).length }));
 """)
-        for year in ("2019", "2022", "2023", "2024", "H1 2026"):
-            self.assertIn(year, result["shown"])
+        self.assertEqual(result["shown"], ["2019", "2022", "2023", "2024", "2025", "H1 2026"], "every observation is labelled")
         self.assertFalse(result["overlaps"])
+        inner = result["steps"][1:-1]
+        self.assertLessEqual(max(inner) - min(inner), 2, "the years take uniform slots, not elapsed time")
+        self.assertGreater(result["between"], 0, "a // marks the skip from 2019 to 2022")
+
+    def test_an_irregular_monthly_run_still_stands_where_its_dates_fall(self):
+        from_time_axis = run_node(r"""
+import { irregularRun } from './skills/professional-slides/runtime/time-axis.mjs';
+console.log(JSON.stringify({ monthly: irregularRun(['Jan 25', 'Mar 25', 'Jun 25', 'Aug 25', 'Oct 25', 'Dec 25']),
+  years: irregularRun(['2019', '2022', '2023', '2024', '2025', 'H1 2026']), even: irregularRun(['2021', '2022', '2023', '2024']) }));
+""")
+        self.assertEqual(from_time_axis, {"monthly": True, "years": False, "even": False})
 
 
 class ColumnCalloutTests(unittest.TestCase):
@@ -132,3 +145,55 @@ console.log(JSON.stringify({ read, points: parsed.map((n) => [n.shown, Boolean(n
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrackerTests(unittest.TestCase):
+    def test_a_deck_without_a_contents_page_still_gets_dividers_to_track(self):
+        result = run_node(r"""
+import { drawsDividers } from './skills/professional-slides/runtime/public/storyline.mjs';
+const storyline = { sections: [{ role: 'opening', pages: [{ id: 'a' }] }, { name: 'Where we win', pages: [{ id: 'b' }] }, { name: 'What it costs', pages: [{ id: 'c' }] }] };
+console.log(JSON.stringify({ noContents: drawsDividers(storyline, { contents: false }), untracked: drawsDividers(storyline, { contents: false, tracker: false }),
+  noTabs: drawsDividers(storyline, { contents: false, sectionTabs: false }), plain: drawsDividers(storyline, {}) }));
+""")
+        self.assertEqual(result, {"noContents": True, "untracked": False, "noTabs": False, "plain": True})
+
+
+class HarveyWidthTests(unittest.TestCase):
+    def test_a_rating_column_keeps_room_for_its_word_beside_the_disc(self):
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+import { styleTable } from './skills/professional-slides/runtime/compose-tables.mjs';
+const props = styleTable({ columns: ['Question', 'Lean', { label: 'How sure', type: 'harvey' }, 'What would reverse it'],
+  rows: [['Is the group winning today?', 'Yes: a 15.2% margin, second of twelve big-group airlines', 'High', 'A rival closing the gap'],
+         ['Does it win premium customers?', 'On network and loyalty, not yet product', 'Medium', 'Ratings still falling in 2027'],
+         ['Can it fund the next phase?', 'Yes: low debt, strong free cash', 'Very high', 'Margins falling as capex peaks']] });
+const nodes = REGISTRY.get('table').render({ id: 't', frame: { x: 60, y: 160, width: 676, height: 360 }, props }).nodes;
+const words = nodes.filter((n) => ['High', 'Medium', 'Very high'].includes(String(n.text ?? '').replace(/\s+/g, ' '))).map((n) => n.frame.width);
+console.log(JSON.stringify({ words: words.length, narrowest: Math.min(...words) }));
+""")
+        self.assertGreaterEqual(result["words"], 3)
+        self.assertGreater(result["narrowest"], 30, "the word beside the disc keeps its width")
+
+
+class ParallelLeadsGateTests(unittest.TestCase):
+    def test_leads_of_one_row_on_different_line_counts_are_refused(self):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'skills/professional-slides/runtime/gates'))
+        from scene_gates import gate_parallel_leads
+
+        def head(x, lines):
+            return {"type": "text", "role": "section-heading", "frame": {"x": x, "y": 521, "width": 376, "height": 24 * len(lines)},
+                    "style": {"fontSize": {"value": 14}}, "text": " ".join(lines),
+                    "data": {"textLayout": {"text": "\n".join(lines), "lines": lines, "lineHeight": 24}}}
+        slide = {"nodes": [head(60, ["The hub holds half"]), head(452, ["Press premium long-haul, loyalty and", "slots, not volume"]),
+                           head(844, ["Close the service gap and defend four", "flanks"])]}
+        found = []
+        gate_parallel_leads(2, slide, found)
+        self.assertEqual([f["code"] for f in found], ["PARALLEL_LEADS_UNEVEN"])
+        self.assertIn("1, 2, 2 lines", found[0]["repair"])
+        self.assertIn("36 characters", found[0]["repair"])
+        even = {"nodes": [head(60, ["One"]), head(452, ["Two"]), head(844, ["Three"])]}
+        quiet = []
+        gate_parallel_leads(2, even, quiet)
+        self.assertEqual(quiet, [])

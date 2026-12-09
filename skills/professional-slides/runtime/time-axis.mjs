@@ -147,6 +147,26 @@ export function timePositions(categories) {
   return t.map((v) => (v - t[0]) / (t.at(-1) - t[0]));
 }
 
+/** A dated run's cadence: its commonest gap, the shorter on a tie. */
+const cadenceOf = (gaps) => {
+  const counts = new Map();
+  for (const gap of gaps) counts.set(gap, (counts.get(gap) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+};
+
+/**
+ * Whether a dated run is irregular: a gap off its cadence that is neither a skip of whole periods (two steps or more, which
+ * the axis breaks at) nor the run's closing step (a half-year after the year-ends: 2025, H1 2026). Only such a run - an
+ * observation every one to three months - is set where its dates fall; at even slots its line steepened where the
+ * observations bunched. A run with a cadence takes one slot an observation, with a "//" at each skip.
+ */
+export function irregularRun(categories) {
+  const times = periodTimes(categories);
+  if (!times) return false;
+  const step = cadenceOf(times.gaps);
+  return times.gaps.some((gap, at) => Math.abs(gap - step) >= 0.01 && gap < 2 * step - 0.01 && at < times.gaps.length - 1);
+}
+
 /**
  * Which labels a time-spaced axis sets, given each label's position `xs` and
  * the room `minGap` one needs: the first, then each that clears the last one
@@ -165,13 +185,15 @@ export function spacedLabelIndices(xs, minGap) {
 }
 
 /**
- * The categories a dated run breaks after: each whose next date lies further off than the run's shortest step, so an axis
+ * The categories a dated run breaks after: each whose next date lies further off than the run's cadence, so an axis
  * that sets the dates one slot apart says outright where it skips.
  */
 export function gapBreaks(categories) {
   const times = periodTimes(categories);
   if (!times) return [];
-  const step = Math.min(...times.gaps);
+  // The run's cadence is its commonest gap (the shorter on a tie), not its shortest: a closing half-year (2025, H1 2026)
+  // is a short step at the end, and read as the step it broke the axis after every year before it.
+  const step = cadenceOf(times.gaps);
   return times.gaps.flatMap((gap, at) => (gap - step < 0.01 ? [] : [String(categories[at])]));
 }
 

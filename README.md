@@ -16,7 +16,7 @@ Give Claude Code or Codex your brief and your evidence. You get back a storyline
 
 [**Explore the gallery**](https://shiphappens.xyz/slides) · [**Download a sample deck**](https://shiphappens.xyz/professional-slides/decks/british-airways-europe.pptx)
 
-<img src="assets/readme-hero.png" alt="Six pages built by Professional Slides: a market projection, an EBITDA bridge, a programme gantt, a prioritisation matrix, a bubble chart and an options table" width="100%" />
+<img src="assets/readme-hero.png" alt="Six pages built by Professional Slides, each with its section tracker: a market projection, an EBITDA bridge, a programme gantt, a prioritisation matrix, a bubble chart and a market-entry map" width="100%" />
 
 </div>
 

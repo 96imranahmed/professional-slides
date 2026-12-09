@@ -46,7 +46,7 @@ export function sampleDeck() {
         points: [
           { lead: "Enterprise front-loads the growth", text: "Two-thirds of the 2026 to 2028 increment comes from enterprise seats." },
           { lead: "Consumer follows from 2027", text: "Price, not demand, holds the consumer segment back until then." },
-          { lead: "The 2030 figure assumes no price erosion", text: "Every 5% of erosion removes about $80M from the endpoint." }
+          { lead: "2030 assumes no price erosion", text: "Every 5% of erosion removes about $80M from the endpoint." }
         ],
         soWhat: "Win enterprise accounts before 2027, while the consumer segment is still price-bound.",
         source: "Illustrative figures", highlight: "enterprise seats" },

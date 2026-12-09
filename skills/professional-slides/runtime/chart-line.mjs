@@ -5,7 +5,7 @@ import { ellipsePrimitive, linePrimitive, stableId, textPrimitive, token, tokenV
 import { formatValue } from "./value-format.mjs";
 import { contrastRatio } from "./color.mjs";
 import { ENGINE_RESERVE, measureText } from "./text-layout.mjs";
-import { timePositions, spacedLabelIndices, monthlyLabelStep } from "./time-axis.mjs";
+import { timePositions, spacedLabelIndices, monthlyLabelStep, irregularRun } from "./time-axis.mjs";
 import { categoryBreakNodes, datedRun, slotBreaks, unjoined } from "./axis-breaks.mjs";
 import { assertComparison } from "./chart-sense.mjs";
 import { placeLabels, spreadApart } from "./label-placement.mjs";
@@ -220,9 +220,15 @@ function lineOptions(chart) {
   // of the second lands on the segment climbing into it, and thinned labels
   // leave the first one on the value axis - so such a line is read off its
   // value axis, with the latest value labelled at its end.
-  // A table's columns are even, so over a data table the periods take one slot each and the axis breaks after each long gap
-  // (axis-breaks.mjs), as columns over a table do; elsewhere they stand where the dates fall.
-  const spacing = props.categoryColumns ? null : timePositions(categories);
+  // A run with a cadence is uniform: each observation takes one slot and the axis breaks with a "//" after each skip
+  // (axis-breaks.mjs), as columns over uneven dates do (chart-categorical.mjs rowLabelling). Set where the dates fell, the
+  // BA benchmark's leverage line ran 2019 three steps from 2022 and H1 2026 half a step from 2025, which crowded 2025's
+  // label off the axis and read as a broken chart; a line across a missing period is not drawn either way (unjoined). An
+  // irregular run (time-axis.mjs irregularRun) keeps its dates' places, and `timeSpaced` says outright which it is. A
+  // data table's columns are even, so over one the periods always take a slot each.
+  if (props.timeSpaced !== undefined && typeof props.timeSpaced !== "boolean") throw new Error("timeSpaced is true or false: whether a line over uneven dates stands where the dates fall");
+  const spaced = !props.categoryColumns && (props.timeSpaced ?? irregularRun(categories));
+  const spacing = spaced ? timePositions(categories) : null;
   const crowded = Boolean(spacing) && spacing.slice(1).some((v, i) => (v - spacing[i]) * (frame.width - 120) < 64);
   const labelAt = (index) => !crowded || index === categories.length - 1;
   const showDataLabels = props.dataLabels === true || (props.dataLabels !== false && !endLabels && values.length <= 8);

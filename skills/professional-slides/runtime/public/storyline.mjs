@@ -165,6 +165,14 @@ export function storylineProblems(storyline) {
 const dividedSections = (storyline) => (storyline.sections ?? []).filter((s) => typeof s.name === "string" && s.name.trim() && !["opening", "appendix"].includes(s.role ?? "finding"));
 /** Whether the deck draws a contents page and a divider a section: on unless `contents: false`, from two named sections. */
 export const drawsContents = (storyline, deck = {}) => deck.contents !== false && dividedSections(storyline).length >= 2;
+/**
+ * Whether a divider opens each named section: where the deck draws a contents page, and also where it tracks. The
+ * tracker reads the deck's sections off its dividers, so a deck with `contents: false` and no dividers had no tracker
+ * at all - the BA benchmark's twelve pages lost the numbered tracker the source deck carried on every page. Off only when the
+ * deck neither lists its sections nor tracks them (`tracker: false` or `sectionTabs: false`).
+ */
+export const drawsDividers = (storyline, deck = {}) => dividedSections(storyline).length >= 2
+  && (drawsContents(storyline, deck) || (deck.tracker !== false && deck.sectionTabs !== false));
 
 /** A page whose data is still to find: its title's figures are a guess until the research is done. */
 const unverified = (page) => page.data?.status === "to-find";
@@ -203,9 +211,9 @@ export function approvalMessage(storyline, deck = {}, written = []) {
     `${count("finding")} in ${findings.length} section${findings.length === 1 ? "" : "s"}`, count("closing") && `${count("closing")} closing`].filter(Boolean);
   // The pages the build draws besides the argument: the cover, a contents page and a divider a section where the deck
   // draws them, an appendix divider, and a credits page once a picture whose licence asks for credit (CC BY) is used. The A350F deck planned 100 and got 101.
-  const dividers = drawsContents(storyline, deck) ? dividedSections(storyline).length : 0;
-  const added = ["the cover", dividers && "a contents page", dividers && `${dividers} section dividers`, appendix && "an appendix divider"].filter(Boolean);
-  const total = body + appendix + 1 + (dividers ? dividers + 1 : 0) + (appendix ? 1 : 0);
+  const dividers = drawsDividers(storyline, deck) ? dividedSections(storyline).length : 0, contents = drawsContents(storyline, deck);
+  const added = ["the cover", contents && "a contents page", dividers && `${dividers} section dividers`, appendix && "an appendix divider"].filter(Boolean);
+  const total = body + appendix + 1 + dividers + (contents ? 1 : 0) + (appendix ? 1 : 0);
   // The build draws only the dividers the pages file holds, and `--scaffold` writes them: pages written without them, by
   // a scaffold from before it wrote dividers or by hand, are told so. The A350F deck was counted at 122 and built 101.
   const held = written.filter((p) => p.kind === "section").length;
@@ -543,9 +551,10 @@ export async function scaffoldStoryline(work, results) {
   const have = new Set([...lists.body, ...lists.appendix].map((p) => String(p.id)));
   const written = [];
   let previous = { body: null, appendix: null };
-  // A divider opens each named section where the deck draws a contents page: without two, `contents` drew nothing (the
-  // A350F deck set it "once" and had no contents page). A divider is the runtime's page, not the argument's.
-  const opens = new Map(drawsContents(storyline, work.doc.deck) ? dividedSections(storyline).map((section, i) => [section.pages[0]?.id, { id: `section-${i + 1}`, kind: "section", title: section.name, ...(section.claim ? { summary: section.claim } : {}) }]) : []);
+  // A divider opens each named section where the deck draws a contents page or tracks its sections: without two,
+  // `contents` drew nothing (the A350F deck set it "once" and had no contents page) and the tracker had no sections to
+  // number. A divider is the runtime's page, not the argument's.
+  const opens = new Map(drawsDividers(storyline, work.doc.deck) ? dividedSections(storyline).map((section, i) => [section.pages[0]?.id, { id: `section-${i + 1}`, kind: "section", title: section.name, ...(section.claim ? { summary: section.claim } : {}) }]) : []);
   for (const page of storylinePages(storyline)) {
     const list = page.role === "appendix" ? "appendix" : "body";
     const divider = opens.get(page.id);

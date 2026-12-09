@@ -1,15 +1,12 @@
 {
- "commit": "6e548b66c2a993152df73abf23dab7f4a192d05a",
+ "commit": "ca27ef242a867bae1ee7577a9539b2b7cade5aba",
  "clean": false,
  "uncommitted": [
-  "evals/regression/site-gallery/pages/batch-3.json",
-  "skills/professional-slides/examples/page-types.pages.json",
-  "skills/professional-slides/runtime/compose-arrangements.mjs",
-  "skills/professional-slides/runtime/extras.mjs",
+  "skills/professional-slides/references/drawing.md",
+  "skills/professional-slides/runtime/chart-line.mjs",
   "skills/professional-slides/runtime/form-fields.mjs",
-  "skills/professional-slides/runtime/page-types.mjs",
-  "skills/professional-slides/runtime/quote-cluster.mjs",
-  "skills/professional-slides/runtime/registry-process.mjs",
-  "skills/professional-slides/runtime/validate-overlap.mjs"
+  "skills/professional-slides/runtime/planner.mjs",
+  "skills/professional-slides/runtime/public/storyline.mjs",
+  "skills/professional-slides/runtime/time-axis.mjs"
  ]
 }
