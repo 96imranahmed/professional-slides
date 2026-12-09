@@ -642,9 +642,9 @@ const SIZED_FIGURES = new Set(["nested-circles", "radial-bars"]);
  * where the author already ended it with that unit - after a comma or in
  * brackets, the same unit once normalised (measures.mjs normalUnit). The chart
  * title sets the written unit after the heading (registry-chart-title.mjs), so
- * a heading that kept its own read it twice: on the BA retest fd01's and
- * pr02's charts were headed "Operating margin, 2025 or latest financial year,
- * %, %". The heading is otherwise left as written.
+ * a heading that kept its own read it twice: two charts were headed
+ * "Operating margin, 2025 or latest financial year, %, %". The heading is
+ * otherwise left as written.
  */
 export function headingClearOfUnit(heading, unit) {
   if (typeof heading !== "string" || typeof unit !== "string" || !unit.trim()) return heading;
@@ -693,7 +693,7 @@ function bindExhibit(ex, what, context) {
   let labels = gapped ? periodUnion(axed.map((s) => [...s.at.keys()])) : [...axed[0].at.keys()].filter((label) => axed.every((s) => s.at.has(label)));
   if (!labels.length) return void fail(`${what}: ${refs.join(", ")} share no ${kind === "periods" ? "period" : "member"}`, refs);
   const select = ex.select;
-  // Narrowed to the periods every series shares, a chart can lose most of a series without a word: the BA deck's loyalty
+  // Narrowed to the periods every series shares, a chart can lose most of a series without a word: a loyalty
   // page bound profit on two bases, 2019-2023 and 2023-2025, and drew 2023 alone. Under half the longest run is refused
   // unless \`select\` asks for the shared periods.
   const longest = Math.max(...axed.map((s) => s.at.size));

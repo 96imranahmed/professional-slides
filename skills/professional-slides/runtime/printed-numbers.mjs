@@ -151,8 +151,8 @@ function readNumber(source, hit) {
   const compound = /^-[A-Za-z]/.test(after);
   // A figure that takes its scale from the end of its range prints none of its own.
   const suffix = (own ?? ownPercent ?? (scale || percent ? null : unit))?.[0] ?? "";
-  // A figure in percentage points states a gap between two percentages, not a level of either (`points`): the BA
-  // benchmark's title "widened from 5.7 to 10.2 points" was held traced because one airline's margin was 5.7%.
+  // A figure in percentage points states a gap between two percentages, not a level of either (`points`): a title
+  // "widened from 5.7 to 10.2 points" was held traced because one company's margin was 5.7%.
   const rangeEnd = RANGE_END.exec(after);
   const points = !percent && !scale && !currency && Boolean(POINTS.exec(after) ?? (rangeEnd ? POINTS.exec(after.slice(rangeEnd[0].length)) : null));
   return { n, decimals, ...(points ? { points: true } : {}), sign: signChar === "+" ? 1 : signChar ? -1 : 0, scaled: Boolean(scale), scale: scale ? SCALE_OF[scale[1].toLowerCase()] : null, percent: Boolean(percent), currency: Boolean(currency), ...(currency ? { currencyMark: currency } : {}),

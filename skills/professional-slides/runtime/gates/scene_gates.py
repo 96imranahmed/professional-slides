@@ -527,8 +527,8 @@ def gate_area_baseline(slide_no, slide, findings):
 
     An area encodes each value as the area between it and the baseline, so a
     fill drawn down to a floor near the series' low makes a doubling look like
-    a five-fold rise: the BA retest's jet fuel line was filled to about USD 1.45
-    a gallon and its low-cost share to about 29%. The chart renderers fill from
+    a five-fold rise: a price line was filled to a floor near its low and a
+    share line to about 29%. The chart renderers fill from
     zero or not at all (chart-line.mjs, charts-extra.mjs); this reads the scene
     they drew, so a fill from any other floor - a new renderer's, a hand-drawn
     one - is refused wherever it comes from.
@@ -602,8 +602,8 @@ def _parallel_rows(slide, roles):
 
 def gate_parallel_leads(slide_no, slide, findings):
     """PARALLEL_LEADS_UNEVEN. Columns side by side under one band are parallel: their leads set on as many lines as each
-    other, so each column's body starts on the same line as its neighbours'. The BA benchmark's summary set "BA holds half
-    of a full Heathrow" on one line beside two leads of two, and the first column's words stood a line clear of their
+    other, so each column's body starts on the same line as its neighbours'. A summary set one lead
+    on one line beside two leads of two, and the first column's words stood a line clear of their
     heading. Caught here, at authoring, the repair is a few words; the finding names the line each lead must fit."""
     for ordered in _parallel_rows(slide, {"section-heading"}):
         counts = [len(layout_of(n)["lines"]) for n in ordered]

@@ -55,8 +55,7 @@ export function placeLabels(labels, { style, keepOut = [], lines = [], within = 
  * A straight rule - a reference, an average, an event's dashed line - broken where it would run through a label's ink or a
  * box (`boxes`, a callout's frame), as the runs left between them: `[{ x1, y1, x2, y2 }]`. A label sits on the rule's line
  * only where the rule gives way to it: the small multiples' reference struck through the value over a column at the
- * panel's average, and the BA retest's Covid-grounding rule ran through "207,000 flights", the value at the very period it
- * marks.
+ * panel's average, and an event's rule ran through the value printed at the very period it marks.
  */
 export function ruleAround({ x1, y1, x2, y2 }, labels, { gap = 3, boxes = [] } = {}) {
   const across = Math.abs(y2 - y1) < 0.5;

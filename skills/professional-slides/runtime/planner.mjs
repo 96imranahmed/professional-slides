@@ -325,7 +325,7 @@ function makeComposition(plan, items, { root = false } = {}) {
         // columns reading down and across keep the measure and fill the width.
         const hug = (item) => ({ ...item, size: { width: { fr: 1 }, height: "hug" } });
         // Three are three columns, one a column: folded into two reading down they stood two over one, an empty corner
-        // beside the third - the BA benchmark's "What it means" under its bubble chart. Two columns reading down are for
+        // beside the third - a "What it means" block under a bubble chart. Two columns reading down are for
         // four and more, where the split is even or one short.
         if (children.length === 3) children = children.map(hug);
         else if (children.length >= 2) {

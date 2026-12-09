@@ -313,7 +313,7 @@ const commentaryOf = (type, form) => FORM_COMMENTARY[`${type}/${form}`] ?? PAGE_
  * explanation on itself: a chart says which marks it draws (its registry
  * `decorations`, charts.mjs), and commentary "on-exhibit" is written there as
  * a sentence callout (`annotations`) or a number mark (NUMBER_MARKS). A bullet
- * chart draws neither, a waffle only a highlight: on the BA retest the plan
+ * chart draws neither, a waffle only a highlight: one plan
  * gave on-exhibit to ranking/bullet and composition/waffle and the writer found
  * each could not compose. An exhibit that is not a chart (a diagram, a map, a
  * model page's chart over its table) declares no marks: its explanation is in
@@ -495,14 +495,14 @@ function formExhibit(id, page, ex, adjusted) {
     ex.annotations = notes.slice(0, keep);
     setAside(`${notes.length - keep} callout${notes.length - keep === 1 ? "" : "s"}`, why);
   };
-  // A trend runs over time. Members measured at one time drawn as a trend read as a change that never happened: the
-  // A350F deck's e-commerce page joined four shares - international, worldwide, two lanes - with a rising line.
+  // A trend runs over time. Members measured at one time drawn as a trend read as a change that never happened: an
+  // e-commerce page joined four shares - international, worldwide, two lanes - with a rising line.
   if (page.type === "trend" && !["sparklines", "model"].includes(page.form) && cats.length >= 2) {
     const odd = cats.filter((category) => !isPeriodLabel(category));
     if (odd.length) throw new Error(`TREND_NOT_TIME: ${id}: a trend runs over periods, and ${odd.length === cats.length ? "none of its categories is one" : `${odd.slice(0, 3).map((c) => `"${c}"`).join(", ")}${odd.length > 3 ? ` and ${odd.length - 3} more` : ""} ${odd.length === 1 ? "is" : "are"} not`}: members compared at one time are a ranking (\`ranking/bar\`), the parts of a whole a composition`);
   }
   // A ranking is read in order: its bars are set largest first, as a distribution's are, unless the order is the
-  // author's (\`order: "given"\`) or runs it brackets (\`categoryGroups\`). Four of the A350F deck's ranked pages came out
+  // author's (\`order: "given"\`) or runs it brackets (\`categoryGroups\`). Four of one deck's ranked pages came out
   // in the order their measures listed their members.
   if (page.type === "ranking" && ["bar", "column", "lollipop"].includes(page.form)) {
     const given = ex.order === "given";
@@ -686,8 +686,8 @@ export function accentTexts(page) {
 
 // A point's own figure: its first quantity with a currency, a percentage or a
 // unit. In a point of evidence that quantity is what the reader should see
-// first, so an unmarked point is marked on it. A bare count is not: the Spacebar
-// run's points lit "7" and "11" as random accents, so a point with no quantity
+// first, so an unmarked point is marked on it. A bare count is not: one
+// deck's points lit "7" and "11" as random accents, so a point with no quantity
 // stays unmarked unless the page names its phrase.
 const FIGURE = /(?<![\p{L}\d.,])(?:US\$|A\$|[$£€¥]|(?:AED|USD|EUR|GBP|SAR|QAR)\s?)?\d[\d,]*(?:\.\d+)?(?:\s?(?:million|billion|trillion|percentage points|bn|mn|m|k|pp|pts|x)(?![\p{L}\d])|%|×)?/gu;
 export function pointFigure(text) {
@@ -718,7 +718,7 @@ export function citationOf(source, registry, id = "page") {
  * primaryCitations) are the sources of the numbers the title prints and each
  * exhibit's own - the one most of its plotted measures cite, none where more
  * than two tie - and every form
- * names them, first: on the BA retest the shortest forms named a few sources
+ * names them, first: before this the shortest forms named a few sources
  * or none ("+11 more in the notes", "14 records, listed in the notes") and a
  * reader of the page could look up neither the title's figures nor the
  * chart's. A page with no measures to read them from keeps the count alone. A
@@ -739,7 +739,7 @@ export function citationForms(keys, registry, { primary = null } = {}) {
   // When a source was read changes nothing about how its number reads: it is the registry's `retrieved`, which no form
   // prints - on a deck whose every source was retrieved one day, it was a third of every footer. When it was published
   // is its `date`, which every form prints.
-  // A name that already dates itself - "(Oct 2026)" against a printed 14 Oct 2026 - is not dated again: the Spacebar footers
+  // A name that already dates itself - "(Oct 2026)" against a printed 14 Oct 2026 - is not dated again: one deck's footers
   // read "... (Oct 2026), 14 Oct 2026".
   const datesItself = (name, date) => name.includes(date) || date.split(" ").slice(-2).every((part) => new RegExp(/^\d{4}$/.test(part) ? `\\b${part}\\b` : `\\b${part.slice(0, 3)}`, "i").test(name));
   const nameOf = (e, short, status) => { const name = short && typeof e.short === "string" && e.short.trim() ? e.short.trim() : e.name;
@@ -985,7 +985,7 @@ function checkExhibitData({ page, id, slide, exhibits, primary, adjusted }) {
   // words. It needs a heading to stand over - a table heads its columns with `columns[].headerIcon` - and panels side
   // by side share one heading band, so an icon over one heading and not the next sets their headings at two heights.
   // The unit prints beside the heading: a heading that already says it reads it twice - "Fuel burn for the same job,
-  // 777F = 100, index (777F = 100)" on the A350F deck.
+  // base = 100, index (base = 100)".
   for (const ex of exhibitsOf(slide)) {
     const heading = String(ex.heading ?? ""), unit = typeof ex.unit === "string" ? ex.unit : "";
     const plain = (text) => text.toLowerCase().replace(/[^a-z0-9%$£€=]+/g, " ").trim();
@@ -1375,7 +1375,7 @@ function withPageType({ page, slide, adjusted }) {
 
 /**
  * Table cells that name a declared player, drawn as its mark. A comparison
- * table whose verdict column read "OpenAI" / "Anthropic" set the names as
+ * table whose verdict column named one of two players set the names as
  * green status pills, which reads as good and bad rather than as who; the
  * mark says who at a glance and leaves colour to mean a state. Only exact
  * names (or a player's `short`/`aliases`) are marked, so a sentence that
@@ -1455,8 +1455,8 @@ export function markPlayerCells(slide, players) {
     const named = ex.categories.map((category) => names.get(String(category).trim().toLowerCase()));
     if (named.every(Boolean)) ex.categoryIcons = Object.fromEntries(ex.categories.map((category, i) => [category, { image: markOf(named[i]), player: named[i] }]));
   }
-  // A findings matrix heads its columns at the page's level ("Anthropic",
-  // "OpenAI route"): a column headed by a player carries the mark as a
+  // A findings matrix heads its columns at the page's level (a player's
+  // name, "<player> route"): a column headed by a player carries the mark as a
   // table's does. Its first header heads the row labels when it heads one
   // more column than the rows carry (the composer reads it the same way).
   if (Array.isArray(slide.columns) && Array.isArray(slide.rows) && slide.rows.some((row) => Array.isArray(row?.cells))) {
@@ -1509,7 +1509,7 @@ export function describeTypes() {
 }
 
 // Forms strong decks seldom use, listed after the rest with the case each earns its place in. Listed alike, they were
-// reached for as readily as bars and tables: the Spacebar deck's two weakest pages were a treemap of near-equal weights and
+// reached for as readily as bars and tables: one deck's two weakest pages were a treemap of near-equal weights and
 // a row of capsules.
 const SPARING_FORMS = Object.freeze({
   "composition/treemap": "six or more parts whose sizes differ several-fold, too many for bars; near-equal parts are refused",

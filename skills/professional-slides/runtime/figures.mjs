@@ -1130,7 +1130,7 @@ export function capsulesNodes({ id, frame, props }) {
   const h = Math.max(L.height, frame.height * 0.92), y0 = frame.y + (frame.height - h) / 2;
   L.measured.forEach((m, i) => {
     // Pillars in the palette's mid colour, every one alike - they are parallel - with type in whichever of white and the ink
-    // reads on it: alternating the primary and the accent set four near-black pillars on the Spacebar and BA decks.
+    // reads on it: alternating the primary and the accent set four near-black pillars on two decks.
     const x = x0 + i * (L.width + L.gap), cid = stableId(id, "capsule", i), fill = MID, type = onFill(MID);
     out.push(fillRect(stableId(cid, "body"), "capsule-body", { x, y: y0, width: L.width, height: h }, fill, { radius: "radius.round" }));
     out.push(...numberMarker({ id: stableId(cid, "number"), role: "capsule-number", x: x + (L.width - L.disc) / 2, y: y0 + v("space.5"), size: L.disc, number: i + 1, reverse: false }));

@@ -2,9 +2,9 @@
 // calls assertComparison with the scale it draws on, so the rule is one rule, read off what the page will show:
 //
 // SERIES_FLAT - every series moves less than a tenth of the value axis drawn. Its change is a few pixels; the chart reads as
-// a level, not a trend, and the axis that blew out to hold a second series or a zero baseline is what hid it. The BA deck's
-// slot shares (51-56% on a 0-60 axis, beside Virgin's 4%) and its per-seat-mile multiples (10.7 to 11.7 on 0-12.5) were
-// pages of flat lines and equal columns. A level set against a reference (a target, a band) is exempt: it compares.
+// a level, not a trend, and the axis that blew out to hold a second series or a zero baseline is what hid it. Shares of
+// 51-56% on a 0-60 axis beside a rival's 4%, and multiples of 10.7 to 11.7 on 0-12.5, were pages of flat lines and
+// equal columns. A level set against a reference (a target, a band) is exempt: it compares.
 //
 // ONE_COMPARISON - six periods or more drawn to make one comparison: the chart's only number marks span the same two
 // periods (a `cagr`, one change annotation a series), the periods between carry no mark of their own (a callout, an event,
@@ -14,8 +14,8 @@
 //
 // NO_COMPARISON - one value drawn as a chart, or one period on a chart that joins periods (a line, an area, a combo's
 // line): there is nothing to compare, and the figures say it. Two values in one series are a comparison, but a thin one:
-// across the full width of a page, nothing marked and nothing beside it, it reads as an empty page - the A350F deck's
-// "777F 100, A350F 80" and "replacement 1,530, growth 1,075". In 539 pages of strong decks no such page stands: a pair
+// across the full width of a page, nothing marked and nothing beside it, it reads as an empty page - two bars of 100
+// and 80, or of 1,530 and 1,075. In 539 pages of strong decks no such page stands: a pair
 // takes about half the page beside an insight column (12 of 13 read well), sits among panels, or runs wide only with
 // the change between its bars drawn and labelled. That is a page's fault, not the drawing's, so the page compile
 // refuses it (author-deck.mjs); the chart draws two marks as it is asked to.
@@ -42,7 +42,7 @@ export function comparesTooLittle({ members, series = 1, shared = false, changed
 }
 
 export function assertComparison({ id, categories, series, span, props = {}, dated = true, line = false }) {
-  // One mark compares nothing, and neither does one period on a chart that joins periods: the BA deck's loyalty page drew a
+  // One mark compares nothing, and neither does one period on a chart that joins periods: a page drew one
   // year's two figures as two dots over an empty line chart, on an axis cut to 275-375.
   // A level set against a reference - a target line, a band, a ruled value - compares something: above or below it.
   const referenced = [props.referenceLines, props.bands, props.targets].some((list) => Array.isArray(list) && list.length) || Number.isFinite(props.reference);

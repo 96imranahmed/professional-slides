@@ -419,8 +419,8 @@ export function axisLabelWidth(bounds) {
 /**
  * Whether peers in one unit are of one magnitude, so one scale reads in each: every peer's largest value at least a tenth
  * of the largest's. Under a tenth, the shared scale draws that peer's bars as slivers and the comparison it exists for
- * cannot be read - the BA deck's connectivity panels set 4,866 points one pixel wide beside 1.9 million, and its punctuality
- * page a 1.6% cancellation rate beside 77% on time - so each keeps its own scale, and its labels carry the numbers.
+ * cannot be read - connectivity panels set 4,866 points one pixel wide beside 1.9 million, and a punctuality page a
+ * 1.6% cancellation rate beside 77% on time - so each keeps its own scale, and its labels carry the numbers.
  */
 export function oneMagnitude(valueSets) {
   const tops = valueSets.map((values) => Math.max(0, ...values.filter(Number.isFinite).map(Math.abs)));

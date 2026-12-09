@@ -269,8 +269,8 @@ export function deckCensus(deck, python = pythonBin()) {
 /**
  * A chart that runs out of height on a page whose points are set under it: the repair names the page's own setting, not
  * "enlarge the exhibit", which the author cannot do directly. A scatter or a bubble chart searches for clear places for
- * its labels and keeps the taller frame the side column leaves it (compose-layouts.mjs); the BA benchmark's bubble page
- * asked for its points below, and once a tracker took a line the plot was a pixel short.
+ * its labels and keeps the taller frame the side column leaves it (compose-layouts.mjs); a bubble page asked for its
+ * points below, and once a tracker took a line the plot was a pixel short.
  */
 const SHORT_OF_HEIGHT = /insufficient plot height|leaves no plot|enlarge the exhibit/i;
 function shorterRepair(message, doc) {
@@ -493,7 +493,7 @@ export function emptyFeet(scene) {
 }
 
 /**
- * An exhibit key nothing reads (form-fields.mjs unreadKeys), refused: read past, it was dropped without a word - the BA
+ * An exhibit key nothing reads (form-fields.mjs unreadKeys), refused: read past, it was dropped without a word - one
  * deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` said nothing on 34 exhibits.
  */
 function unreadExhibitKeys(doc) {
@@ -761,7 +761,7 @@ async function main(argv) {
   if (!file) throw new UsageError(USAGE);
   if (values.render && !values.check) throw new UsageError(`--render renders a check: --check --render\n${USAGE}`);
   // The render runs the build's Python stages: under the Python the doctor finds with python-pptx, as the public CLI runs
-  // them, not whichever \`python3\` is first on the PATH (the A350F run's check rendered nothing for want of python-pptx).
+  // them, not whichever \`python3\` is first on the PATH (one run's check rendered nothing for want of python-pptx).
   if (values.render && !process.env.RUNTIME_PYTHON) {
     const { diagnose } = await import("./doctor.mjs");
     const report = await diagnose({ render: false });

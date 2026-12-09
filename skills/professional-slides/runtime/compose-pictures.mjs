@@ -74,7 +74,7 @@ export function imageProps(ref, baseDir) {
   // the build fetches it (fetch-pictures.mjs). The cover and a divider, which draw only an embedded photograph, wait for it.
   if (!sourcedPicture(ref)) return { alt: ref?.alt };
   // A picture already embedded (resolveMediaRefs ran over its exhibit first) is passed on as it is: a compare side's
-  // image, embedded and then read for its file, failed with Node's own "paths[1]" error on the A350F deck.
+  // image, embedded and then read for its file, failed with Node's own "paths[1]" error.
   if (typeof ref === "object" && ref.dataUri && !ref.path) {
     const { dataUri, width, height, alt, credit, authorization } = ref;
     return { dataUri, width, height, alt, ...(authorization ?? credit ? { authorization: authorization ?? credit } : {}) };

@@ -24,8 +24,8 @@ export function decimalsFor(props, value) {
     ...numbers(props?.items).map((item) => (Array.isArray(item?.values) ? item.values.at(-1) : item?.value)),
     ...numbers(props?.boxes).map((box) => box?.median),
   ].filter((entry) => Number.isFinite(entry));
-  // A label the page's copy quotes to more places raises the whole chart to them, not that one label: the BA retest's
-  // lollipop printed Air France's 1.58% as "1.6" beside BA's quoted "1.60", higher-looking yet lower, and its bridge
+  // A label the page's copy quotes to more places raises the whole chart to them, not that one label: a
+  // lollipop printed one peer's 1.58% as "1.6" beside the subject's quoted "1.60", higher-looking yet lower, and a bridge
   // printed its quoted ends to two places and its steps to one, so the steps did not add up to the ends.
   if (Number.isInteger(props?.labelDecimals)) return props.labelDecimals;
   return all.length > 1 ? chartDecimals(all, props?.quotedFigures) : Math.max(Number.isInteger(value) ? 0 : Math.abs(value) >= 10 ? 0 : 1, quotedDecimals(props, value));
@@ -49,8 +49,8 @@ export function chartDecimals(values, quoted = []) {
  * The fewest places, from `least` up to six, at which a bridge's printed steps
  * add up to its printed totals: `values` in order, `totals` the indexes that
  * are levels rather than steps. Rounded on their own, 0.63 + 0.01 - 0.12 +
- * 0.19 = 0.71 prints as 0.63, +0.0, -0.1, +0.2 and 0.71, which add to 0.73
- * (the BA retest's unit-spread bridge). Null where no precision reconciles -
+ * 0.19 = 0.71 prints as 0.63, +0.0, -0.1, +0.2 and 0.71, which add to 0.73.
+ * Null where no precision reconciles -
  * the recorded steps themselves do not add up to the recorded totals.
  */
 export function bridgeDecimals(values, totals = [], least = 0) {

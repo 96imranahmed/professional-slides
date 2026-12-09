@@ -65,8 +65,8 @@ function scatterQuadrantNodes({ id, plot, quadrants, xScale, yScale }) {
 
 // `legend: false` drops the series key, not the size key: what a bubble's area
 // stands for is read nowhere else on the chart. The exhibit compiler sets
-// `legend: false` on every single-series chart (compose-exhibits.mjs), and the
-// BA benchmark's profit-share bubbles came out with their sizeLegend dropped.
+// `legend: false` on every single-series chart (compose-exhibits.mjs), and a
+// chart of profit-share bubbles came out with its sizeLegend dropped.
 function scatterLegend({ id, frame, props, bubble, seriesNames, seriesEnds }) {
   const items = props.legend !== false && !seriesEnds && seriesNames.length > 1 ? seriesNames.map((name, index) => ({ label: name, colorIndex: props.colorIndices?.[index] ?? index })) : [];
   if (props.sizeLegend !== undefined) {
@@ -187,7 +187,7 @@ function scatterScales(chart) {
   // A band on the x axis (chart-bands.mjs) is a range the points are read against, so its ends are in the domain; a ring
   // round named points takes room round them, so the domain of a ringed scatter reaches a tenth past its points each way.
   // So does a bubble chart's: a bubble is drawn round its point, and at the data's low the domain's floor put it on the
-  // axis (the BA benchmark's 2.5% margin sat on a value axis that started at 2.5). Measures that are never negative are
+  // axis (a 2.5% margin sat on a value axis that started at 2.5). Measures that are never negative are
   // not padded below zero.
   const ringed = (props.bands || []).some((band) => Array.isArray(band?.points));
   // An end the author sets (xMin, yScale.max) is kept as set; only an open end is padded.

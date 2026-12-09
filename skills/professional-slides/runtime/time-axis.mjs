@@ -91,7 +91,7 @@ export function isPeriodLabel(label) {
   if (!s) return false;
   if (parsePeriod(s) || BARE_PART.test(s) || NOW.test(s)) return true;
   // A period named by its edge or its run - End 2021, Before 1995, 2015 or later - or by a day in it (30 Sep 2026), or
-  // with its year first (2026 Mar): the A350F deck's cumulative orders and delivery bands are periods all the same.
+  // with its year first (2026 Mar): a chart's cumulative orders and delivery bands are periods all the same.
   const edged = s.replace(EDGE, "").replace(TAIL, "").replace(DAY, "");
   if (edged !== s) return isPeriodLabel(edged);
   const yearFirst = new RegExp(`^((?:19|20)\\d{2})\\s${MONTH}$`, "i").exec(s);
@@ -118,7 +118,7 @@ export function periodTimes(categories) {
   if (parsed.some((p) => !p)) return null;
   const kinds = new Set(parsed.map((p) => p.kind));
   // Calendar periods of different lengths - year-ends and then a half-year (2019, 2022, ..., 2025, H1 2026) - are read
-  // each at its close, which is when a year-end ratio or a twelve-month total stands: the BA retest's leverage line set
+  // each at its close, which is when a year-end ratio or a twelve-month total stands: a leverage line set
   // H1 2026 a whole step after 2025, and 2019 to 2022 one step, where they are half a year and three years.
   const mixed = kinds.size > 1;
   if (mixed && [...kinds].some((k) => !(k in PERIOD_MONTHS))) return null;
@@ -205,8 +205,8 @@ export function gapBreaks(categories) {
  * shorter on a tie), so a triennial survey (2017, 2020, 2023) misses nothing
  * and a run observed every one to three months is not broken where it bunches.
  * A line drawn straight across such a gap states values for periods the
- * series does not have - the BA retest's stacked area carried Heathrow's 2019
- * passengers across the two Covid years it had a third of them - so a line
+ * series does not have - a stacked area carried an airport's 2019 passengers
+ * across the two Covid years it had a third of them - so a line
  * breaks there and a filled area is refused it (chart-line.mjs, charts-extra.mjs).
  */
 export function missingPeriods(categories) {
@@ -228,7 +228,7 @@ const DATED = new Set(["year", "half", "quarter", "month", "day", "season"]);
  * long as the labels (null for the first and wherever either date does not
  * parse), or null when the steps are even - every known step within half as
  * much again of the shortest - or fewer than two are known. A timeline sets
- * its milestones in even columns so their text reads; the BA retest's runway
+ * its milestones in even columns so their text reads; a project
  * timeline set Jul 2023 to 2035 that way, two months and five years one step
  * each, so the steps are said where they are uneven (schedule-stages.mjs).
  */

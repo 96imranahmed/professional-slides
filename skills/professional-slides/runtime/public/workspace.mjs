@@ -29,7 +29,7 @@ export async function python(script, args = []) {
 }
 export async function newWorkspace(dir, doc = null, { argument = null } = {}) {
   // Where a build may write is where a workspace may live: the check `build` makes, made here, so a task folder the
-  // build would refuse is refused before any work goes into it (the A350F run built in `outputs/` until the build said no).
+  // build would refuse is refused before any work goes into it (one run built in `outputs/` until the build said no).
   const root = await assertOutputDirectory(path.resolve(dir));
   await fs.mkdir(root, { recursive: true });
   if (await readJson(path.join(root, "project.json"), { optional: true })) throw new Error(`Workspace already exists: ${root}`);
@@ -264,7 +264,7 @@ const STOP_BEFORE_RENDER = new Set(["PAGE_ADJUSTED"]);
 /**
  * The advisories in the order they matter: what the user must hear (a title changed since they approved it), what may be
  * wrong (one figure given two values), then the rest; typed numbers that match no recorded value are one line with the
- * pages, not one a page - on the A350F deck the one finding that mattered, NUMBERS_DISAGREE, sat among 30 of them.
+ * pages, not one a page - on one deck the one finding that mattered, NUMBERS_DISAGREE, sat among 30 of them.
  */
 const ADVISORY_ORDER = ["STORYLINE_TITLE_CHANGED", "NUMBERS_DISAGREE", "NUMBER_STALE", "WORDING_STALE", "DECK_CENSUS_SHORT", "STORYLINE_SHORT_PAGE"];
 export function rankedAdvisories(list) {

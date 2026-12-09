@@ -4,7 +4,7 @@
 // `storyline WORK` prints the one approval message (the page count, the argument tree, the comparison and data behind
 // each page) and stops; `--approve "<the user's words>"` records the reply with the storyline's hash; `--scaffold` writes
 // the approved pages. `inspect`, `edit` and `build` hold a new argument to it: no page before approval, and no page added
-// or dropped after it without a new approval. The A350F deck (Oct 2026) went from a request to twelve rendered pages
+// or dropped after it without a new approval. Before this, a deck went from a request to twelve rendered pages
 // with its reader assumed and its storyline never shown; nothing in the CLI knew a storyline existed.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -38,7 +38,7 @@ const DENSITIES = ["live-pitch", "executive", "pre-read"];
 // Pages the runtime draws from the sections and the deck: they are not part of the argument the user approves.
 const STRUCTURAL = new Set(["section", "contents", "agenda", "cover"]);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-// What a page's words are, planned with the page from its content: how many there are and in what shape. The A350F rebuild
+// What a page's words are, planned with the page from its content: how many there are and in what shape. A deck that
 // planned none and wrote three led sentences on 27 of its 28 commentary pages; strong decks spread a page's groups from two
 // to six and more, and set no one form on more than a sixth of their text pages.
 const SAYS_SHAPES = Object.freeze({
@@ -168,7 +168,7 @@ export const drawsContents = (storyline, deck = {}) => deck.contents !== false &
 /**
  * Whether a divider opens each named section: where the deck draws a contents page, and also where it tracks. The
  * tracker reads the deck's sections off its dividers, so a deck with `contents: false` and no dividers had no tracker
- * at all - the BA benchmark's twelve pages lost the numbered tracker the source deck carried on every page. Off only when the
+ * at all - a twelve-page deck lost the numbered tracker its source deck carried on every page. Off only when the
  * deck neither lists its sections nor tracks them (`tracker: false` or `sectionTabs: false`).
  */
 export const drawsDividers = (storyline, deck = {}) => dividedSections(storyline).length >= 2
@@ -210,12 +210,12 @@ export function approvalMessage(storyline, deck = {}, written = []) {
   const parts = [count("opening") && `${count("opening")} opening`, count("setup") && `${count("setup")} setup`,
     `${count("finding")} in ${findings.length} section${findings.length === 1 ? "" : "s"}`, count("closing") && `${count("closing")} closing`].filter(Boolean);
   // The pages the build draws besides the argument: the cover, a contents page and a divider a section where the deck
-  // draws them, an appendix divider, and a credits page once a picture whose licence asks for credit (CC BY) is used. The A350F deck planned 100 and got 101.
+  // draws them, an appendix divider, and a credits page once a picture whose licence asks for credit (CC BY) is used. A deck that planned 100 got 101.
   const dividers = drawsDividers(storyline, deck) ? dividedSections(storyline).length : 0, contents = drawsContents(storyline, deck);
   const added = ["the cover", contents && "a contents page", dividers && `${dividers} section dividers`, appendix && "an appendix divider"].filter(Boolean);
   const total = body + appendix + 1 + dividers + (contents ? 1 : 0) + (appendix ? 1 : 0);
   // The build draws only the dividers the pages file holds, and `--scaffold` writes them: pages written without them, by
-  // a scaffold from before it wrote dividers or by hand, are told so. The A350F deck was counted at 122 and built 101.
+  // a scaffold from before it wrote dividers or by hand, are told so. One deck was counted at 122 and built 101.
   const held = written.filter((p) => p.kind === "section").length;
   const unwritten = written.length && held < dividers ? ` The pages file holds ${held ? `${held} of the ${dividers} section dividers` : `none of the ${dividers} section dividers yet`}: \`storyline WORK --scaffold\` writes ${held ? `the other ${dividers - held}` : "them"}; until then the build draws only the dividers the pages file holds.` : "";
   const r = storyline.reader;
@@ -261,7 +261,7 @@ export function approvalDetail(storyline) {
 
 /**
  * Pages the storyline plans too short to fill a page: a chart of three members or fewer in one series, set across the
- * page. Said at the storyline, where planning its commentary beside it costs nothing; the A350F deck met two dozen of them
+ * page. Said at the storyline, where planning its commentary beside it costs nothing; one deck met two dozen of them
  * as empty bands after its pages were written.
  */
 export function shortPages(storyline) {
@@ -274,7 +274,7 @@ export function shortPages(storyline) {
 /**
  * A storyline that plans almost no pictures for the length it runs: a picture page for every fifteen or so, at least
  * one. Said at the storyline as an advisory: a recognisable subject - an aircraft, a site, a product, the companies
- * compared - is shown as well as measured, and the A350F deck planned one photograph in a hundred pages.
+ * compared - is shown as well as measured, and one deck planned one photograph in a hundred pages.
  */
 export const PAGES_PER_PICTURE = 15;
 export function fewPictures(storyline, deck = {}) {
@@ -291,7 +291,7 @@ export function fewPictures(storyline, deck = {}) {
 
 /**
  * A storyline whose points are planned in one style, or at one count, on more than half the pages that carry them: said
- * at the storyline, where each page's style is chosen, as an advisory. The A350F rebuild set a lead over its sentence,
+ * at the storyline, where each page's style is chosen, as an advisory. One deck set a lead over its sentence,
  * three to a page, on 27 of 28 commentary pages; strong decks use no one style on more than a sixth of their text pages.
  */
 export function uniformWords(storyline) {
@@ -552,7 +552,7 @@ export async function scaffoldStoryline(work, results) {
   const written = [];
   let previous = { body: null, appendix: null };
   // A divider opens each named section where the deck draws a contents page or tracks its sections: without two,
-  // `contents` drew nothing (the A350F deck set it "once" and had no contents page) and the tracker had no sections to
+  // `contents` drew nothing (a deck set it "once" and had no contents page) and the tracker had no sections to
   // number. A divider is the runtime's page, not the argument's.
   const opens = new Map(drawsDividers(storyline, work.doc.deck) ? dividedSections(storyline).map((section, i) => [section.pages[0]?.id, { id: `section-${i + 1}`, kind: "section", title: section.name, ...(section.claim ? { summary: section.claim } : {}) }]) : []);
   for (const page of storylinePages(storyline)) {

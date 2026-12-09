@@ -70,7 +70,7 @@ const NOT_PROSE = new Set(["id", "type", "form", "kind", "commentary", "why", "a
  * label ("FY26", "Q3", "M25", "500-4", "15th").
  */
 function untracedNumbers(page, pool, names = []) {
-  // A name is a name whatever digits it holds ("GPT 6.1 Sol"): it is taken out, whole, before the numbers are read.
+  // A name is a name whatever digits it holds (a model and its version): it is taken out, whole, before the numbers are read.
   const unnamed = (text) => names.reduce((said, name) => said.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"), " "), String(text));
   return pageTexts(page).flatMap(({ field, text, written, figure }) => measurementsIn(unnamed(text), figure, unnamed(written)).map((number) => ({ field, number })))
     .filter(({ number }) => !pool.some((m) => traces(number, m))).map(({ field, number }) => ({ field, shown: number.shown }));
@@ -127,7 +127,7 @@ export function pageTexts(page) {
     // A table's cells are figures; the first of each row names the row.
     const table = Array.isArray(node.rows) && (isTable(node) || node.rows.every((row) => rowCells(row).length));
     // A mark on a scale - a rating ball, a check, a light - states a level, not a measurement: its level is no number
-    // to trace, and only its own words are read. The BA benchmark's "How sure" balls, 3 and 2, were each advised as untraced.
+    // to trace, and only its own words are read. A "How sure" column's balls, 3 and 2, were each advised as untraced.
     const rated = (c) => { const column = Array.isArray(node.columns) ? node.columns[c] : null; return Boolean(column && typeof column === "object" && SCALE_MARKS.has(column.type)); };
     const said = (cell, c) => (cell && typeof cell === "object" ? (SCALE_MARKS.has(cell.type) ? (typeof cell.text === "string" ? cell.text : null) : cellText(cell))
       : rated(c) ? (typeof cell === "string" && !/^\s*\d+\s*$/.test(cell) ? cell : null) : cell);
@@ -158,9 +158,9 @@ export const typedNumbers = (page) => pageTexts(page).flatMap(({ field, text, wr
  * the key most of the measures it plots cite, both where two tie, none
  * where more do (a ranking whose every member is read from its own report
  * has no one document behind it). Only the rest may go to the notes as "+k
- * more"; the title's sources are always named. On the BA retest eleven source
- * lines deferred the whole citation: o01 and fd01 named a few sources and
- * sent ten and eleven to the notes, fd04 and fd05 printed only "N records,
+ * more"; the title's sources are always named. In one deck eleven source
+ * lines deferred the whole citation: two pages named a few sources and
+ * sent ten and eleven to the notes, two more printed only "N records,
  * listed in the notes", and a reader of the page could look up neither the
  * title's figures nor the chart's.
  */
@@ -180,7 +180,7 @@ export function primaryCitations(page, registry, titled = []) {
     const most = Math.max(0, ...tally.values());
     const tied = [...tally].filter(([, n]) => most > 0 && n === most).map(([key]) => key);
     // A ranking whose every member is read from its own report has no primary document: more than PRIMARY_TIES_MAX keys
-    // tied for most go with the secondaries. Held as primaries, fd01's ten groups' results ran no footer could fit.
+    // tied for most go with the secondaries. Held as primaries, ten groups' results ran past any footer.
     return tied.length > PRIMARY_TIES_MAX ? [] : tied;
   });
   return [...new Set([...title, ...exhibits])];
@@ -199,9 +199,9 @@ export function untracedFindings(doc, insights) {
   if (!registry.size) return [];
   const { doc: written, bound } = bindDeck(doc, insights);
   const authored = [...(doc.pages || []), ...(doc.appendix || [])];
-  // A name is a declared player's, or a member a measure records: the Spacebar run recorded its six models as members
-  // and declared no players, and "GPT 6.1 Sol" and "Opus 5.5" were read as untraced numbers on almost every page. A
-  // label of digits alone ("2024", "500") names nothing. Longest first, so "GPT 6.1 Sol" goes before a name it contains.
+  // A name is a declared player's, or a member a measure records: one deck recorded its six models as members
+  // and declared no players, and each model's version was read as an untraced number on almost every page. A
+  // label of digits alone ("2024", "500") names nothing. Longest first, so a name goes before a shorter one it contains.
   const members = [...registry.values()].flatMap((m) => (Array.isArray(m.members) ? m.members : [])).map((name) => String(name).trim().toLowerCase());
   const names = [...new Set([...playerNames(doc.deck?.players).keys(), ...members])].filter((name) => /\d/.test(name) && /\p{L}/u.test(name)).sort((a, b) => b.length - a.length);
   const out = [];

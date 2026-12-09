@@ -348,10 +348,10 @@ function composeDeckWith(spec, baseDir) {
     // The players the cover introduces by their marks, only where the deck asks for them: `cover.marks` names them,
     // in the order the tiles are drawn. `players` lists every company a chart's axis or a table marks, and a cover that
     // took them all unasked misread the deck: a 50-page IPO deck that declared nine players for its charts opened on
-    // four logo tiles - Anthropic, OpenAI, Google, Amazon - as if it compared them. A head-to-head deck names its two;
+    // four of their logo tiles as if it compared them. A head-to-head deck names its two;
     // most covers name none and stay type. The logo is the one on disk (the player's own `logo`, or assets/logos/ as
     // the build fetches it). A logo or a place's outline reads in a cover's small tile; a photograph or a screenshot
-    // does not - the Spacebar cover set four app captures as thumbnails over its title - so those never go on a cover.
+    // does not - one cover set four app captures as thumbnails over its title - so those never go on a cover.
     const named = coverPlayers(spec);
     const marks = named.length ? playerMarks({ ...spec, players: named }, baseDir).filter((mark) => mark.mark !== "image") : [];
     if (marks.length && !spec.cover.image) cover.marks = marks;
@@ -389,7 +389,7 @@ function composeDeckWith(spec, baseDir) {
     const parts = paginateTable(p, bodyScale);
     // The runtime's own lists - the picture credits, the sources' limits - are no planned page held on one: one that runs past
     // a page continues on the next, each part a page of its own (picture-credits-2), not one page cut in parts the compile
-    // refuses (PAGE_SPLITS) and the render with it. The BA retest credited 13 pictures, one past what the page holds.
+    // refuses (PAGE_SPLITS) and the render with it. One deck credited 13 pictures, one past what the page holds.
     if (parts.length > 1 && GENERATED.test(String(p.id ?? ""))) return parts.map(({ sourceSlideId: _cut, ...part }, i) => ({ ...part, id: i ? `${p.id}-${i + 1}` : p.id }));
     if (parts.length > 1) tableSplits.push(splitEstimate(p, bodyScale));
     return parts;

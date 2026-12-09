@@ -1048,7 +1048,7 @@ function minimumDrawnWidth(cell, props = {}) {
   if (cell.type === "sparkline") return Math.ceil(measure(cell.text ?? String((cell.values || []).at(-1) ?? ""), 100000, true, "type.label").width + gap + SPARK.width);
   if (cell.type === "dot" || cell.type === "check") return v("icon.small") + (cell.type === "check" ? v("space.2") : 0);
   // A Harvey ball prints its scale's word beside the disc ("High"): the disc, the gap and the word's longest piece. Weighted
-  // by its header alone, the BA benchmark's "How sure" column at two thirds of the page left "High" 13px.
+  // by its header alone, a "How sure" column at two thirds of the page left "High" 13px.
   if (cell.type === "harvey" && Number.isInteger(cell.value)) {
     const word = props.scales?.[cell.scale]?.anchors?.[cell.value];
     if (typeof word !== "string" || !word.trim()) return 0;
@@ -1830,8 +1830,8 @@ function drawRowBands(table) {
     const diameter = Math.min(v("icon.medium"), m.widths[c] - m.gap);
     const data = { column: c, relation: "implies", arrowVariant: "divider-chevron" };
     // A table-level inference spans the evidence body. Row emphasis is independent. The disc sits on the row boundary
-    // nearest the middle: halfway down an odd number of rows is the middle of a row, and on the BA deck's IAG table the
-    // disc sat level with Asia Pacific's line alone - the mark against one row this device was drawn to avoid.
+    // nearest the middle: halfway down an odd number of rows is the middle of a row, and a disc set
+    // there sat level with one row's line alone - the mark against one row this device was drawn to avoid.
     const middle = (top + bottom) / 2, bounds = m.rows.slice(0, last).map((_, r) => ys[r] + m.heights[r]);
     const centreY = bounds.length ? bounds.reduce((best, y) => (Math.abs(y - middle) < Math.abs(best - middle) ? y : best)) : middle;
     const reach = diameter / 2 + v("space.2");
@@ -2339,7 +2339,7 @@ function drawBars(table, cell, at) {
 function drawTextCell(table, cell, at) {
   const { l, inner } = at;
   // Every cell's content is centred in its row: a cell of one line beside a cell of three, an icon or a bar sat at the
-  // top of the row while the marks beside it sat in its middle (the A350F deck's switchers table, 2026-10-19). A cell
+  // top of the row while the marks beside it sat in its middle. A cell
   // that fills its row is where centring puts it anyway.
   const y = inner.y + (inner.height - l.height) / 2;
   const markerY = l.inlineSectionMarker ? y + (l.height - l.blockHeight) / 2 : y;

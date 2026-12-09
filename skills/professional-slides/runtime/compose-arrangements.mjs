@@ -157,10 +157,9 @@ function fitLineLabelsToPanels(exhibits, layout) {
 // theirs, down to a -18% bar that a zero minimum would put outside the axis.
 // It is shared only between panels whose values run the same way. A bar's
 // length across and a line's height up are not read against each other, so a
-// shared scale buys no comparison, and it costs the bars their width: the BA
-// retest's margin ranking (2.5% to 15.8%) took the -60 floor of the line
-// beside it, a 2020 Covid loss, and drew its ten bars in the last quarter of
-// their panel.
+// shared scale buys no comparison, and it costs the bars their width: a
+// margin ranking (2.5% to 15.8%) took the -60 floor of the line beside it, a
+// 2020 Covid loss, and drew its ten bars in the last quarter of their panel.
 // And only between panels of one magnitude (chart-axes.mjs oneMagnitude).
 // Stacks extend separately above and below zero: netting signed
 // segments or forcing zero as the minimum truncates real evidence.
@@ -365,7 +364,7 @@ const dashed = (list) => ({ ...list, props: { ...list.props, marker: "dash", inl
  *
  * Left to its frame, a timeline whose columns would not fill most of the body's height takes rows down the page: under a
  * band of points that set its dates and sentences in the left half and left the right half empty, with the points pressed
- * under its last row (the A350F deck's window and orderbook pages). Over commentary the page is a band of stages and a band
+ * under its last row (a delivery-window page and an orderbook page). Over commentary the page is a band of stages and a band
  * of points, so the stages take the columns wherever each keeps a readable measure; an author's `orientation` stands, and a
  * schedule too long for the columns keeps its rows. The columns take the height the points leave and sit in its middle
  * (`centre`), so the points close the page at its foot rather than under a strip of air.

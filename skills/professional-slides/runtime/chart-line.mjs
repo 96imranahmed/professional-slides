@@ -191,14 +191,14 @@ function lineOptions(chart) {
   // A line joins periods: with one there is nothing to join (chart-sense.mjs NO_COMPARISON).
   assertComparison({ id, categories, series, span: 1, props, dated: false, line: true });
   // A rank is a place, 1 the top (measures.mjs isRankMeasure): its line runs on an axis with 1 at the top, so a climb from
-  // 8th to 4th draws as a rise, and an area - whose fill would make the worst place the largest - is refused it. The BA
-  // retest drew IAG's climb to 4th as a fall and BA's fall to 23rd as a filled climb.
+  // 8th to 4th draws as a rise, and an area - whose fill would make the worst place the largest - is refused it. Drawn
+  // the other way up, one rank line drew a climb to 4th as a fall and another's fall to 23rd as a filled climb.
   const ranks = series.filter((item) => item.rank === true);
   if (ranks.length && area) throw new Error(`RANK_FILLED: ${ranks.map((item) => item.name).join(", ")} is a rank, a place with 1 at the top, and an area's fill draws the worst place as the largest - draw it as chart.line, which sets 1 at the top of the axis`);
   if (ranks.length && ranks.length !== series.length) throw new Error(`${ranks.map((item) => item.name).join(", ")} is a rank and ${series.filter((item) => item.rank !== true).map((item) => item.name).join(", ")} a quantity: they cannot share one axis - draw the rank in a panel of its own`);
   const rank = ranks.length > 0;
   // An area encodes each value as the area from its baseline, so its scale starts at zero: filled down to a floor near a
-  // series' low, a doubling draws as a five-fold rise (the BA retest's jet fuel and low-cost share). Where zero would leave
+  // series' low, a doubling draws as a five-fold rise (a fuel price and a market share both did). Where zero would leave
   // the values a sliver at the top of the plot, the area is refused for a line, which reads the change off its own scale.
   if (area) {
     const lo = Math.min(...series.flatMap((item) => item.values)), hi = Math.max(...series.flatMap((item) => item.values));
@@ -221,9 +221,9 @@ function lineOptions(chart) {
   // leave the first one on the value axis - so such a line is read off its
   // value axis, with the latest value labelled at its end.
   // A run with a cadence is uniform: each observation takes one slot and the axis breaks with a "//" after each skip
-  // (axis-breaks.mjs), as columns over uneven dates do (chart-categorical.mjs rowLabelling). Set where the dates fell, the
-  // BA benchmark's leverage line ran 2019 three steps from 2022 and H1 2026 half a step from 2025, which crowded 2025's
-  // label off the axis and read as a broken chart; a line across a missing period is not drawn either way (unjoined). An
+  // (axis-breaks.mjs), as columns over uneven dates do (chart-categorical.mjs rowLabelling). Set where the dates fell, a
+  // leverage line ran 2019 three steps from 2022 and H1 2026 half a step from 2025, which crowded 2025's label off the
+  // axis and read as a broken chart; a line across a missing period is not drawn either way (unjoined). An
   // irregular run (time-axis.mjs irregularRun) keeps its dates' places, and `timeSpaced` says outright which it is. A
   // data table's columns are even, so over one the periods always take a slot each.
   if (props.timeSpaced !== undefined && typeof props.timeSpaced !== "boolean") throw new Error("timeSpaced is true or false: whether a line over uneven dates stands where the dates fall");
@@ -281,7 +281,7 @@ function linePlot(chart) {
   const labelHeight = labelHeightAt(labelSlot);
   const yScale = (value) => (rank ? plot.y + (value - bounds.min) / bounds.span * plot.height : plot.y + plot.height - (value - bounds.min) / bounds.span * plot.height);
   // A line read off a drawn value axis starts a step in from it: set on the axis, the first period's markers sat on its
-  // rule, half hidden (the BA benchmark's 2019 dots on its leverage chart). An area fills from the axis and keeps it.
+  // rule, half hidden (a leverage chart's 2019 dots). An area fills from the axis and keeps it.
   const edge = chart.showValueAxis && !chart.area && categories.length > 1 ? AXIS_EDGE_INSET : 0;
   const span = plot.width - edge;
   const xScale = (index) => plot.x + (categories.length === 1 ? plot.width / 2 : edge + (spacing ? span * spacing[index] : span * index / (categories.length - 1)));
@@ -308,7 +308,7 @@ function lineAxes(chart) {
   const slotX = (index) => Math.max(frame.x, Math.min(frame.x + frame.width - categorySlot, xScale(index) - categorySlot / 2));
   // On a time-spaced axis the labels are the ones whose ink clears their
   // neighbours' (time-axis.mjs spacedLabelIndices), each pair by its own
-  // widths. Held to a whole label slot (76px or more), the BA leverage line at
+  // widths. Held to a whole label slot (76px or more), a leverage line at
   // half width named 2019, 2022 and H1 2026 and left 2023 to 2025 bare, where
   // each "2024" needs 30px of the 50 between years. Each pair needs half of each
   // label's ink between their centres, and a gap.
@@ -351,8 +351,8 @@ function drawLines(chart) {
   // The fill is the weight of a record: a line that is an assumption, in whole or from part-way, stays a bare stroke; so does
   // a line in its own interval, whose envelope is the shading.
   // The fill is an area from zero, so a line whose scale does not reach zero, or a rank's, keeps a bare stroke: filled down
-  // to a floor near its low, the BA retest's jet fuel drew a doubling as a five-fold rise.
-  // A line broken at a missing period keeps a bare stroke too: filled run by run, the BA deck's low-cost share drew two
+  // to a floor near its low, a fuel price drew a doubling as a five-fold rise.
+  // A line broken at a missing period keeps a bare stroke too: filled run by run, a market share drew two
   // slabs that read as columns.
   const lone = !area && !rank && !breaks.size && series[0].values.every(Number.isFinite) && bounds.min <= 0 && bounds.max >= 0 && series.length === 1 && weight.loneArea > 0 && props.area !== false && categories.length > 1 && seriesState(series[0], categories).state === "recorded" && !chart.intervals.length;
   // The runs of periods a line joins: a break (lineOptions) ends one run and starts the next.
@@ -526,7 +526,7 @@ export function comboChart({ id, frame, props }) {
   const lineRange = Math.max(...lineSeries.values) - Math.min(...lineSeries.values);
   const secondary = props.secondaryAxis === true;
   // A rank (measures.mjs isRankMeasure) is a place, not an amount: never a column, and as the line, on a scale of its own
-  // with 1 at the top - the BA retest drew IAG's climb from 8th to 4th as a fall.
+  // with 1 at the top - drawn the other way up, a climb from 8th to 4th read as a fall.
   if (barSeries.rank === true) throw new Error(`RANK_FILLED: ${barSeries.name} is a rank, and a column's height would draw the worst place as the largest - draw it as the combo's line, or in a line panel of its own`);
   if (lineSeries.rank === true && !secondary) throw new Error(`${lineSeries.name} is a rank and ${barSeries.name} a quantity: the rank's line takes a scale of its own (secondaryAxis: true), with 1 at the top`);
   // Independent units get separate vertical fields on the same categories.
@@ -628,8 +628,8 @@ export function comboChart({ id, frame, props }) {
     linePoints.push({ ...linePoint, category });
   });
   // A combo's slots stand one apart whatever the dates, so a run that skips periods breaks its axis after each long gap, and
-  // its line across a period the run leaves out (axis-breaks.mjs): the BA deck's capacity page drew IAG's line straight from
-  // 2019 to 2023, across the three Covid years, one slot apart.
+  // its line across a period the run leaves out (axis-breaks.mjs): a capacity page drew its line straight from 2019
+  // to 2023, across the three missing years, one slot apart.
   const positionOf = (category) => categories.map(String).indexOf(String(category));
   nodes.push(...categoryBreakNodes(id, barPlot, slotBreaks(categories, props.categoryBreaks).map((after) => ({ after, at: plot.x + categorySpan * (positionOf(after) + 1) }))));
   const missing = unjoined(categories);

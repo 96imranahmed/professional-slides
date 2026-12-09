@@ -71,7 +71,7 @@ export function assetsDeclarationErrors(deck) {
 
 /**
  * How many photographs a deck supplies itself: the files in assets/pictures/, and each file a page names by its own `path`
- * on a picture (`{ path, alt }`) that is on disk. Counted from the folder alone, the BA benchmark's two photographs,
+ * on a picture (`{ path, alt }`) that is on disk. Counted from the folder alone, a deck's two photographs,
  * given by path from assets/, were reported as none supplied beside the page that showed them.
  */
 export async function suppliedPictures(baseDir, spec = null) {

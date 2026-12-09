@@ -389,7 +389,7 @@ const EXHIBIT = Object.freeze({
  * The keys of an authored exhibit that nothing reads: neither its kind's fields (what `--schema` prints for it), nor the
  * fields every typed exhibit takes, nor a `$` note. `kind` is the exhibit's own `type` or, untyped, the kind its page's
  * form draws (`type`, `form`); a page construction with no exhibit kind returns none. Read past, such a key was dropped
- * without a word: the BA deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` - which no
+ * without a word: one deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` - which no
  * code has read since the deck conventions were cut - said nothing on 34 exhibits.
  */
 export function unreadKeys(exhibit, { type, form, kind = exhibit?.type } = {}) {

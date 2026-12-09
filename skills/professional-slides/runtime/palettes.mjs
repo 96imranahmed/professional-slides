@@ -52,8 +52,8 @@ export const PALETTES = Object.freeze({
   "toolkit": { label: "Toolkit", basis: "Neutral palette retained for component fixtures", colors: {} }
 });
 
-// The theme's heat scale runs from the page to the lead series' mid colour, not to the near-black primary: the Spacebar
-// deck's category table set half its cells in navy, the darkest page in a deck of light ones. A lead that is a grey (crimson's)
+// The theme's heat scale runs from the page to the lead series' mid colour, not to the near-black primary: a
+// category table set half its cells in navy, the darkest page in a deck of light ones. A lead that is a grey (crimson's)
 // runs to the primary, which is the house's colour there.
 export function heatScaleTokens(colors) {
   const lead = colors['color.chartSeries1'], toward = isHex(lead) && chroma(lead) >= 10 ? lead : colors['color.componentPrimary'];
@@ -86,7 +86,7 @@ function assertCanvasContrast(tokens) {
 // Marks lead with the palette's colours, not its type. Series 1 draws every single-series chart, so it must read as a mark
 // (2:1 on the canvas, the floor CANVAS_CONTRAST holds the primary to) without reading as type (10:1, as the ink and a
 // near-black house navy do); one that does not trades places with the first series that does. Midnight, the toolkit and the
-// BA deck's house palette led with the ink, and every plain bar in those decks was near-black with the blues unused. The
+// house palette of one deck led with the ink, and every plain bar in those decks was near-black with the blues unused. The
 // dark series takes the place the lead left - the second, in both - so two lines stay apart, and a subject highlighted among
 // the lead colour takes the primary (subjectOf).
 const SERIES_KEYS = Object.freeze([1, 2, 3, 4, 5, 6].map((index) => `color.chartSeries${index}`));
@@ -104,7 +104,7 @@ function leadWithColour(tokens) {
 // The subject's colour (`color.chartSubject`), decided once per palette and ground. Strong decks draw the mark a page is
 // about in a contrasting colour among calm peers - two colours on most chart pages, the accent and a quiet one - so the
 // subject takes the palette's accent where the accent is a colour (ACCENT_CHROMA) that reads as a mark on the canvas and
-// apart from the comparator grey; else the first series colour that is (the Spacebar deck's rust, its accent being navy).
+// apart from the comparator grey; else the first series colour that is (a rust, where the accent is navy).
 // A palette with no colour at all - greys and ink - keeps the old choice: the first of the accent, the primary and the ink
 // that stands apart from both kinds of peer, the lead series (1.5:1) and the comparator grey (MARK_CONTRAST), or the one
 // nearest to clearing them.
@@ -134,7 +134,7 @@ function chroma(hex) {
 // stands out from it - by a mark's contrast, or by being the more colourful (crimson's red among grey) - and the lead does not
 // outshout it. Otherwise a neutral mid tone, as strong decks set the rest of a highlighted chart: the palette's first grey
 // that reads as a mark without reading as type, else the ink halfway to the canvas. The subject being the accent, the lead
-// is often its own colour (midnight's electric blue, BA's blue, Spacebar's rust), and the rest go grey around it.
+// is often its own colour (midnight's electric blue, a house blue, a rust), and the rest go grey around it.
 const PEER_LOUDER = 20;
 export function peerOf(value, subject) {
   const lead = value("color.chartSeries1"), canvas = value("color.canvas");

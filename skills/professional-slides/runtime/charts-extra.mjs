@@ -133,7 +133,7 @@ function lollipopChart({ id, frame, props }) {
     categoryMap.set(c, { x: plot.x, y: y - rowHeight / 2, width: plot.width, height: rowHeight });
     const focus = highlighted(props, c);
     const color = focus ? SUBJECT : rows.lit ? PEER : PRIMARY;
-    // The name sits left of the gutter a negative value's label takes, not over it: "-24" was set on "Lufthansa Group".
+    // The name sits left of the gutter a negative value's label takes, not over it: "-24" was set on its row's name.
     if (rows.shown(i)) nodes.push(rowNameNode({ id, category: c, x: plot.x - labelWidth - 8 - negativeGutter, cy: y, width: labelWidth, size: rows.size, bold: focus }));
     nodes.push(linePrimitive({ id: stableId(id, "stem", c), role: "chart-line", x1: zero, y1: y, x2: xAt(v), y2: y, style: lineStyle(color, token("line.standard")), data: { category: c, value: v } }));
     nodes.push(ellipsePrimitive({ id: stableId(id, "dot", c), role: "chart-mark", frame: { x: xAt(v) - 7, y: y - 7, width: 14, height: 14 }, style: fillStyle(color), data: { category: c, value: v, highlighted: focus } }));
@@ -237,7 +237,7 @@ function bulletChart({ id, frame, props }) {
       from = Math.min(stop, bounds.max);
     });
     // The target is a tick in the ink, across the band: in the accent it took the bar's own colour wherever the palette leads
-    // with the accent (midnight, the BA house blue).
+    // with the accent (a midnight house blue, for one).
     const met = v >= t;
     nodes.push(rectPrimitive({ id: stableId(id, "measure", c), role: "chart-mark", frame: { x: xAt(bounds.min), y: y0 + band * 0.3, width: Math.max(0, xAt(v) - xAt(bounds.min)), height: band * 0.4 }, style: fillStyle(met ? PRIMARY : INK), data: { category: c, value: v, target: t, met } }));
     nodes.push(linePrimitive({ id: stableId(id, "target", c), role: "chart-reference-line", x1: xAt(t), y1: y0 - 3, x2: xAt(t), y2: y0 + band + 3, style: lineStyle(INK, token("line.standard")), data: { category: c, target: t } }));
@@ -289,7 +289,7 @@ const measureIfFits = (text, width, options) => {
 // nothing - in which case it takes a number and its entry in the key below.
 // Parts already stated as shares of their whole (a unit in % whose parts sum to
 // 100) print that share once: their share of the total is the value again, and
-// rounded on its own it disagreed with the text - the BA benchmark's 34.5 came
+// rounded on its own it disagreed with the text - a part of 34.5 came
 // out "34.5 (35%)" on a page that said 34%.
 const SHARE_UNIT = /%|\bper ?cent\b|\bshare\b/i;
 // A whole of about 100 in a share unit is parts already stated as shares (`total` is the sum of the parts drawn).
@@ -306,7 +306,7 @@ function tileText(item, tile, total, props) {
 }
 const tileOf = (r) => ({ x: r.x + 1, y: r.y + 1, width: Math.max(0, r.width - 2), height: Math.max(0, r.height - 2) });
 // A tile with no room for its name is numbered and named in the key; one with room for its name but not its value keeps
-// its name and gives its value in the key, unnumbered. Named but unvalued, the BA benchmark's smallest tile said nothing of
+// its name and gives its value in the key, unnumbered. Named but unvalued, one treemap's smallest tile said nothing of
 // its 1%.
 const keyEntry = (number, item, total, props) => `${number ? `${number} ` : ""}${item.label} ${tileValue(item, total, props)}`;
 function treemapLayout(frameIn, props) {
@@ -339,8 +339,8 @@ function treemapLayout(frameIn, props) {
 function treemapChart({ id, frame, props, tokens = TOKENS }) {
   const { items, rects, keyed, valued, key, body } = treemapLayout(frame, props);
   assertHighlighted(id, props, items.map((item) => item.label), "the tiles a treemap draws");
-  // A treemap compares sizes: tiles within a factor of two of each other read as equal, and the area says nothing - the
-  // Spacebar deck drew a rubric of five 15s and a 25 as six near-equal tiles.
+  // A treemap compares sizes: tiles within a factor of two of each other read as equal, and the area says nothing - a
+  // rubric of five 15s and a 25 drew as six near-equal tiles.
   const values = items.map((item) => item.value).filter((value) => value > 0);
   if (values.length > 1 && Math.max(...values) < 2 * Math.min(...values))
     throw new Error(`NO_COMPARISON: ${id}: the tiles run from ${Math.min(...values)} to ${Math.max(...values)}, within a factor of two of each other, so they read as equal and their areas compare nothing - set the parts as bars, or as a table with what each part holds`);
@@ -463,8 +463,8 @@ function stackedAreaChart({ id, frame, props }) {
   const { series, categories, totals, bounds, labelWidth, endWidth, plot } = stackedAreaLayout(frame, props);
   assertComparison({ id, categories, series, span: bounds.span, props, dated: datedRun(categories) });
   // Layers fill from zero, so a rank (measures.mjs isRankMeasure) is never one; and a fill carried across periods the run
-  // leaves out (time-axis.mjs missingPeriods) states values the record does not have - the BA retest's stack of Heathrow's
-  // passengers drew about 70m through 2020-21, when it carried about 20m. A line breaks at the gap; columns stand apart.
+  // leaves out (time-axis.mjs missingPeriods) states values the record does not have - a stack of
+  // passengers drew about 70m through two years the run left out, when about 20m were carried. A line breaks at the gap; columns stand apart.
   const ranks = series.filter((s) => s.rank === true);
   if (ranks.length) throw new Error(`RANK_FILLED: ${ranks.map((s) => s.name).join(", ")} is a rank, and a filled layer draws the worst place as the largest - draw it as chart.line, which sets 1 at the top`);
   const gaps = missingPeriods(categories);

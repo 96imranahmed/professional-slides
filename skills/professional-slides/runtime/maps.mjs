@@ -368,9 +368,9 @@ const moved = (place, centre) => Math.hypot(centre[0] - place[0], centre[1] - pl
  * Where each marker is drawn: at its place, except where its disc would
  * overlap another's - then the two are pushed apart along the line between
  * them, a little at a time, until every disc clears every other by 2px, kept
- * inside `frame`. Valued discs over five hubs a few hundred kilometres apart
- * (the BA retest's Heathrow, Amsterdam, Paris, Frankfurt and Munich at the
- * scale of Europe) otherwise sit on each other and cover each other's values.
+ * inside `frame`. Valued discs over five hubs a few hundred kilometres apart,
+ * drawn at the scale of a continent, otherwise sit on each other and cover
+ * each other's values.
  */
 function spreadMarkers(places, radii, frame) {
   const at = places.map(([x, y]) => [x, y]);
@@ -484,8 +484,8 @@ function markerNodes({ id, frame, geography, projected, markers, highlighted = n
         [centerX - width / 2, centerY - half - height - 16, "center"], [centerX - width / 2, centerY + half + 16, "center"],
       ].map(([x, y, align]) => ({ frame: { x, y, width, height }, align }));
       const inside = (f) => f.x >= frame.x && f.y >= frame.y && f.x + f.width <= frame.x + frame.width && f.y + f.height <= frame.y + frame.height;
-      // Clear of every footprint, and nearer its own marker than any other: the BA retest's hub map set Heathrow's name over
-      // Amsterdam's disc, so its +4.4% read as Amsterdam's (validate-overlap.mjs MAP_LABEL_ASTRAY refuses what still does).
+      // Clear of every footprint, and nearer its own marker than any other: a hub map set one hub's name over its
+      // neighbour's disc, so its +4.4% read as the neighbour's (validate-overlap.mjs MAP_LABEL_ASTRAY refuses what still does).
       const own = (f) => centres.every((_, other) => other === index || reach(f, other) >= reach(f, index) + 1);
       const free = (f) => !occupied.some((o) => f.x < o.x + o.width && o.x < f.x + f.width && f.y < o.y + o.height && o.y < f.y + f.height);
       const clear = (f) => own(f) && free(f);

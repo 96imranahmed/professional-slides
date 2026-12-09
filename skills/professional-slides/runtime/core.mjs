@@ -1027,7 +1027,7 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
       // A block that arranges itself reads at any width: its own blocks carry what a width costs them.
       const blockOf = (child) => ({ id: child.id, node: child, ...(fillsNode(child, registry) ? { sizing: "fill" } : {}), ...(child.nodeType === "section" ? { major: true } : {}), ...(child.nodeType === "component" ? registry.get(child.component).reads : arrangesItself(child) ? { maxWidth: Infinity } : null), ...(child.hints || {}) });
       // A choice judged in another frame - the page has changed around it since (a tracker took a line, a point was added) -
-      // no longer holds: the BA benchmark's summary kept a narrow table judged before its tracker, and the table could not
+      // no longer holds: a summary kept a narrow table judged before its tracker, and the table could not
       // be set. The engine chooses again, and judge asks again (public/judge.mjs reports it as no longer honoured).
       const at = read(m), area = { width: at.width - m.padding.left - m.padding.right, height: m.tall && !(fitted && m === top) ? at.height - m.padding.top - m.padding.bottom : null };
       const frameKey = choiceFrame(area.width, area.height);
@@ -1410,7 +1410,7 @@ export function nativeChartSpec(componentId, props = {}, frame, renderedNodes) {
   const labelDecimals = drawnLabels.length ? Math.max(...places) : null;
   // So does its thousands separator. `valueFormat: { decimals: 0 }` draws 5035 (a declared format groups only when it says
   // `grouping`), the native chart grouped every chart past a thousand and printed 5,035, and the text plan, read off the
-  // drawn label, lost 5035 from the saved page (TEXT_EXPORT_LOST, the BA deck's slot ranking). Said only where a label is
+  // drawn label, lost 5035 from the saved page (TEXT_EXPORT_LOST, on a ranking). Said only where a label is
   // drawn four figures with no separator, which is the one case the emitter's own rule (any value past a thousand) misreads.
   const ungrouped = drawnLabels.some(node => /\d{4}/.test(node.text.replace(/\.\d+/g, "")));
   const ticks = (renderedNodes || []).filter(node => node.role === "axis-label" && Number.isFinite(node.data?.value)).map(node => node.data.value).sort((a,b)=>a-b);
@@ -1723,7 +1723,7 @@ function drawSlide(slideSpec, slideIndex, { registry, designTokens, ground = "li
   // speaker notes, so no source a page rests on is lost to the fit.
   const fullCitation = nodes.find((node) => node.data?.fullCitation)?.data.fullCitation;
   // Every photograph on the page is credited in its notes as its credit reads, whether or not its licence also asks for
-  // the credits page (compose-pictures.mjs pictureCredits, CC BY only): the BA benchmark's two supplied photographs,
+  // the credits page (compose-pictures.mjs pictureCredits, CC BY only): a deck's two supplied photographs,
   // each with a credit, were credited nowhere. A player's mark (a logo, a portrait standing for the player) is not one.
   const pictured = [...new Map(nodes.filter((node) => node.type === "image" && node.role === "image" && !node.data?.mark && !node.data?.player
     && typeof node.data?.authorization === "string" && node.data.authorization.trim()).map((node) => [`${node.data.alt}|${node.data.authorization}`, node])).values()];

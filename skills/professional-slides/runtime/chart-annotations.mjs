@@ -614,8 +614,8 @@ function openPlacementSearch({ annotation, index, target: mark, bounds, obstacle
   // Only the underside, and only its middle: a dot on a column's side or corner leads the reader to the gap between two
   // bars (leaderTarget), so a box beside a mark still points at its value end.
   // A column keyed by its category stands on its baseline, and its underside is that baseline unless the column hangs
-  // below it (its value end is its foot): a box under a positive column pointed at the zero line. The BA benchmark's
-  // "Pre-Covid peak" note on 2018's column hung under the axis among the Covid losses, its leader on the column's foot.
+  // below it (its value end is its foot): a box under a positive column pointed at the zero line. A "Pre-Covid
+  // peak" note on 2018's column hung under the axis among the Covid losses, its leader on the column's foot.
   const undersideIsEnd = !keyed.length || Math.abs(mark.y - (body?.bottom ?? mark.y)) <= 1;
   const endFor = (frame) => {
     if (!body || !undersideIsEnd || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
@@ -1023,8 +1023,7 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
   annotations.forEach(assertEvidenceTextFits);
   // The labels of the rules and bands drawn over the marks are labels like any other: a callout is placed clear of them on
   // every path, not only in the open space. They arrive with the guides, which the box beside its mark and the one over it
-  // never read: on the BA retest hw02's "Largest one-year rise" box was set over the event label "Domestic band and band C
-  // added" and hid the top of its first line.
+  // never read: a "Largest one-year rise" box was set over an event label and hid the top of its first line.
   const guideLabels = guides.filter((node) => GUIDE_LABEL_ROLES.has(node.role));
   const collisionObstacles = annotationObstacleFrames([...obstacles, ...guideLabels], new Set([...COLLISION_ROLES, ...GUIDE_LABEL_ROLES]));
   const besideObstacles = annotationObstacleFrames([...obstacles, ...guideLabels], BESIDE_ROLES);
@@ -1400,8 +1399,8 @@ export function renderChangeAnnotations({ id, plot, props, pointMap, obstacles =
   // The band the chart frame already held back above the plot for these
   // annotations; an arrow may climb into it rather than overlap the marks.
   const changeBand = chartAnnotationBands(props).top;
-  // On a chart of several series, a change over one series is drawn in that series' colour, as the legend keys it: the BA
-  // deck's capacity page set BA's -4.3% and IAG's +4.0% as two navy bubbles over the same years, and neither said whose.
+  // On a chart of several series, a change over one series is drawn in that series' colour, as the legend keys it: a
+  // capacity page set one series' -4.3% and another's +4.0% as two navy bubbles over the same years, and neither said whose.
   const swatches = obstacles.filter((node) => node.role === "legend-swatch" && node.data?.categoryKey !== undefined);
   const seriesColor = (annotation) => {
     const name = annotation.start?.series;

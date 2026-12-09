@@ -18,8 +18,8 @@ export const OVERLAP_CODES = Object.freeze({
 });
 
 const LABEL_ROLES = new Set(["flow-arrow-label", "data-label", "chart-reference-label", "annotation-text", "axis-title", "category-label", "legend-label", "chart-threshold-label", "insight-caption", "exhibit-link-label", "chart-event-label"]);
-// An event's dashed rule is a line through the plot like a reference line, and was read as none: on the BA retest the
-// Covid-grounding rule ran through "207,000 flights" and "22" on hb01 and through "107" on hb02, and no check saw it.
+// An event's dashed rule is a line through the plot like a reference line, and was read as none: an event's rule
+// ran through a data label on two pages in a row, and no check saw it.
 const LINE_ROLES = new Set(["flow-arrow", "chart-line", "chart-reference-line", "chart-threshold-line", "annotation-leader", "data-label-leader", "exhibit-link-line", "chart-event-line"]);
 // A callout's box is filled: a label under it is hidden whether or not the callout's own words meet its ink.
 const COVERING_ROLES = new Set(["annotation-surface"]);
@@ -154,9 +154,9 @@ export function sceneCollisions(slide) {
     const across = Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x), down = Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y);
     if (across > TEXT_CLEAR && down > TEXT_CLEAR) findings.push({ code: "TEXT_ON_TEXT", slide: slide.id, text: a.id, other: b.id, roles: [a.role, b.role] });
   }
-  // A label under another callout's box: the two inks need not meet for the label to be lost. On the BA retest hw02's
-  // callout box covered the top half of the event label "Domestic band and band C added" while the callout's words ended
-  // a pixel above it, so the ink test above passed it. The box's own words (one annotation key) are what it holds.
+  // A label under another callout's box: the two inks need not meet for the label to be lost. One callout's box
+  // covered the top half of an event label while the callout's words ended a pixel above it, so the ink test above
+  // passed it. The box's own words (one annotation key) are what it holds.
   for (const box of nodes.filter((n) => n.type === "rect" && COVERING_ROLES.has(n.role) && n.frame)) {
     const f = box.frame, key = box.data?.annotationKey;
     for (const [text, ink] of inked) {
@@ -165,9 +165,9 @@ export function sceneCollisions(slide) {
       if (across > TEXT_CLEAR && down > TEXT_CLEAR) findings.push({ code: "TEXT_ON_TEXT", slide: slide.id, text: text.id, other: box.id, roles: [text.role, box.role], rule: "TEXT_ON_TEXT.covered" });
     }
   }
-  // Text printed on its own component's fill - a panel, a tile, a header cell - that runs past the fill. The Spacebar
-  // run's labelled-rows label "Sol led on research, memo and consistency" set on three lines in a 96px block: its last
-  // line fell into the white gap and under the next block. The tests above read chart labels against chart marks, and
+  // Text printed on its own component's fill - a panel, a tile, a header cell - that runs past the fill. A
+  // labelled-rows label of seven words set on three lines in a 96px block: its last line fell into the white gap and
+  // under the next block. The tests above read chart labels against chart marks, and
   // the render's lost-text test reads text against the page, so white text off its dark panel was read by nothing.
   // The ground is the smallest fill of the same component the text's ink starts on and its frame fits across: text laid
   // out in the fill's width, which can only run past its foot. A label set by the data - a matrix point's name running
@@ -226,9 +226,9 @@ export function sceneChartFindings(slide) {
 /**
  * A map marker's label nearer another marker's disc than its own, with no
  * leader drawn to its own (MAP_LABEL_ASTRAY): a reader takes a name for the
- * marker it sits beside. The BA retest's hub map set London Heathrow's name
- * beside Amsterdam's +4.4% disc and Amsterdam's beside Heathrow's -4.1%, so
- * the page read Heathrow as shrinking - the reverse of its title. Read off the
+ * marker it sits beside. A hub map set two hubs' names each beside the
+ * other's disc, one +4.4% and one -4.1%, so the page read the hub its title
+ * was about as shrinking - the reverse of the title. Read off the
  * scene: each label and disc carries the index of the marker it belongs to
  * (maps.mjs), and distance is from the label's frame to the disc's edge.
  */

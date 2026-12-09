@@ -260,9 +260,9 @@ function totalRow(ex) {
   });
   const { total: _t, totalLabel: _l, ...rest } = ex;
   // The preset's total ("auto") closes a table of parts of one whole: every column it sums counts one thing, in one
-  // unit. A table of members measured in different units - payload in tonnes, volume in m3, range in nm, one row an
-  // aircraft type - adds up column by column and means nothing in total: the A350F deck's spec table closed on
-  // "Total 781.8", its types' payloads summed. A total the author asks for (`total: true`) is theirs.
+  // unit. A table of members measured in different units - payload in tonnes, volume in m3, range in nm, one row a
+  // model - adds up column by column and means nothing in total: a spec table closed on
+  // "Total 781.8", its models' payloads summed. A total the author asks for (`total: true`) is theirs.
   if (ex.total === "auto" && summed.size > 1) return rest;
   // A total row is its totals. The measure-table preset's total ("auto") is
   // added only where a column sums, so a table of text never closes on a
@@ -742,7 +742,7 @@ const HEAT_STEPS = 5;
  *
  * A column whose measure is better lower (`better: "down"`, kept by the deck's
  * `conventions.heat: "dark-is-better"` - conventions.mjs) is shaded the other
- * way, its lowest figure darkest: ap05 set a Skytrax rank beside Which? scores,
+ * way, its lowest figure darkest: a page set a rank beside survey scores,
  * and shaded by size dark meant worse in one column and better in the next.
  */
 function heatColumns(ex, indexes) {
@@ -874,7 +874,7 @@ function untreatedGrid(ex, columns, rows, extra) {
  * the column's own, named by its header, whose anchors are the author's words. A typed cell's `text` names its level the
  * same way in a column of no type. Before, a declared column set plain numbers as digits, a typed cell's `text` was
  * dropped for the default scale's word ("Strong" for the author's "High"), and the key under the table read "Rating: 0 =
- * None; 1 = Weak; ..." beside a column headed "How sure" - five tries on the BA benchmark's executive summary.
+ * None; 1 = Weak; ..." beside a column headed "How sure" - five tries on one executive summary.
  */
 const LEVEL = /^[0-4]$/;
 function ratingColumns(ex) {

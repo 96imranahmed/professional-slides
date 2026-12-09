@@ -732,7 +732,7 @@ class Emitter:
         for i, ser in enumerate(plot.series):
             self._style_series(ser, i, spec, number_format, decimals)
         # A value label is one number on one line. Wrapped, LibreOffice breaks a value on a narrow mark at its separator
-        # ("269," over "979", the Spacebar waterfall) and the saved page no longer reads the number the scene drew.
+        # ("269," over "979", on a waterfall) and the saved page no longer reads the number the scene drew.
         for body in chart._chartSpace.iter(qn("a:bodyPr")):
             if body.getparent().tag == qn("c:txPr") and body.getparent().getparent().tag in (qn("c:dLbls"), qn("c:dLbl")):
                 body.set("wrap", "none")
