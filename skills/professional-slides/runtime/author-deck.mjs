@@ -47,7 +47,7 @@ import { deckLimits, pageLimits } from "./limits.mjs";
 import { storylineHold, holdRefusal } from "./public/storyline.mjs";
 import { playerNames, tableRowLabels } from "./players.mjs";
 import { comparesTooLittle } from "./chart-sense.mjs";
-import { readPagesFile, withParts, compiledFrom, staleCompile } from "./pages-file.mjs";
+import { readPagesFile, withParts, compiledFrom, staleCompile, pageIn } from "./pages-file.mjs";
 import { exhibitKinds, formFields, kindFields, unreadKeys } from "./form-fields.mjs";
 import { sceneDesignFindings } from "./validate-overlap.mjs";
 import { insightLogRefusal, measureConflicts, measureRegistry, readInsightLog } from "./measures.mjs";
@@ -95,22 +95,6 @@ export async function composeForAuthoring(spec, baseDir, { slideCache = null } =
  * from the measures it plots and the ones its tokens print (`printed`), where
  * they carry one.
  */
-/**
- * A chart that runs out of height on a page whose points are set under it: the repair names the page's own setting, not
- * "enlarge the exhibit", which the author cannot do directly. A scatter or a bubble chart searches for clear places for
- * its labels and keeps the taller frame the side column leaves it (compose-layouts.mjs); the BA benchmark's bubble page
- * asked for its points below, and once a tracker took a line the plot was a pixel short.
- */
-const SHORT_OF_HEIGHT = /insufficient plot height|leaves no plot|enlarge the exhibit/i;
-function shorterRepair(message, doc) {
-  if (!SHORT_OF_HEIGHT.test(String(message))) return message;
-  const id = idOfMessage(message);
-  const page = [...(doc?.pages ?? []), ...(doc?.appendix ?? [])].find((p) => p && String(p.id) === String(id));
-  if (!page || !(page.commentary === "below" || page.layout === "exhibit-top")) return message;
-  const asked = page.commentary === "below" ? '`commentary: "below"`' : '`layout: "exhibit-top"`';
-  return `${message}. ${id} sets its points under the chart (${asked}), which takes the height the chart needs: set them beside it (\`commentary: "beside"\`), or cut the points to two short ones`;
-}
-
 export function withoutDependencies(pageIn, registry = new Map(), printed = []) {
   if (!pageIn || typeof pageIn !== "object" || !pageIn.type) return { page: pageIn, dependencies: null };
   const page = structuredClone(pageIn);
@@ -280,6 +264,20 @@ export function deckCensus(deck, python = pythonBin()) {
     });
     return { ran: true, census, findings };
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/**
+ * A chart that runs out of height on a page whose points are set under it: the repair names the page's own setting, not
+ * "enlarge the exhibit", which the author cannot do directly. A scatter or a bubble chart searches for clear places for
+ * its labels and keeps the taller frame the side column leaves it (compose-layouts.mjs); the BA benchmark's bubble page
+ * asked for its points below, and once a tracker took a line the plot was a pixel short.
+ */
+const SHORT_OF_HEIGHT = /insufficient plot height|leaves no plot|enlarge the exhibit/i;
+function shorterRepair(message, doc) {
+  if (!SHORT_OF_HEIGHT.test(String(message))) return message;
+  const id = idOfMessage(message);
+  if (pageIn(doc, id)?.commentary !== "below") return message;
+  return `${message}. ${id} sets its points under the chart (\`commentary: "below"\`), which takes the height the chart needs: set them beside it (\`commentary: "beside"\`), or cut the points to two short ones`;
 }
 
 /**

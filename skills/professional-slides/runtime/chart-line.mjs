@@ -310,8 +310,8 @@ function lineAxes(chart) {
   // neighbours' (time-axis.mjs spacedLabelIndices), each pair by its own
   // widths. Held to a whole label slot (76px or more), the BA leverage line at
   // half width named 2019, 2022 and H1 2026 and left 2023 to 2025 bare, where
-  // each "2024" needs 30px of the 50 between years.
-  // Each pair needs half of each label's ink between their centres, and a gap.
+  // each "2024" needs 30px of the 50 between years. Each pair needs half of each
+  // label's ink between their centres, and a gap.
   const inks = categories.map((category) => Math.min(categorySlot, Math.ceil(measureText(String(category), 400, { fontFamily: tokenValue(token("font.body")), fontSize: tokenValue(AXIS_LABEL) }).width) + 4));
   const spacedLabels = spacing ? spacedLabelIndices(categories.map((_, index) => xScale(index)), (a, b) => (inks[a] + inks[b]) / 2 + 8) : null;
   // Dense periods (more categories than the plot has label slots) name every nth point, and the first and last (periodsNamed).

@@ -292,9 +292,10 @@ const measureIfFits = (text, width, options) => {
 // rounded on its own it disagreed with the text - the BA benchmark's 34.5 came
 // out "34.5 (35%)" on a page that said 34%.
 const SHARE_UNIT = /%|\bper ?cent\b|\bshare\b/i;
-const statedAsShares = (items, props) => SHARE_UNIT.test(String(props.unit ?? "")) && Math.abs(items.reduce((sum, it) => sum + it.value, 0) - 100) <= 1.5;
-const tileValue = (item, total, props) => statedAsShares(props.items.map((it) => ({ value: Number(it.value) })), props)
-  ? `${formatValue(item.value, props)}%` : `${formatValue(item.value, props)} (${Math.round(100 * item.value / total)}%)`;
+// A whole of about 100 in a share unit is parts already stated as shares (`total` is the sum of the parts drawn).
+const statedAsShares = (total, props) => SHARE_UNIT.test(String(props.unit ?? "")) && Math.abs(total - 100) <= 1.5;
+const tileValue = (item, total, props) => (statedAsShares(total, props)
+  ? `${formatValue(item.value, props)}%` : `${formatValue(item.value, props)} (${Math.round(100 * item.value / total)}%)`);
 function tileText(item, tile, total, props) {
   const label = measureIfFits(item.label, Math.max(10, tile.width - 12), { bold: true });
   const value = tileValue(item, total, props);
@@ -328,7 +329,8 @@ function treemapLayout(frameIn, props) {
     const unvalued = texts.filter(({ text }) => text && !text.valueLayout).map(({ item }) => item);
     const entries = [...next.map((item, index) => keyEntry(index + 1, item, total, props)), ...unvalued.map((item) => keyEntry(0, item, total, props))];
     const nextKey = entries.length ? measure(entries.join("  ·  "), plot.width) : null;
-    const settled = [...next, ...unvalued].length === [...keyed, ...valued].length && [...next, ...unvalued].every((item, index) => item === [...keyed, ...valued][index]);
+    const same = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
+    const settled = same(next, keyed) && same(unvalued, valued);
     keyed = next; valued = unvalued; key = nextKey;
     if (settled) break;
   }

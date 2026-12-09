@@ -46,7 +46,7 @@ export const SLIDE_KEYS = Object.freeze({
   shape: "one of the four heavy-page shapes: findings-matrix, measure-table, model-page, half-and-half",
   layout: "force a layout instead of letting the composer choose one; \"arranged\" lets the engine set the exhibit and its commentary beside each other or one over the other, whichever reads better",
   arrange: "row, stack, grid, sequence (a row joined by arrows), breakout (an overview and the detail of one mark) or dashboard (a grid of areas), when the page carries more than one exhibit",
-  choices: "where the engine chose between ways of setting the page (`decisions` in the build's scene), the candidate a judge chose instead: { <decision id>: <candidate label> }",
+  choices: "where the engine chose between ways of setting the page (`decisions` in the build's scene), the candidate a judge chose instead: { <decision id>: <candidate label> | { label, frame } } - with `frame` (written by judge), the choice holds only while the flow is arranged in the frame it was judged in",
   grid: "the page's own grid, as CSS grid writes one - { columns, rows, gap, areas, place } - or the name of one of the deck's `layouts`; on a dashboard, its tracks and each exhibit's area on them",
   breakout: "on a breakout, the overview's mark ({ from: { exhibit, category, series }, to }) fanned out to the panel that splits it",
   spread: "on a row of panels, the gap between a mark in one and a mark in a later one ({ from, to, label }), bracketed and named",

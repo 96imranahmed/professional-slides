@@ -69,9 +69,8 @@ export function assetsDeclarationErrors(deck) {
     ...(assets.fetch === "none" && !String(assets.reason ?? "").trim() ? [`\`assets.fetch: "none"\` says in \`reason\` why the deck is built without the network`] : [])];
 }
 
-/** How many photographs are supplied beside the deck: the image files in its assets/pictures/ folder. */
 /**
- * The photographs a deck supplies itself: the files in assets/pictures/, and each file a page names by its own `path`
+ * How many photographs a deck supplies itself: the files in assets/pictures/, and each file a page names by its own `path`
  * on a picture (`{ path, alt }`) that is on disk. Counted from the folder alone, the BA benchmark's two photographs,
  * given by path from assets/, were reported as none supplied beside the page that showed them.
  */
