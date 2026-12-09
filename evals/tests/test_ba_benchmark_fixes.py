@@ -92,7 +92,7 @@ const bar = nodes.find((n) => n.role === 'chart-mark' && n.data?.category === '2
 const ends = nodes.filter((n) => n.role === 'annotation-endpoint').map((n) => n.frame.y + n.frame.height / 2);
 console.log(JSON.stringify({ top: bar.y, foot: bar.y + bar.height, ends }));
 """)
-        self.assertTrue(any(end <= result["top"] + 1 for end in result["ends"]), "the 2018 note's leader ends at or above its column's top")
+        self.assertTrue(any(result["top"] < end <= result["top"] + 8 for end in result["ends"]), "the 2018 note's dot sits on its column, at its top")
         self.assertFalse(any(abs(end - result["foot"]) < 2 for end in result["ends"]), "no leader ends on the positive column's foot")
 
 

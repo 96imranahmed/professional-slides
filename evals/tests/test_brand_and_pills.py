@@ -51,15 +51,16 @@ console.log(JSON.stringify(colours({ design: 'consulting', identity: { ...BRAND,
         self.assertEqual(result["chartSeries1"], "#3E6AEF")
         self.assertEqual(result["chartSubject"], "#3E6AEF")
         self.assertEqual(result["componentPrimary"], "#00122E")
-        # Two weights of ground, never one: the quiet ground (a zebra band, a label column) is the brand's tint, and the
-        # ground that marks something out (a highlighted row, a callout, a figure's panel) is a clear step deeper - set
-        # to one colour, a highlighted row beside a band read as two highlighted rows.
+        # The tint the brand names is its quiet ground (a label column); the stripe is lighter, so the two never run
+        # together, and the ground that marks something out (a highlighted row, a callout) is a clear step deeper.
+        # The pale pill takes the primary's own tint, apart from the highlight it would otherwise read as.
         grey = lambda c: sum(int(c[i:i + 2], 16) * w for i, w in ((1, .299), (3, .587), (5, .114)))
-        for key in ("surfaceTint", "surfaceMuted"):
-            self.assertEqual(result[key], "#EEF2FF", key)
-        marked = {result[key] for key in ("accentTint", "componentPrimaryTint", "calloutTint")}
-        self.assertEqual(len(marked), 1)
-        self.assertGreater(grey("#EEF2FF") - grey(marked.pop()), 12)
+        self.assertEqual(result["surfaceTint"], "#EEF2FF")
+        self.assertGreater(grey(result["surfaceMuted"]), grey("#EEF2FF") - 1)
+        self.assertNotEqual(result["surfaceMuted"], "#EEF2FF")
+        self.assertEqual(result["accentTint"], result["calloutTint"])
+        self.assertNotEqual(result["componentPrimaryTint"], result["accentTint"])
+        self.assertGreater(grey("#EEF2FF") - grey(result["accentTint"]), 12)
         self.assertEqual((result["textSecondary"], result["chartUnit"]), ("#586478", "#586478"))
         self.assertEqual((result["rule"], result["chartGrid"]), ("#E6EAF0", "#E6EAF0"))
 
@@ -78,9 +79,15 @@ console.log(JSON.stringify(out));
 ''')
         for row in result:
             colours, said = row["c"], (row["design"], row["identity"])
-            # One tint for every tinted surface, in the brand's hue at the weight a filled surface carries; none left the house's.
-            self.assertEqual(len({colours[key] for key in TINTS}), 2, said)
-            for key in (*TINTS, "rule", "chartGrid", "textSecondary"):
+            # A ground organises the page (a stripe, a label column: neutral greys) or means something on it (a highlight,
+            # a callout, a pale pill: the brand's hue), and grounds of different jobs never share a colour; none left the house's.
+            self.assertEqual(len({colours[key] for key in TINTS}), 4, said)
+            self.assertEqual(colours["accentTint"], colours["calloutTint"], said)
+            for key in ("surfaceTint", "surfaceMuted"):
+                v = [int(colours[key][i:i + 2], 16) for i in (1, 3, 5)]
+                self.assertLess(max(v) - min(v), 12, (key, said))
+            # The stripe is a neutral grey laid on the page, which a house grey can coincide with.
+            for key in (*(k for k in TINTS if k != "surfaceMuted"), "rule", "chartGrid", "textSecondary"):
                 self.assertNotEqual(colours[key], HOUSE[key], (key, said)) if key in HOUSE else None
             self.assertGreaterEqual(row["weight"], 28, said)
             self.assertLessEqual(row["weight"], 40, said)
@@ -96,7 +103,7 @@ console.log(JSON.stringify(out));
         brand = next(row for row in result if row["design"] == "consulting" and row["identity"] == {"primary": "#00122E", "accent": "#3E6AEF"})
         self.assertEqual(brand["c"]["accent"], "#3E6AEF")           # the accent, not the primary, is the emphasis
         self.assertEqual(brand["c"]["chartSubject"], "#3E6AEF")
-        self.assertGreater(brand["hue"], 20)                         # the tint is the accent's blue, not a grey
+        self.assertLess(brand["hue"], 12)                            # the label column is a grey: it organises, it does not mean
         alone = next(row for row in result if row["design"] == "consulting" and row["identity"] == {"primary": "#00122E"})
         self.assertEqual(alone["c"]["accent"], "#00122E")            # no accent named: the primary is still the emphasis
 

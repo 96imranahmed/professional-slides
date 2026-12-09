@@ -9,6 +9,7 @@ import { MARK_TOKENS, markerSize, numberMarker, iconMarker } from "./marks.mjs";
 import { fillRect } from "./draw.mjs";
 import { mediaNode, markDrawable } from "./media.mjs";
 import { setText, drawText, settingOfAll, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
+import { inSmallerScale } from "./value-format.mjs";
 
 const PRIMARY = token("color.componentPrimary"), INK = token("color.ink"), WHITE = token("color.onPrimary"), SECONDARY = token("color.textSecondary"), ACCENT = token("color.accent");
 const SURFACE = token("color.surface"), RULE = token("color.rule"), TINT = token("color.componentPrimaryTint");
@@ -365,7 +366,8 @@ function metricTexts(props, width) {
 }
 
 /** A metric's figure at a width: the display size its variant takes (figureSize), set as a figure. */
-const metricValue = (props, width) => setText("figure", String(props.value ?? ""), width, { size: figureSize(props, width) });
+// A figure under one of its scale is set in the scale below (value-format.mjs inSmallerScale): "40k", not "0.04m".
+const metricValue = (props, width) => setText("figure", inSmallerScale(props.value ?? ""), width, { size: figureSize(props, width) });
 
 /** A metric's height at a width. */
 export function metricHeight(width, props) {

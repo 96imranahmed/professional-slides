@@ -93,8 +93,8 @@ function slopeChart({ id, frame, props }) {
     for (let i = 1; i < categories.length; i++) nodes.push(linePrimitive({ id: stableId(id, "segment", sr.name, i), role: "chart-line", x1: xAt(i - 1), y1: yAt(sr.values[i - 1]), x2: xAt(i), y2: yAt(sr.values[i]), style: lineStyle(color, width), data: { series: sr.name, highlighted: focus } }));
     categories.forEach((c, i) => nodes.push(ellipsePrimitive({ id: stableId(id, "point", sr.name, c), role: "chart-mark", frame: { x: xAt(i) - 4, y: yAt(sr.values[i]) - 4, width: 8, height: 8 }, style: fillStyle(color), data: { series: sr.name, category: c, value: sr.values[i] } })));
     const ink = focus ? INK : SECONDARY;
-    nodes.push(textPrimitive({ id: stableId(id, "start-label", sr.name), role: "data-label", frame: { x: frame.x, y: left.get(si), width: plot.x - 8 - frame.x, height: 20 }, text: `${sr.name}  ${formatValue(sr.values[0], props)}`, style: textStyle(CHART_LABEL, ink, focus && labelBold(), "right"), data: { series: sr.name } }));
-    nodes.push(textPrimitive({ id: stableId(id, "end-label", sr.name), role: "data-label", frame: { x: plot.x + plot.width + 8, y: right.get(si), width: frame.x + frame.width - plot.x - plot.width - 8, height: 20 }, text: `${formatValue(sr.values.at(-1), props)}  ${sr.name}`, style: textStyle(CHART_LABEL, ink, focus && labelBold(), "left"), data: { series: sr.name } }));
+    nodes.push(textPrimitive({ id: stableId(id, "start-label", sr.name), role: "data-label", frame: { x: frame.x, y: left.get(si), width: plot.x - 8 - frame.x, height: 20 }, text: `${sr.name}  ${formatValue(sr.values[0], props, sr.name)}`, style: textStyle(CHART_LABEL, ink, focus && labelBold(), "right"), data: { series: sr.name } }));
+    nodes.push(textPrimitive({ id: stableId(id, "end-label", sr.name), role: "data-label", frame: { x: plot.x + plot.width + 8, y: right.get(si), width: frame.x + frame.width - plot.x - plot.width - 8, height: 20 }, text: `${formatValue(sr.values.at(-1), props, sr.name)}  ${sr.name}`, style: textStyle(CHART_LABEL, ink, focus && labelBold(), "left"), data: { series: sr.name } }));
   });
   // Callouts and reference lines are the shared chart decorations; the subject
   // series is already drawn in the accent above, so highlights are not drawn twice.
@@ -169,8 +169,9 @@ export function dumbbellChart({ id, frame, props }) {
   const nodes = props.legend !== false ? topLegend({ id, frame, items: series.map((s, i) => ({ label: s.name, colorIndex: props.colorIndices?.[i] ?? i })), variant: "marker" }) : [];
   // Mark weight (chart-axes.mjs markWeight): the dots a quarter larger and the bar
   // between them a visible rule rather than a grid-grey hairline, so a change
-  // of two ranks still shows as a bar; alternate rows on a muted band carry
-  // the eye from a label across the empty half of the plot to its dots.
+  // of two ranks still shows as a bar. A chart is never striped: alternate rows
+  // on a muted band put the first row - often the subject - on a fill of its
+  // own, so it read as the highlighted row. The rows are read by their marks.
   const weight = markWeight(), dot = Math.round(14 * weight.dot), r = dot / 2;
   const pointMap = new Map(), categoryMap = new Map();
   // Crowded rows are named by the shared rule (chart-axes.mjs rowLabels), the subject always.
@@ -183,19 +184,19 @@ export function dumbbellChart({ id, frame, props }) {
     pointMap.set(`${series[1].name}:${c}`, { x: xAt(b), y });
     pointMap.set(`value:${c}`, { x: xAt(b), y });
     categoryMap.set(c, { x: plot.x, y: y - rowHeight / 2, width: plot.width, height: rowHeight });
-    if (weight.bands && i % 2 === 0) {
-      const left = plot.x - labelWidth - 8 - valueGutter, band = Math.min(rowHeight - 2, Math.max(dot + 8, rowHeight * 0.8));
-      nodes.push(rectPrimitive({ id: stableId(id, "row-band", c), role: "chart-row-band", frame: { x: left, y: y - band / 2, width: plot.x + plot.width + valueGutter - left, height: band }, style: fillStyle(token("color.surfaceMuted")), data: { category: c } }));
-    }
     // The subject's row (`highlights: [{ category }]`): its name set bold and
     // the change between its states drawn in the accent.
     const focus = (props.highlights || []).some((h) => h?.category === c || h === c);
     if (rows.shown(i)) nodes.push(rowNameNode({ id, category: c, x: plot.x - labelWidth - 8 - valueGutter, cy: y, width: labelWidth, size: rows.size, bold: focus }));
     nodes.push(linePrimitive({ id: stableId(id, "bar", c), role: "chart-line", x1: xAt(a), y1: y, x2: xAt(b), y2: y, style: lineStyle(focus ? SUBJECT : weight.bands ? CONTEXT_LINE : GRID, weight.connector), data: { category: c, ...(focus ? { highlighted: true } : {}) } }));
+    // Two states that print the same value and stand on each other are one dot and one value: drawn twice, the first
+    // was hidden under the second and the value was printed either side of it. The dot takes the later state's colour.
+    const same = formatValue(a, props) === formatValue(b, props) && Math.abs(xAt(a) - xAt(b)) < r;
     [a, b].forEach((v, si) => {
-      nodes.push(ellipsePrimitive({ id: stableId(id, "dot", c, series[si].name), role: "chart-mark", frame: { x: xAt(v) - r, y: y - r, width: dot, height: dot }, style: fillStyle(colorFor(props, si)), data: { category: c, series: series[si].name, value: v, ...(focus ? { highlighted: true } : {}) } }));
+      if (same && si === 0) return;
+      nodes.push(ellipsePrimitive({ id: stableId(id, "dot", c, series[si].name), role: "chart-mark", frame: { x: xAt(v) - r, y: y - r, width: dot, height: dot }, style: fillStyle(colorFor(props, si)), data: { category: c, series: series[si].name, value: v, ...(same ? { unchanged: true, alsoSeries: series[0].name } : {}), ...(focus ? { highlighted: true } : {}) } }));
       const leftMost = si === (a <= b ? 0 : 1);
-      if (rows.shown(i)) nodes.push(textPrimitive({ id: stableId(id, "value", c, series[si].name), role: "data-label", frame: { x: leftMost ? xAt(v) - r - 5 - valueWidth : xAt(v) + r + 5, y: y - 10, width: valueWidth, height: 20 }, text: formatValue(v, props), style: textStyle(CHART_LABEL, INK, labelBold(), leftMost ? "right" : "left"), data: { category: c, series: series[si].name } }));
+      if (rows.shown(i)) nodes.push(textPrimitive({ id: stableId(id, "value", c, series[si].name), role: "data-label", frame: { x: leftMost ? xAt(v) - r - 5 - valueWidth : xAt(v) + r + 5, y: y - 10, width: valueWidth, height: 20 }, text: formatValue(v, props, series[si].name), style: textStyle(CHART_LABEL, INK, labelBold(), leftMost ? "right" : "left"), data: { category: c, series: series[si].name } }));
     });
   });
   // Callouts and reference lines are the shared chart decorations (chart-decorations.mjs):
@@ -494,7 +495,7 @@ function stackedAreaChart({ id, frame, props }) {
     const bottom = lower.map((v, i) => norm(plot, xAt(i), yAt(v))).reverse();
     nodes.push(shapePrimitive({ id: stableId(id, "layer", sr.name), role: "chart-area", geometry: "customPolygon", frame: { x: plot.x, y: plot.y, width: plot.width, height: plot.height }, style: { fill: colorFor(props, si), stroke: token("color.surface"), lineWidth: token("line.hairline") }, data: { paths: [[...top, ...bottom]], series: sr.name, baselineValue: bounds.min } }));
     const last = categories.length - 1;
-    if (upper[last] - lower[last] > 0) nodes.push(textPrimitive({ id: stableId(id, "end-label", sr.name), role: "data-label", frame: { x: plot.x + plot.width + 6, y: endTops[si], width: endWidth, height: 20 }, text: formatValue(sr.values[last], props), style: textStyle(CHART_LABEL, INK, labelBold(), "left"), data: { series: sr.name } }));
+    if (upper[last] - lower[last] > 0) nodes.push(textPrimitive({ id: stableId(id, "end-label", sr.name), role: "data-label", frame: { x: plot.x + plot.width + 6, y: endTops[si], width: endWidth, height: 20 }, text: formatValue(sr.values[last], props, sr.name), style: textStyle(CHART_LABEL, INK, labelBold(), "left"), data: { series: sr.name } }));
   });
   categories.forEach((c, i) => labelled.includes(i) && nodes.push(textPrimitive({ id: stableId(id, "category", c), role: "category-label", frame: { x: xAt(i) - slot / 2, y: plot.y + plot.height + 12, width: slot, height: 20 }, text: c, style: textStyle(AXIS_LABEL, INK, false, "center") })));
   // A callout names a period and, for one band, its series: it points at the

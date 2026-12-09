@@ -172,7 +172,13 @@ const extent = ex => ["chart.stacked-column", "chart.stacked-bar"].includes(ex.t
 function shareValueScales(charts) {
   const byUnit = new Map();
   for (const ex of charts) { const key = `${ex.unit}|${horizontalChart(ex.type) ? "across" : "up"}`; byUnit.set(key, [...(byUnit.get(key) || []), ex]); }
-  for (const group of byUnit.values()) {
+  for (const all of byUnit.values()) {
+    // A line that never goes below zero does not take a floor below zero from a peer. A line is read by its position
+    // against its own axis, so a borrowed floor is empty plot under it: a line of passenger counts beside a column of
+    // one hub's lead over the other ran on an axis down to -20. Columns stand on zero and are read by their length,
+    // so they keep sharing, a line's negative floor included.
+    const signed = all.some((ex) => extent(ex).some((v) => v < 0));
+    const group = signed ? all.filter((ex) => ex.type !== "chart.line" || extent(ex).some((v) => v < 0)) : all;
     if (group.length < 2 || group.some((ex) => ex.yMax !== undefined) || !oneMagnitude(group.map(extent))) continue;
     // Every mark the scale has to hold, from every panel: reference lines and
     // targets too, each with the 15% the chart itself gives a line near the
@@ -587,11 +593,13 @@ function halvesRow(id, ex, baseDir) {
   return { id: `${id}-row`, layout: "flow.row", size: SIZE, items: [half(body.slice(0, at), "a"), half(body.slice(at), "b")] };
 }
 
-// A column of points beside an exhibit, a photograph or a stack of exhibits stands as one group centred on what it
-// sits beside, its gaps opened to the loose step (layout-templates.mjs "middle" -> core.mjs "spread-center"): set from
-// the top, a short column ended halfway down beside a full-height picture and left the eye an empty lower half.
-// `pointsAlign: "top"` keeps the top line level with the exhibit's.
-const besideAlign = (slide) => (slide.pointsAlign === "top" ? {} : { align: "middle" });
+// A column of points beside a chart, a table or a stack of exhibits starts on the exhibit's top line, its gaps opened
+// to the loose step (core.mjs "spread") and the height it leaves falling to the foot: columns beside each other share
+// one top line. Centred on the exhibit's height, the column's heading dropped 40 to 140px below the chart's heading or
+// the table's header, and the page carried an empty band between the title and the commentary. A photograph has no
+// heading or first row to read from, so a column beside one still stands as one group in its middle (layout-templates.mjs
+// "middle" -> core.mjs "spread-center"). `pointsAlign` sets either: "top" or "middle".
+const besideAlign = (slide, beside = "exhibit") => ((slide.pointsAlign ?? (beside === "picture" ? "middle" : "top")) === "top" ? {} : { align: "middle" });
 
 /**
  * The built-in arrangements, as the grids they are (layout-templates.mjs): an author's `grid` and the runtime's own
@@ -623,9 +631,7 @@ export function builtInGrid(layout, slide, exhibits, id) {
     // A reading note sits over the side column, in a row of its own that the exhibit and the rest span.
     const lines = slide.callout ? [areas.map((name) => (name === "side" ? "callout" : name)).join(" "), areas.join(" ")] : [areas.join(" ")];
     return resolveTemplate({ columns: sides.map(tracks), ...(slide.callout ? { rows: "auto 1fr" } : {}), areas: lines,
-      // The column is read against the exhibit beside it, so it centres on the exhibit's height: topped out level with a
-      // taller exhibit, the points left the lower half of the column empty and the page looked unfinished. A column that
-      // keys to the top of the exhibit (`pointsAlign: "top"`) keeps the top line.
+      // The column is read against the exhibit beside it, from the exhibit's top line down (besideAlign).
       place: { side: { ...commentary, heading: "commentary", ...besideAlign(slide) } } }, null, id, { name: "row" });
   }
   // `arranged`: the exhibit and its commentary are two blocks the engine sets beside each other or one over the other,
@@ -640,7 +646,7 @@ export function builtInGrid(layout, slide, exhibits, id) {
   if (layout === "metrics-beside") return resolveTemplate({ columns: ["1fr 2fr", "2fr 3fr"], gap: "space.6", areas: ["metrics exhibit"], place: { metrics: { content: "metrics", metrics: "column" }, exhibit: { content: "exhibit", panel: false } } }, null, id, { name: "row" });
   // One subject, the argument beside it: the copy takes the left column (a toned panel when `pointsTone` says so), the picture the right, both full height.
   if (layout === "picture-hero") return resolveTemplate({ columns: ["1.2fr 1fr", "1.5fr 1fr", "1fr 1fr"], areas: ["side picture"],
-    place: { side: { ...commentary, ...(slide.pointsHeading ? { heading: slide.pointsHeading } : {}), ...besideAlign(slide) },
+    place: { side: { ...commentary, ...(slide.pointsHeading ? { heading: slide.pointsHeading } : {}), ...besideAlign(slide, "picture") },
       picture: { content: slide.pictures?.length ? "picture" : "photo", gap: "space.3" } } }, null, id, { name: "row" });
   if (layout === "stack") {
     const beside = hasCommentary(slide);

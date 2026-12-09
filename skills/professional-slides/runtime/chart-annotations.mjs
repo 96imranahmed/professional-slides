@@ -10,7 +10,7 @@ import {
   tokenValue,
   onFill
 } from "./core.mjs";
-import { measureText } from "./text-layout.mjs";
+import { balancedWrap, measureText } from "./text-layout.mjs";
 import { SCALAR_FIGURE } from "./value-format.mjs";
 import { textStyle as baseTextStyle } from "./text-style.mjs";
 import { contrastRatio } from "./color.mjs";
@@ -261,6 +261,7 @@ function meets(node, frame, pad) {
 // band it could share with another, the chart giving up 88px of plot to a
 // second band (packedEvidenceProps).
 function clearLeader(x1, y1, x2, y2, target, obstacles) {
+  if (runsDownOwnMark(x1, y1, x2, y2, target, obstacles)) return false;
   const length = Math.hypot(x2 - x1, y2 - y1), trim = length ? Math.min(length, ENDPOINT_DIAMETER / 2) / length : 0;
   const ex = x2 - (x2 - x1) * trim, ey = y2 - (y2 - y1) * trim;
   const corridor = {
@@ -272,12 +273,49 @@ function clearLeader(x1, y1, x2, y2, target, obstacles) {
   return obstacles.every((node) => pointInsideFrame(target, node.frame, 1) || !meets(node, corridor, 1));
 }
 
-function measureEvidenceText(annotation) {
-  return measureText(annotation.text, EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, {
-    fontFamily: tokenValue(token("font.bodySemibold")),
-    fontSize: tokenValue(ANNOTATION),
-    bold: true
+/**
+ * Whether a leader runs along its own mark to reach the dot: up a column from
+ * below its foot, across a bar from its far side. The dot sits just inside the
+ * mark's value end, so a leader may enter the mark only through the strip at
+ * that end; past it the line is drawn over the bar it names, which reads as a
+ * second mark - a note under a positive column ran its leader up the column's
+ * whole height. The own mark is the one the dot is on: every check otherwise
+ * exempts it.
+ */
+function runsDownOwnMark(x1, y1, x2, y2, target, obstacles) {
+  const own = obstacles.filter((node) => node.role === "chart-mark" && node.type === "rect" && node.frame && pointInsideFrame(target, node.frame, 0.5));
+  if (!own.length) return false;
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  return own.some(({ frame: f }) => {
+    // The value end is the edge the dot is nearest to; the strip along it reaches just past the dot (a dot set at a
+    // segment's middle is reached through the half of the segment its nearest edge bounds).
+    const gaps = [target.y - f.y, f.y + f.height - target.y, target.x - f.x, f.x + f.width - target.x];
+    const edge = gaps.indexOf(Math.min(...gaps)), strip = Math.max(2 * DOT_INSET + 1, gaps[edge] + DOT_INSET);
+    const inEnd = (x, y) => (edge === 0 ? y <= f.y + strip : edge === 1 ? y >= f.y + f.height - strip : edge === 2 ? x <= f.x + strip : x >= f.x + f.width - strip);
+    for (let t = 0; t <= length; t += 2) {
+      const x = x1 + (x2 - x1) * t / (length || 1), y = y1 + (y2 - y1) * t / (length || 1);
+      if (x > f.x + 0.5 && x < f.x + f.width - 0.5 && y > f.y + 0.5 && y < f.y + f.height - 0.5 && !inEnd(x, y)) return true;
+    }
+    return false;
   });
+}
+
+function measureEvidenceText(annotation) {
+  return evidenceLines(annotation.text, EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X);
+}
+
+/**
+ * A callout's lines at most `cap` wide. A note whose last line is a stub - under a third of its widest, "Lead of 8.2
+ * points, the widest of" over "the decade" - is set at the narrowest width that keeps its line count, so its lines
+ * even out and the box closes on them; `balanced` tells the export to keep those breaks.
+ */
+function evidenceLines(text, cap) {
+  const face = { fontFamily: tokenValue(token("font.bodySemibold")), fontSize: tokenValue(ANNOTATION), bold: true };
+  const at = (width) => measureText(text, width, face);
+  const full = at(cap);
+  if (full.lines.length < 2 || measureText(full.lines.at(-1), 100000, face).width >= full.width / 3) return full;
+  const wrap = balancedWrap(at, cap);
+  return wrap.width < cap ? { ...wrap.layout, balanced: true } : full;
 }
 
 /**
@@ -354,8 +392,10 @@ function assertEvidenceTextFits(annotation) {
 
 const leaderObstacles = (obstacles, placements) => [...obstacles, ...placements.map((placement) => ({ frame: placement.frame }))];
 
-function horizontalPlacement({ annotation, index, target, plot, obstacles, placements }) {
+function horizontalPlacement({ annotation, index, target: mark, plot, obstacles, placements }) {
   const { width, height } = evidenceBoxSize(annotation);
+  // The dot on the mark itself: a bar's or a column's value end stepped in, a point's centre.
+  const own = ownMark(mark, obstacles, annotation), target = own ? anchorIn(mark, own.frame) : mark;
   const y = Math.max(plot.y, Math.min(plot.y + plot.height - height, target.y - height / 2));
   const candidates = {
     right: {
@@ -374,16 +414,19 @@ function horizontalPlacement({ annotation, index, target, plot, obstacles, place
     && clearSurface(candidate.frame, obstacles, placements)
     && clearLeader(candidate.leader.x1, candidate.leader.y1, candidate.leader.x2, candidate.leader.y2, target, leaderObstacles(obstacles, placements)));
   if (!selected) return null;
-  return { annotation, index, target, frame: selected.frame, leader: selected.leader, side: selected.side, placement: "orthogonal" };
+  return { annotation, index, target: mark, frame: selected.frame, leader: selected.leader, side: selected.side, placement: "orthogonal" };
 }
 
 function verticalPlacement({ annotation, index, target, plot, props, bandIndex, obstacles, placements }) {
   const { width, height } = evidenceBoxSize(annotation);
-  const frame = { x: target.x - width / 2, y: bandBoxY(plot, props, bandIndex, height), width, height };
-  const leader = { x1: target.x, y1: frame.y + frame.height, x2: target.x, y2: target.y };
-  if (frame.x < plot.x || frame.x + frame.width > plot.x + plot.width || !clearLeader(leader.x1, leader.y1, leader.x2, leader.y2, target, leaderObstacles(obstacles, placements))) return null;
-  if (!clearSurface(frame, [], placements)) return null;
-  return { annotation, index, target, frame, leader, side: "above", placement: "band" };
+  for (const end of landings(leaderTarget(target, obstacles, annotation), target, obstacles, annotation)) {
+    const frame = { x: end.x - width / 2, y: bandBoxY(plot, props, bandIndex, height), width, height };
+    const leader = { x1: end.x, y1: frame.y + frame.height, x2: end.x, y2: end.y };
+    if (frame.x < plot.x || frame.x + frame.width > plot.x + plot.width || !clearLeader(leader.x1, leader.y1, leader.x2, leader.y2, end, leaderObstacles(obstacles, placements))) continue;
+    if (!clearSurface(frame, [], placements)) continue;
+    return { annotation, index, target, frame, leader, side: "above", placement: "band" };
+  }
+  return null;
 }
 
 // Roles a box set beside its mark must also stay clear of: a beside box can
@@ -424,15 +467,24 @@ function besidePlacement({ annotation, index, target, bounds, obstacles, placeme
     ? { x: Math.min(label.frame.x, target.x), y: Math.min(label.frame.y, target.y), width: Math.max(label.frame.x + label.frame.width, target.x) - Math.min(label.frame.x, target.x), height: Math.max(label.frame.y + label.frame.height, target.y) - Math.min(label.frame.y, target.y) }
     : { x: target.x, y: target.y, width: 0, height: 0 };
   const reach = ENDPOINT_DIAMETER / 2 + 3;
-  const beyond = { right: label ? anchor.x + anchor.width + reach : target.x, left: label ? anchor.x - reach : target.x };
-  const above = label && label.frame.y + label.frame.height <= target.y + 2 ? anchor.y - reach : target.y;
-  const below = label && label.frame.y >= target.y - 2 ? anchor.y + anchor.height + reach : target.y;
+  // The box stands beyond the mark's label; the leader runs past the label to the dot on the mark's value end. A target
+  // at a mark's middle (a mosaic's segment) has the mark's own sides to stand beyond as well.
+  const mark = ownMark(target, obstacles, annotation);
+  const middle = mark && markAxis(target, mark.frame) === null ? mark.frame : null;
+  const beyond = { right: Math.max(label ? anchor.x + anchor.width + reach : target.x, middle ? middle.x + middle.width + reach : -Infinity),
+    left: Math.min(label ? anchor.x - reach : target.x, middle ? middle.x - reach : Infinity) };
+  const above = Math.min(label && label.frame.y + label.frame.height <= target.y + 2 ? anchor.y - reach : target.y, middle ? middle.y - reach : Infinity);
+  const below = Math.max(label && label.frame.y >= target.y - 2 ? anchor.y + anchor.height + reach : target.y, middle ? middle.y + middle.height + reach : -Infinity);
+  const end = annotation._pastLabel ?? (mark ? anchorIn(target, mark.frame) : { x: target.x, y: target.y });
+  const ends = landings(end, target, obstacles, annotation);
   const candidates = [];
   for (const dy of [0, -(height / 2 + 6), height / 2 + 6]) {
     const y = target.y - height / 2 + dy;
-    const mid = Math.max(y + 4, Math.min(y + height - 4, target.y));
-    candidates.push({ side: "right", frame: { x: beyond.right + ORTHOGONAL_GAP - reach, y, width, height }, leader: { x1: beyond.right + ORTHOGONAL_GAP - reach, y1: mid, x2: beyond.right, y2: target.y } });
-    candidates.push({ side: "left", frame: { x: beyond.left - ORTHOGONAL_GAP + reach - width, y, width, height }, leader: { x1: beyond.left - ORTHOGONAL_GAP + reach, y1: mid, x2: beyond.left, y2: target.y } });
+    // Level with the dot where the box spans it, else from the box's nearer corner; and from its top or foot, so a leader
+    // slants over or under the mark's own label rather than skimming it.
+    const starts = (p) => [...new Set([Math.max(y + 4, Math.min(y + height - 4, p.y)), y + 4, y + height - 4])];
+    candidates.push({ side: "right", frame: { x: beyond.right + ORTHOGONAL_GAP - reach, y, width, height }, from: (p) => starts(p).map((y1) => ({ x1: beyond.right + ORTHOGONAL_GAP - reach, y1 })), ends });
+    candidates.push({ side: "left", frame: { x: beyond.left - ORTHOGONAL_GAP + reach - width, y, width, height }, from: (p) => starts(p).map((y1) => ({ x1: beyond.left - ORTHOGONAL_GAP + reach, y1 })), ends });
   }
   // A bar below zero leaves its row empty past the axis: the note goes there,
   // in the bar's own row, its leader to the bar's foot. Beside the value end
@@ -442,11 +494,11 @@ function besidePlacement({ annotation, index, target, bounds, obstacles, placeme
     && (!annotation.series || !node.data?.series || node.data.series === annotation.series) && node.frame.width > node.frame.height);
   if (bar && label && label.frame.x + label.frame.width <= bar.frame.x + 2) {
     const foot = bar.frame.x + bar.frame.width, y = target.y - height / 2;
-    candidates.push({ side: "right", frame: { x: foot + ORTHOGONAL_GAP, y, width, height }, leader: { x1: foot + ORTHOGONAL_GAP, y1: target.y, x2: foot, y2: target.y } });
+    candidates.push({ side: "right", frame: { x: foot + ORTHOGONAL_GAP, y, width, height }, from: () => ({ x1: foot + ORTHOGONAL_GAP, y1: target.y }), ends: [{ x: foot - Math.min(DOT_INSET, bar.frame.width / 2), y: target.y }] });
   }
   const centred = Math.max(bounds.x, Math.min(bounds.x + bounds.width - width, target.x - width / 2));
-  const leaderX = Math.max(centred + 4, Math.min(centred + width - 4, target.x));
-  candidates.push({ side: "above", frame: { x: centred, y: above - ORTHOGONAL_GAP - height, width, height }, leader: { x1: leaderX, y1: above - ORTHOGONAL_GAP, x2: target.x, y2: above } });
+  const across = (x) => (p) => ({ x1: Math.max(x + 4, Math.min(x + width - 4, p.x)) });
+  candidates.push({ side: "above", frame: { x: centred, y: above - ORTHOGONAL_GAP - height, width, height }, from: (p) => ({ ...across(centred)(p), y1: above - ORTHOGONAL_GAP }), ends });
   // Above a short mark among taller ones: the box clears the tallest thing
   // under its width, the leader drops to the mark. A pandemic-year column
   // between two tall years has empty plot over it, but a box set just above
@@ -458,16 +510,26 @@ function besidePlacement({ annotation, index, target, bounds, obstacles, placeme
     const under = obstacles.filter((node) => node.frame.x < x + width + 6 && node.frame.x + node.frame.width > x - 6 && node.frame.y < above);
     if (!under.length) continue;
     const top = Math.min(...under.map((node) => node.frame.y)) - ORTHOGONAL_GAP / 2 - height;
-    const lx = Math.max(x + 4, Math.min(x + width - 4, target.x));
-    candidates.push({ side: "above", frame: { x, y: top, width, height }, leader: { x1: lx, y1: top + height, x2: target.x, y2: above } });
+    candidates.push({ side: "above", frame: { x, y: top, width, height }, from: (p) => ({ ...across(x)(p), y1: top + height }), ends });
   }
-  candidates.push({ side: "below", frame: { x: centred, y: below + ORTHOGONAL_GAP, width, height }, leader: { x1: leaderX, y1: below + ORTHOGONAL_GAP, x2: target.x, y2: below } });
+  candidates.push({ side: "below", frame: { x: centred, y: below + ORTHOGONAL_GAP, width, height }, from: (p) => ({ ...across(centred)(p), y1: below + ORTHOGONAL_GAP }), ends });
   const others = leaderObstacles(obstacles, placements);
-  const selected = candidates.find((candidate) => frameInside(candidate.frame, bounds)
-    && clearSurface(candidate.frame, obstacles, placements)
-    && clearLeader(candidate.leader.x1, candidate.leader.y1, candidate.leader.x2, candidate.leader.y2, { x: candidate.leader.x2, y: candidate.leader.y2 }, others));
-  if (!selected) return null;
-  return { annotation, index, target, frame: selected.frame, leader: selected.leader, side: selected.side, placement: "beside" };
+  // A leader straight across or down is read as its corridor; a slanted one as the line it is.
+  // A slanted one keeps SLANT_CLEAR px from what it passes where any position allows, else the search's own pixel.
+  const straight = (l) => Math.abs(l.x1 - l.x2) < 1 || Math.abs(l.y1 - l.y2) < 1;
+  const clear = (l, p, pad) => (straight(l) ? clearLeader(l.x1, l.y1, l.x2, l.y2, p, others) : segmentClear(l.x1, l.y1, l.x2, l.y2, p, others, pad));
+  const open = candidates.filter((candidate) => frameInside(candidate.frame, bounds) && clearSurface(candidate.frame, obstacles, placements));
+  for (const pad of [SLANT_CLEAR, 1]) for (const candidate of open) {
+    for (const p of candidate.ends) {
+      if (pointInsideFrame(p, candidate.frame, 2)) continue;
+      for (const start of [candidate.from(p)].flat()) {
+        const leader = { ...start, x2: p.x, y2: p.y };
+        if (pad !== SLANT_CLEAR && straight(leader)) continue;
+        if (clear(leader, p, pad)) return { annotation, index, target, frame: candidate.frame, leader, side: candidate.side, placement: "beside" };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -528,7 +590,7 @@ const SLANT_COST = 48;
  */
 function adjacentPlacement({ annotation, index, target, bounds, obstacles, leaderStops, placements }) {
   const { width, height } = evidenceBoxSize(annotation);
-  const end = leaderTarget(target, leaderStops, annotation);
+  const end = beyondLabel(target, leaderStops, annotation);
   const label = ownLabel(target, annotation, leaderStops);
   const candidates = [{ x: end.x - width / 2, y: end.y - ENDPOINT_DIAMETER / 2 - 2 - height }];
   if (label && label.frame.x >= target.x - 2) candidates.push({ x: label.frame.x + label.frame.width + 6, y: label.frame.y + label.frame.height / 2 - height / 2 });
@@ -561,15 +623,20 @@ function segmentsCross([ax, ay, bx, by], [cx, cy, dx, dy]) {
  * series line read as its segments, so a leader to the lowest of three lines
  * may not cross the two above it.
  */
-function segmentClear(x1, y1, x2, y2, target, obstacles) {
+function segmentClear(x1, y1, x2, y2, target, obstacles, pad = 1) {
+  if (runsDownOwnMark(x1, y1, x2, y2, target, obstacles)) return false;
   const length = Math.hypot(x2 - x1, y2 - y1), end = Math.max(0, length - ENDPOINT_DIAMETER / 2 - 2);
   const others = obstacles.filter((node) => !pointInsideFrame(target, node.frame, 1));
   for (let t = 0; t <= end; t += 3) {
     const probe = { x: x1 + (x2 - x1) * t / (length || 1) - 1, y: y1 + (y2 - y1) * t / (length || 1) - 1, width: 2, height: 2 };
-    if (others.some((node) => meets(node, probe, 1))) return false;
+    if (others.some((node) => meets(node, probe, pad))) return false;
   }
   return true;
 }
+
+// A leader slanting past a label - into a column beside its value, or from a box beside it - keeps this far from it:
+// at the open search's pixel it read as touching the figure it passed.
+const SLANT_CLEAR = 3;
 
 /**
  * A box anywhere in the plot's open space, its leader run straight to the mark.
@@ -603,8 +670,11 @@ function openPlacement(args) {
 
 function openPlacementSearch({ annotation, index, target: mark, bounds, obstacles, leaderStops, placements, marks = [] }) {
   const { width, height } = evidenceBoxSize(annotation);
-  // From above, the leader lands where a band's would: on the mark's value end, stopping short of its own value label.
-  const valueEnd = leaderTarget(mark, leaderStops, annotation);
+  // The dot sits on the mark at its value end; where the mark's own label stands over that end, a column offers places
+  // across its top beside the label (landings), and each cell takes the one nearest it.
+  const valueEnds = landings(leaderTarget(mark, leaderStops, annotation), mark, leaderStops, annotation);
+  const nearestEnd = (frame) => valueEnds.reduce((best, end) => (gap(frame, end) < gap(frame, best) ? end : best));
+  const gap = (frame, p) => Math.hypot(Math.max(0, frame.x - p.x, p.x - frame.x - frame.width), Math.max(0, frame.y - p.y, p.y - frame.y - frame.height));
   // A bar or a step has a body: a box under a floating step, or beside a bar, points at the edge that faces it - the
   // step's underside, the bar's side - rather than crossing its own mark to reach the value end.
   // Its marks by category where the chart keys them, else the one its value end sits on (a bridge's steps carry no keys).
@@ -618,9 +688,10 @@ function openPlacementSearch({ annotation, index, target: mark, bounds, obstacle
   // peak" note on 2018's column hung under the axis among the Covid losses, its leader on the column's foot.
   const undersideIsEnd = !keyed.length || Math.abs(mark.y - (body?.bottom ?? mark.y)) <= 1;
   const endFor = (frame) => {
+    const valueEnd = nearestEnd(frame);
     if (!body || !undersideIsEnd || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
     const inset = (body.right - body.x) * 0.2, x = Math.max(body.x + inset, Math.min(body.right - inset, Math.max(frame.x + 10, Math.min(frame.x + frame.width - 10, (body.x + body.right) / 2))));
-    return x >= frame.x + 10 && x <= frame.x + frame.width - 10 ? { x, y: body.bottom } : valueEnd;
+    return x >= frame.x + 10 && x <= frame.x + frame.width - 10 ? { x, y: body.bottom - Math.min(DOT_INSET, (body.bottom - body.y) / 2) } : valueEnd;
   };
   const taken = placements.filter((placement) => placement.leader).map((placement) => [placement.leader.x1, placement.leader.y1, placement.leader.x2, placement.leader.y2]);
   const stops = [...leaderStops, ...placements.map((placement) => ({ frame: placement.frame }))];
@@ -673,48 +744,176 @@ function openPlacementSearch({ annotation, index, target: mark, bounds, obstacle
  * baseline) instead.
  */
 function leaderTarget(target, obstacles, annotation) {
+  if (annotation._pastLabel) return annotation._pastLabel;
+  const mark = ownMark(target, obstacles, annotation);
+  if (!mark) return { x: target.x, y: target.y };
+  // A column hanging below zero is reached at its top, on the baseline, from a box above it: down the whole bar to its
+  // foot, a leader would run the length of its own mark.
+  const f = mark.frame, column = markAxis(target, f) === "column";
+  const hanging = column && Math.abs(f.y + f.height - target.y) <= 1 && f.height > 2;
+  return anchorIn(hanging ? { x: target.x, y: f.y } : target, f);
+}
+
+/**
+ * The rect mark a callout names: the bar or column its value end lies on, of
+ * its own category and series where the marks carry them. Null for a point -
+ * and for a round mark unless asked (`round`), a dot being a point of its own.
+ */
+function ownMark(target, obstacles, annotation, { round = false } = {}) {
+  const holds = (node) => node.role === "chart-mark" && node.frame && (node.type === "rect" || round && node.type === "ellipse") && pointInsideFrame(target, node.frame, 1)
+    && (node.data?.category === undefined || node.data.category === annotation.category)
+    && (!annotation.series || node.data?.series === undefined || node.data.series === annotation.series);
+  return obstacles.find(holds) ?? null;
+}
+
+/** Whether the target lies on a column's top or foot, or on a bar's end. */
+function markAxis(target, f) {
+  const centredX = Math.abs(target.x - (f.x + f.width / 2)) <= 1.5, centredY = Math.abs(target.y - (f.y + f.height / 2)) <= 1.5;
+  const onRow = Math.abs(target.y - f.y) <= 1 || Math.abs(target.y - f.y - f.height) <= 1;
+  const onSide = Math.abs(target.x - f.x) <= 1 || Math.abs(target.x - f.x - f.width) <= 1;
+  if (onRow && (centredX || !onSide)) return "column";
+  if (onSide && (centredY || !onRow)) return "bar";
+  return null;
+}
+
+/**
+ * The dot's place on its mark: a column's or a bar's value end, stepped in by
+ * the dot's radius and a gap so the whole dot is on the mark. Set above the
+ * mark's value label, the dot read as pointing at the label, or at nothing; on
+ * the edge itself, half of it hung in the air. A mark too thin to take the dot
+ * keeps it at its middle.
+ */
+const DOT_INSET = ENDPOINT_DIAMETER / 2 + 2;
+function anchorIn(at, f) {
+  const axis = markAxis(at, f);
+  if (axis === "column") {
+    const inset = Math.min(DOT_INSET, f.height / 2), top = Math.abs(at.y - f.y) <= 1;
+    return { x: at.x, y: top ? f.y + inset : f.y + f.height - inset };
+  }
+  if (axis === "bar") {
+    const inset = Math.min(DOT_INSET, f.width / 2), left = Math.abs(at.x - f.x) <= 1;
+    return { x: left ? f.x + inset : f.x + f.width - inset, y: at.y };
+  }
+  return { x: at.x, y: at.y };
+}
+
+/**
+ * Where else on its mark a leader may land when the mark's own value label
+ * stands between the box and the dot: across a column's top, a fifth of its
+ * width in from either side - still plainly on the column, clear of a label
+ * centred over it. Only a column wide enough to keep the dot a diameter from
+ * its edge offers them; the first entry is always the value end's centre.
+ */
+function landings(anchor, target, obstacles, annotation) {
+  if (annotation._pastLabel) return [anchor];
+  const mark = ownMark(target, obstacles, annotation);
+  if (!mark) return [anchor];
+  if (markAxis(target, mark.frame) === "bar") {
+    // A bar's label stands past its end, level with its centre: a leader from a box beyond the label reaches the end
+    // over or under the figure, to a dot set in the bar's upper or lower half.
+    const f = mark.frame, right = f.x + f.width - anchor.x < anchor.x - f.x;
+    if (f.height < 2 * ENDPOINT_DIAMETER + 2) return [anchor];
+    const past = obstacles.find((node) => node.role === "data-label" && node.frame && node.frame.y <= anchor.y && node.frame.y + node.frame.height >= anchor.y
+      && (right ? node.frame.x >= f.x + f.width - 2 && node.frame.x <= f.x + f.width + 24 : node.frame.x + node.frame.width <= f.x + 2 && node.frame.x + node.frame.width >= f.x - 24));
+    if (!past) return [anchor];
+    // Just clear of the label's line, above and below it, and never off the bar.
+    const edge = ENDPOINT_DIAMETER / 2 + 1, inBar = (y) => Math.max(f.y + edge, Math.min(f.y + f.height - edge, y));
+    return [anchor, { x: anchor.x, y: inBar(past.frame.y - edge - 2) }, { x: anchor.x, y: inBar(past.frame.y + past.frame.height + edge + 2) }];
+  }
+  if (markAxis(target, mark.frame) === null) {
+    // A target at a mark's middle - a segment of a mosaic, a tile - may be the place its own label is printed; a
+    // leader to it would end on the figure. It is reached as well at the middle of each side, stepped in.
+    const f = mark.frame, cx = anchor.x, cy = anchor.y;
+    const labelled = obstacles.some((node) => node.role === "data-label" && node.frame && pointInsideFrame(anchor, node.frame, ENDPOINT_DIAMETER / 2));
+    const sides = [{ x: cx, y: f.y + DOT_INSET }, { x: cx, y: f.y + f.height - DOT_INSET }, { x: f.x + f.width - DOT_INSET, y: cy }, { x: f.x + DOT_INSET, y: cy }]
+      .filter((p) => f.width >= 2 * DOT_INSET && f.height >= 2 * DOT_INSET && pointInsideFrame(p, f));
+    return labelled && sides.length ? sides : [anchor, ...sides];
+  }
+  if (markAxis(target, mark.frame) !== "column") return [anchor];
+  const f = mark.frame, edge = Math.max(ENDPOINT_DIAMETER, f.width * 0.2);
+  if (f.width < 2 * edge + ENDPOINT_DIAMETER) return [anchor];
+  // Only a label standing over the value end - across the dot's line, beyond the end - moves the landing.
+  const top = anchor.y - f.y < f.y + f.height - anchor.y;
+  const over = obstacles.some((node) => node.role === "data-label" && node.frame && node.frame.x <= anchor.x && node.frame.x + node.frame.width >= anchor.x
+    && (top ? node.frame.y + node.frame.height <= f.y + 2 && node.frame.y + node.frame.height >= f.y - 24 : node.frame.y >= f.y + f.height - 2 && node.frame.y <= f.y + f.height + 24));
+  if (!over) return [anchor];
+  return [anchor, { x: f.x + edge, y: anchor.y }, { x: f.x + f.width - edge, y: anchor.y }];
+}
+
+/**
+ * Past a mark's own value label, where a pill or a figure set on its mark (as
+ * a value label is) stands: the top of the label over a column or a point,
+ * else the value end. The label is the mark's own - its category and, where
+ * the callout names one, its series - and the nearest: on a bar-and-line chart
+ * the line's label over the same year is another series' figure.
+ */
+/**
+ * The last resort for a mark too thin to take a dot and a leader clear of its own value label - a bar of a long ranking,
+ * twelve pixels a row: the dot just past the label, level with the mark, so the note reads as joined to the mark's value.
+ * Taken only where every position on the mark itself failed; the dot is marked (data.anchor "past-label") so the scene
+ * check can tell it from a dot astray.
+ */
+function pastLabel(target, obstacles, annotation) {
+  const mark = ownMark(target, obstacles, annotation, { round: true });
+  if (!mark) return null;
+  // A round mark - a lollipop's head, a dot plot's dot - is read by where its label stands: beside it as a bar's, else
+  // over it as a column's.
+  const beside = mark.type === "ellipse" && obstacles.some((node) => node.role === "data-label" && node.frame && node.data?.category === annotation.category
+    && node.frame.y <= target.y + 2 && node.frame.y + node.frame.height >= target.y - 2);
+  const axis = mark.type === "ellipse" ? (beside ? "bar" : "column") : markAxis(target, mark.frame);
+  if (axis === "column") { const above = beyondLabel(target, obstacles, annotation); return above.y < target.y - 1 ? above : null; }
+  if (axis !== "bar") return null;
+  // The mark's own value label, level with it and standing off it on either side.
+  const f = mark.frame, reach = ENDPOINT_DIAMETER / 2 + 3;
+  const label = obstacles.find((node) => node.role === "data-label" && node.frame && node.data?.category === annotation.category
+    && (!annotation.series || node.data?.series === undefined || node.data.series === annotation.series)
+    && node.frame.y <= target.y + 2 && node.frame.y + node.frame.height >= target.y - 2
+    && (node.frame.x >= f.x + f.width - 2 || node.frame.x + node.frame.width <= f.x + 2));
+  if (!label) return null;
+  const right = label.frame.x >= f.x + f.width - 2;
+  return { x: right ? label.frame.x + label.frame.width + reach : label.frame.x - reach, y: target.y, across: true };
+}
+
+function beyondLabel(target, obstacles, annotation) {
   const x = target.x;
   const hanging = obstacles.find((node) => node.role === "chart-mark"
     && x >= node.frame.x && x <= node.frame.x + node.frame.width
     && Math.abs(node.frame.y + node.frame.height - target.y) <= 1 && node.frame.height > 2);
   if (hanging) return { x, y: hanging.frame.y };
-  // A range band prints its high value four pixels past its end, level with
-  // the centre, so a dot on the end-centre sits on the number. When the mark's
-  // own label is closer to the end than the dot's radius, the dot steps back
-  // inside the bar by its radius and a gap - still the end of the bar, clear
-  // of the figure. (A bar's label keeps a wider gap and needs no step.)
-  const reach = ENDPOINT_DIAMETER / 2 + 3;
-  const beside = obstacles.find((node) => node.role === "data-label" && node.data?.category === annotation.category
-    && target.y >= node.frame.y && target.y <= node.frame.y + node.frame.height
-    && (Math.abs(node.frame.x - x) <= ENDPOINT_DIAMETER / 2 + 1 || Math.abs(node.frame.x + node.frame.width - x) <= ENDPOINT_DIAMETER / 2 + 1));
-  const stepped = beside && { x: beside.frame.x >= x - 1 ? x - reach : x + reach, y: target.y };
-  if (stepped && obstacles.some((node) => node.role === "chart-mark" && pointInsideFrame(stepped, node.frame))) return stepped;
-  const ownLabel = obstacles
+  const own = (node) => node.data?.category === annotation.category && (!annotation.series || node.data?.series === undefined || node.data.series === annotation.series);
+  const label = obstacles
     .filter((node) => node.role === "data-label"
       && x >= node.frame.x && x <= node.frame.x + node.frame.width
       && node.frame.y + node.frame.height <= target.y + 2
-      && (node.data?.category === annotation.category || node.frame.y + node.frame.height >= target.y - 16))
-    .sort((a, b) => a.frame.y - b.frame.y)[0];
-  return { x, y: ownLabel ? ownLabel.frame.y - ENDPOINT_DIAMETER / 2 - 3 : target.y };
+      && (own(node) || (node.data?.category === undefined && node.frame.y + node.frame.height >= target.y - 16)))
+    .sort((a, b) => b.frame.y - a.frame.y)[0];
+  return { x, y: label ? label.frame.y - ENDPOINT_DIAMETER / 2 - 3 : target.y };
 }
 
-function standardPlacement({ annotation, index, target, plot, props, bandIndex, obstacles, placements }) {
-  const { x: targetX, y: targetY } = leaderTarget(target, obstacles, annotation);
+function standardPlacement({ annotation, index, target, plot, props, bandIndex, obstacles, placements, lines = [] }) {
+  const anchor = leaderTarget(target, obstacles, annotation);
   const { width, height } = evidenceBoxSize(annotation);
-  const frame = {
-    x: Math.max(plot.x - 12, Math.min(plot.x + plot.width + 12 - width, targetX - width / 2)),
-    y: bandBoxY(plot, props, bandIndex, height),
-    width,
-    height
-  };
-  const leader = {
-    x1: Math.max(frame.x, Math.min(frame.x + frame.width, targetX)),
-    y1: frame.y + frame.height,
-    x2: targetX,
-    y2: targetY
-  };
-  if (!clearSurface(frame, obstacles, placements) || !clearLeader(leader.x1, leader.y1, leader.x2, leader.y2, { x: targetX, y: targetY }, leaderObstacles(obstacles, placements))) return null;
-  return { annotation, index, target, frame, leader, side: "above", placement: "band" };
+  const y = bandBoxY(plot, props, bandIndex, height);
+  // From the band the leader drops straight to its dot on the mark; where the mark's own value label stands in the way,
+  // it lands across the column's top beside the label rather than through it.
+  // A column too narrow to land beside its label is reached on a slant from the box's foot, past the label's side.
+  const others = leaderObstacles(obstacles, placements);
+  const slants = ownMark(target, obstacles, annotation) ? [0, 16, -16, 28, -28, 40, -40] : [0];
+  // A slanted leader keeps SLANT_CLEAR px from what it passes where any does; else the search's own pixel.
+  for (const pad of [SLANT_CLEAR, 1]) for (const slant of slants) {
+    if (pad !== SLANT_CLEAR && !slant) continue;
+    for (const landing of landings(anchor, target, obstacles, annotation)) {
+      const frame = { x: Math.max(plot.x - 12, Math.min(plot.x + plot.width + 12 - width, landing.x - width / 2)), y, width, height };
+      const x1 = Math.max(frame.x + 4, Math.min(frame.x + frame.width - 4, landing.x + slant));
+      if (slant && Math.abs(x1 - landing.x - slant) > 0.5) continue;
+      const leader = { x1, y1: frame.y + frame.height, x2: landing.x, y2: landing.y };
+      if (Math.hypot(leader.x2 - leader.x1, leader.y2 - leader.y1) < OPEN_LEADER_MIN || leader.y2 - leader.y1 < OPEN_LEADER_MIN) continue;
+      if (!clearSurface(frame, obstacles, placements)) continue;
+      if (!(slant ? segmentClear(leader.x1, leader.y1, leader.x2, leader.y2, landing, [...others, ...lines], pad) : clearLeader(leader.x1, leader.y1, leader.x2, leader.y2, landing, others))) continue;
+      return { annotation, index, target, frame, leader, side: "above", placement: "band" };
+    }
+  }
+  return null;
 }
 
 /**
@@ -772,17 +971,12 @@ function speechNodes(id, placement, data) {
       style: { ...textStyle(ANNOTATION, ON_PRIMARY, true, "center"), lineHeight: measured.lineHeight },
       data: { ...data, textLayout: measured, annotationStyle: "speech" },
     }),
-    ...(tailed ? [] : [ellipsePrimitive({
-      id: stableId(id, "annotation-endpoint", index), role: "annotation-endpoint",
-      frame: { x: leader.x2 - ENDPOINT_DIAMETER / 2, y: leader.y2 - ENDPOINT_DIAMETER / 2, width: ENDPOINT_DIAMETER, height: ENDPOINT_DIAMETER },
-      style: { fill, stroke: fill, lineWidth: HAIRLINE, opacity: 1 },
-      data,
-    })]),
+    ...(tailed ? [] : [endpointNode(id, index, placement, fill, data)]),
   ];
 }
 
 function evidenceTextNode(id, index, frame, text, data) {
-  const measured = measureText(text, Math.min(EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, Math.max(frame.width - 16, 1)), { fontFamily: tokenValue(token("font.bodySemibold")), fontSize: tokenValue(ANNOTATION), bold: true });
+  const measured = evidenceLines(text, Math.min(EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, Math.max(frame.width - 16, 1)));
   const width = Math.max(frame.width - 16, Math.ceil(measured.width) + 2);
   return textPrimitive({
     id: stableId(id, "annotation-text", index),
@@ -790,7 +984,7 @@ function evidenceTextNode(id, index, frame, text, data) {
     frame: { x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - measured.height) / 2, width, height: measured.height },
     text: measured.text,
     style: { ...textStyle(ANNOTATION, INK, true), lineHeight: measured.lineHeight, wrap: false },
-    data: { ...data, textLayout: measured }
+    data: { ...data, textLayout: measured, ...(measured.balanced ? { balanced: true } : {}) }
   });
 }
 
@@ -850,25 +1044,56 @@ function evidenceNodes(id, placement) {
     // trailing space pushed the last word of a line past the box edge.
     evidenceTextNode(id, index, frame, annotation.text, data)
   ];
-  if (leader) nodes.push(ellipsePrimitive({
-    id: stableId(id, "annotation-endpoint", index),
-    role: "annotation-endpoint",
-    frame: { x: leader.x2 - ENDPOINT_DIAMETER / 2, y: leader.y2 - ENDPOINT_DIAMETER / 2, width: ENDPOINT_DIAMETER, height: ENDPOINT_DIAMETER },
-    style: { fill: PRIMARY, stroke: PRIMARY, lineWidth: HAIRLINE, opacity: 1 },
-    data
-  }));
+  if (leader) nodes.push(endpointNode(id, index, placement, PRIMARY, data));
   return nodes;
+}
+
+/**
+ * The leader's terminator: a dot on the mark, ringed in the canvas colour so
+ * it reads on a mark of its own colour - a navy dot on a navy column, or the
+ * accent on the accent focus bar, vanished into it. On a point whose marker
+ * another series' marker overlaps, a dot on the centre read as sitting between
+ * the two; there the terminator rings the callout's own marker instead and the
+ * leader stops at the ring (ringedLeader).
+ */
+function endpointNode(id, index, placement, color, data) {
+  const { leader, ring } = placement;
+  if (placement.pastLabel) data = { ...data, anchor: "past-label" };
+  if (ring) return ellipsePrimitive({ id: stableId(id, "annotation-endpoint", index), role: "annotation-endpoint", frame: ring,
+    style: { fill: "none", stroke: color, lineWidth: STANDARD, opacity: 1 }, data: { ...data, ringsMarker: true } });
+  return ellipsePrimitive({ id: stableId(id, "annotation-endpoint", index), role: "annotation-endpoint",
+    frame: { x: leader.x2 - ENDPOINT_DIAMETER / 2, y: leader.y2 - ENDPOINT_DIAMETER / 2, width: ENDPOINT_DIAMETER, height: ENDPOINT_DIAMETER },
+    style: { fill: color, stroke: SURFACE, lineWidth: HAIRLINE, opacity: 1 }, data });
+}
+
+/**
+ * A placement whose dot lands on a chart marker that another marker overlaps:
+ * the ring round that marker, and the leader stopped at the ring's rim.
+ */
+const RING_GAP = 3;
+function ringedLeader(placement, obstacles) {
+  const { leader } = placement;
+  if (!leader) return placement;
+  const end = { x: leader.x2, y: leader.y2 };
+  const markers = obstacles.filter((node) => node.role === "chart-marker" && node.frame?.width > 0);
+  const own = markers.filter((node) => pointInsideFrame(end, node.frame, 0.5)).sort((a, b) => Math.hypot(a.frame.x + a.frame.width / 2 - end.x, a.frame.y + a.frame.height / 2 - end.y) - Math.hypot(b.frame.x + b.frame.width / 2 - end.x, b.frame.y + b.frame.height / 2 - end.y))[0];
+  if (!own) return placement;
+  const f = own.frame, crowded = markers.some((node) => node !== own && overlaps(node.frame, f, 0) && Math.hypot(node.frame.x - f.x, node.frame.y - f.y) > 0.5);
+  if (!crowded) return placement;
+  const cx = f.x + f.width / 2, cy = f.y + f.height / 2, r = Math.max(f.width, f.height) / 2 + RING_GAP;
+  const length = Math.hypot(cx - leader.x1, cy - leader.y1);
+  if (length <= r + 2) return placement;
+  const k = (length - r) / length;
+  return { ...placement, leader: { ...leader, x2: leader.x1 + (cx - leader.x1) * k, y2: leader.y1 + (cy - leader.y1) * k }, ring: { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r } };
 }
 
 
 /** The leader and its dot, in a stroke and a weight, or nothing where the note sits on its mark. */
-function leaderNodes(id, index, leader, stroke, weight, data) {
+function leaderNodes(id, index, leader, stroke, weight, data, ring = null) {
   if (!leader) return [];
   return [
     linePrimitive({ id: stableId(id, "annotation-leader", index), role: "annotation-leader", ...leader, style: { stroke, lineWidth: weight, dash: "solid" }, data: { ...data, endArrow: false, endpoint: "dot" } }),
-    ellipsePrimitive({ id: stableId(id, "annotation-endpoint", index), role: "annotation-endpoint",
-      frame: { x: leader.x2 - ENDPOINT_DIAMETER / 2, y: leader.y2 - ENDPOINT_DIAMETER / 2, width: ENDPOINT_DIAMETER, height: ENDPOINT_DIAMETER },
-      style: { fill: stroke, stroke, lineWidth: HAIRLINE, opacity: 1 }, data }),
+    endpointNode(id, index, { leader, ring }, stroke, data),
   ];
 }
 
@@ -891,29 +1116,29 @@ function styledNodes(id, placement, data) {
   const text = (key, at, measured, color, bold, align = "center") => textPrimitive({ id: stableId(id, key, index), role: "annotation-text", frame: at, text: measured.text,
     style: { ...textStyle(key === "annotation-figure" ? FIGURE_TYPE : ANNOTATION, color, bold, align), lineHeight: measured.lineHeight, wrap: false }, data: { ...data, textLayout: measured } });
   if (style === "tint") {
-    return [...leaderNodes(id, index, leader, PRIMARY, STANDARD, data),
+    return [...leaderNodes(id, index, leader, PRIMARY, STANDARD, data, placement.ring),
       rectPrimitive({ id: stableId(id, "annotation-box", index), role: "annotation-surface", frame, style: { fill: PRIMARY_TINT, stroke: "none", lineWidth: HAIRLINE, radius: NONE_RADIUS, opacity: 1 }, data }),
       evidenceTextNode(id, index, frame, annotation.text, data)];
   }
   if (style === "plain") {
     const color = accentText();
-    return [...leaderNodes(id, index, leader, color, HAIRLINE, data),
+    return [...leaderNodes(id, index, leader, color, HAIRLINE, data, placement.ring),
       text("annotation-text", { x: frame.x + 2, y: frame.y + 1, width: frame.width - 4, height: layout.text.height }, layout.text, color, true, leader && leader.x1 <= frame.x + 1 ? "left" : leader && leader.x1 >= frame.x + frame.width - 1 ? "right" : "center")];
   }
   if (style === "key") {
     // The disc the point's own list draws, so the two are read as one number.
-    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data)),
+    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data, placement.ring)),
       ...numberMarker({ id: stableId(id, "annotation-key", index), role: "annotation-surface", labelRole: "annotation-text", x: frame.x, y: frame.y, size: frame.width, number: annotation.text.trim(), data })];
   }
   if (style === "pill") {
     const ink = onFill(ACCENT);
-    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data)),
+    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data, placement.ring)),
       rectPrimitive({ id: stableId(id, "annotation-box", index), role: "annotation-surface", frame, style: { fill: ACCENT, stroke: ACCENT, lineWidth: HAIRLINE, radius: token("radius.round"), opacity: 1 }, data }),
       text("annotation-text", { x: frame.x + PILL_PAD_X, y: frame.y + (frame.height - layout.text.height) / 2, width: frame.width - 2 * PILL_PAD_X, height: layout.text.height }, layout.text, ink, true)];
   }
   if (style === "figure") {
     const color = accentText();
-    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data)),
+    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data, placement.ring)),
       text("annotation-figure", { x: frame.x + 2, y: frame.y + 1, width: frame.width - 4, height: layout.figure.height }, layout.figure, color, true),
       text("annotation-text", { x: frame.x + 2, y: frame.y + 1 + layout.figure.height, width: frame.width - 4, height: layout.text.height }, layout.text, INK, false)];
   }
@@ -927,7 +1152,7 @@ function styledNodes(id, placement, data) {
     const width = Math.max(1, Math.max(...xs) - minX), height = Math.max(1, Math.max(...ys) - minY);
     nodes.push(shapePrimitive({ id: stableId(id, "annotation-tail", index), role: "annotation-surface", geometry: "iconPath", frame: { x: minX, y: minY, width, height },
       style: { fill: ACCENT, stroke: ACCENT, lineWidth: HAIRLINE }, data: { ...data, paths: [{ points: points.map(([x, y]) => [(x - minX) / width, (y - minY) / height]), closed: true }] } }));
-  } else nodes.push(...leaderNodes(id, index, leader, ACCENT, HAIRLINE, data));
+  } else nodes.push(...leaderNodes(id, index, leader, ACCENT, HAIRLINE, data, placement.ring));
   nodes.push(rectPrimitive({ id: stableId(id, "annotation-box", index), role: "annotation-surface", frame, style: { fill: SURFACE, stroke: ACCENT, lineWidth: HAIRLINE, radius: NONE_RADIUS, opacity: 1 }, data }),
     evidenceTextNode(id, index, frame, annotation.text, data));
   return nodes;
@@ -1030,6 +1255,8 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
   // The open space is read against everything the chart has drawn so far, the rules and bands set over the marks included.
   const openObstacles = annotationObstacleFrames([...obstacles, ...guides], OPEN_ROLES);
   const leaderStops = annotationObstacleFrames([...obstacles, ...guides], LEADER_ROLES);
+  // A series line, which a leader slanting past a label must not cross on its way to a bar.
+  const seriesLines = obstacles.filter((node) => node.role === "chart-line" && node.type === "line");
   // A box beside its mark may use the chart's whole frame across (the value
   // gutter, the rail) but stays within the plot's height.
   const limits = plot.limits ?? { x: plot.x - 12, y: plot.y, width: plot.width + 24, height: plot.height };
@@ -1038,38 +1265,54 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
   const lanes = bandLanes(props), count = laneCount(lanes);
   const bandOf = new Map(lanes.map((entry) => [entry.index, count - 1 - entry.lane]));
   const placements = [];
-  annotations.forEach((annotation, index) => {
-    const target = resolveEvidenceAnchor(pointMap, annotation, id);
-    const banded = holdsBand(annotation);
+  annotations.forEach((authored, index) => {
+    const target = resolveEvidenceAnchor(pointMap, authored, id);
+    const banded = holdsBand(authored);
     const bandIndex = bandOf.get(index) ?? 0;
-    const context = { annotation, index, target, plot, props, bandIndex, obstacles: collisionObstacles, placements };
-    const beside = () => besidePlacement({ ...context, bounds: besideBounds, obstacles: besideObstacles });
-    const inside = () => insidePlacement({ ...context, marks: obstacles.filter((node) => node.role === "chart-mark") });
-    const open = () => openPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops, marks: obstacles.filter((node) => node.role === "chart-mark") });
-    // Beside its mark first; where that leader runs long - a box lifted over every taller neighbour - the open space is
-    // searched too, and the shorter leader wins.
-    const nearest = () => {
-      const near = beside();
-      if (near && leaderCost(near) <= OPEN_LEADER_MIN * 3) return near;
-      const far = open();
-      return leaderCost(far) < leaderCost(near) ? far : near;
+    // The positions tried, in order, for the note as authored - or, as a last resort, with its dot past the value label.
+    const chainFor = (annotation) => {
+      const context = { annotation, index, target, plot, props, bandIndex, obstacles: collisionObstacles, placements, lines: seriesLines };
+      const beside = () => besidePlacement({ ...context, bounds: besideBounds, obstacles: besideObstacles });
+      // A dot past a bar's label is reached from beside it: from the band above, its leader would run down every row.
+      const standard = () => annotation._pastLabel?.across ? null : standardPlacement(context);
+      const inside = () => insidePlacement({ ...context, marks: obstacles.filter((node) => node.role === "chart-mark") });
+      const open = () => openPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops, marks: obstacles.filter((node) => node.role === "chart-mark") });
+      // Beside its mark first; where that leader runs long - a box lifted over every taller neighbour - the open space is
+      // searched too, and the shorter leader wins.
+      const nearest = () => {
+        const near = beside();
+        if (near && leaderCost(near) <= OPEN_LEADER_MIN * 3) return near;
+        const far = open();
+        return leaderCost(far) < leaderCost(near) ? far : near;
+      };
+      // In the plot's free space a callout sits near its mark with a leader - above
+      // a short mark, beside a line - or, where its neighbours crowd it, in the
+      // plot's open space with a longer leader; never inside a mark that the band
+      // would have left clear.
+      // A pill or a figure is set on its mark first, as a value label is.
+      const onMark = ["pill", "figure", "key"].includes(styleOf(annotation)) ? [() => adjacentPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops })] : [];
+      const chain = annotation._placement === "plot" ? [...onMark, nearest]
+        : RELEASED_PLACEMENTS.has(annotation._placement)
+        ? [...onMark, nearest, inside]
+        : annotation.treatment === "orthogonal-dot" && annotation.orientation === "horizontal"
+          ? [() => horizontalPlacement(context), beside, inside]
+          : annotation.treatment === "orthogonal-dot"
+            ? [() => verticalPlacement(context), standard, beside, inside]
+            : [standard, beside, inside];
+      return { context, chain };
     };
-    // In the plot's free space a callout sits near its mark with a leader - above
-    // a short mark, beside a line - or, where its neighbours crowd it, in the
-    // plot's open space with a longer leader; never inside a mark that the band
-    // would have left clear.
-    // A pill or a figure is set on its mark first, as a value label is.
-    const onMark = ["pill", "figure", "key"].includes(styleOf(annotation)) ? [() => adjacentPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops })] : [];
-    const chain = annotation._placement === "plot" ? [...onMark, nearest]
-      : RELEASED_PLACEMENTS.has(annotation._placement)
-      ? [...onMark, nearest, inside]
-      : annotation.treatment === "orthogonal-dot" && annotation.orientation === "horizontal"
-        ? [() => horizontalPlacement(context), beside, inside]
-        : annotation.treatment === "orthogonal-dot"
-          ? [() => verticalPlacement(context), () => standardPlacement(context), beside, inside]
-          : [() => standardPlacement(context), beside, inside];
+    let { context, chain } = chainFor(authored), annotation = authored;
     let placement = null;
     for (const attempt of chain) if ((placement = attempt())) break;
+    // No position on the mark itself: the dot just past the mark's value label, as a last resort - not for a note tried in
+    // the plot first, which goes back to its band above the plot, where a leader drops onto the mark.
+    const past = placement || authored._placement === "plot" ? null : pastLabel(target, collisionObstacles, authored);
+    if (past) {
+      ({ context, chain } = chainFor({ ...authored, _pastLabel: past }));
+      for (const attempt of chain) if ((placement = attempt())) break;
+      if (placement) placement = { ...placement, pastLabel: true };
+      else ({ context, chain } = chainFor(authored));
+    }
     if (!placement) {
       // Where a note of this size does have a clear position, with the callouts already placed: the other marks of the same
       // series, each tried as this one was. Said with the refusal, so the author moves the note or cuts one, not guesses.
@@ -1109,7 +1352,7 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
       }
       throw new Error(`${id} has no clear position for the callout at ${annotation.category} above, beside or in a rail beside the plot${where()}; shorten the note, move it to a position that is free, annotate fewer marks, or enlarge the exhibit`);
     }
-    placements.push({ ...placement, released: banded && ["beside", "open"].includes(placement.placement) });
+    placements.push({ ...ringedLeader(placement, collisionObstacles), released: banded && ["beside", "open"].includes(placement.placement) });
   });
   return { placements, nodes: placements.flatMap((placement) => evidenceNodes(id, placement)) };
 }

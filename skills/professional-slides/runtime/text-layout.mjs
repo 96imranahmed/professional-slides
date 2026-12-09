@@ -34,6 +34,49 @@ export function lineBox(fontSizePt) {
 // frame it draws in (the default, draw.mjs measureAt) does not.
 export const ENGINE_RESERVE = 0.97;
 
+// A word that is a figure: a number with what is set against it - a sign, a currency, a unit or scale ("150",
+// "10.9%", "-1.1", "£885m", "4.5bn"). A bare year is a date, and a figure with punctuation after it ends a clause.
+const FIGURE_WORD = /^\(?[~≈<>]?[+\-−–]?(?:[A-Z]{0,3}[$£€¥₹])?\d[\d,]*(?:\.\d+)?(?:%|pp|bps|x|×|bn|tn|mn|[kmb])?$/;
+const YEAR_WORD = /^(?:1[89]|2[01])\d\d$/;
+// A sign or a currency set apart from its number ("+ 4", "£ 12"), which it belongs to.
+const LONE_MARK = /^[+\-−–$£€¥₹~≈]$/;
+const figureWord = (word) => FIGURE_WORD.test(word) && !YEAR_WORD.test(word);
+// A unit set apart from its figure ("12 pts", "5 bn", "10.9 %"): never set on a line of its own.
+const UNIT_WORD = /^(?:%|‰|pp|pts?|bps|bn|tn|mn|m|k|x|×|million|billion|thousand|trillion)[.,;:)]?$/i;
+/** Whether a line set before `next` may end on `word`: not on a figure, nor on a mark that belongs to the number after it. */
+const holdsNext = (word, next) => next !== undefined && (LONE_MARK.test(word) || figureWord(word));
+/**
+ * A paragraph's words grouped where a line must not break, as `[first, last]` index ranges, each group one `fits`
+ * allows on a line: a figure and the word after it, a lone sign or currency and its number. "with up to 150" over
+ * "737 units" read as one figure, 150,737; and a unit or a "%" alone at the head of a line is a number broken from
+ * what it measures. A group too wide for a line stays as words.
+ */
+function figureGroups(words, fits) {
+  const groups = [];
+  for (let i = 0; i < words.length; i++) {
+    let j = i;
+    while (j + 1 < words.length && holdsNext(words[j], words[j + 1]) && fits(i, j + 1)) j += 1;
+    groups.push([i, j]);
+    i = j;
+  }
+  return groups;
+}
+/** Whether a greedy setting broke a line after a figure, or put a unit at the head of a line: what `figureGroups` mends. */
+const brokeFigure = (lines) => lines.some((line, i) => i < lines.length - 1 && (holdsNext(line.split(" ").at(-1), lines[i + 1].split(" ")[0]) || UNIT_WORD.test(lines[i + 1].split(" ")[0])));
+/**
+ * A paragraph set greedily, word by word, and set again with its figures kept whole (figureGroups) where the first
+ * broke one - kept only where it costs no line: a figure keeps the word after it where it can, never at the price of a
+ * longer paragraph. `set(groups)` sets the paragraph from `[first, last]` word ranges and returns `{ lines, ... }`.
+ */
+function settingFiguresWhole(words, fits, set) {
+  const plain = set(words.map((_, i) => [i, i]));
+  if (!brokeFigure(plain.lines)) return plain;
+  const grouped = figureGroups(words, fits);
+  if (grouped.length === words.length) return plain;
+  const whole = set(grouped);
+  return whole.lines.length <= plain.lines.length ? whole : plain;
+}
+
 // Wrap once, using the resolved font. The box is sized here; PowerPoint owns the final wrap.
 export function measureText(text, width, { fontFamily = activeDesignTokens()?.["font.body"].value ?? "Arial", fontSize = 16, bold = false, wrapWidthRatio = 1 } = {}) {
   if (!(width > 0)) throw new Error("Text width must be positive");
@@ -43,19 +86,25 @@ export function measureText(text, width, { fontFamily = activeDesignTokens()?.["
   ctx.font = `${bold ? "bold" : "normal"} ${fontSize * 96 / 72}px "${fontFamily}"`;
   if (ctx.backend === "table") return measureTextPrepared(ctx, text, width, wrapWidthRatio, fontSize);
   const lines = [];
-  for (const paragraph of String(text ?? "").split("\n")) {
+  const setWords = (words) => (groups) => {
+    const out = [];
     let line = "";
-    for (const word of paragraph.split(/\s+/)) {
+    for (const word of groups.map(([i, j]) => words.slice(i, j + 1).join(" "))) {
       const candidate = line ? `${line} ${word}` : word;
       // Ordinary headings reserve font-engine tolerance; titles may use their full
       // measured width rather than create a spurious final-word wrap.
       if (line && measureWidth(ctx,candidate).width > width * wrapWidthRatio) {
-        lines.push(line);
+        out.push(line);
         line = word;
       } else line = candidate;
       if (measureWidth(ctx,line).width > width + 0.01) throw new Error(`Unbreakable text exceeds its width: ${line} (${Math.ceil(measureWidth(ctx,line).width)}px in ${Math.floor(width)}px); widen its box, or shorten or hyphenate the word`);
     }
-    lines.push(line);
+    out.push(line);
+    return { lines: out };
+  };
+  for (const paragraph of String(text ?? "").split("\n")) {
+    const words = paragraph.split(/\s+/);
+    lines.push(...settingFiguresWhole(words, (i, j) => measureWidth(ctx, words.slice(i, j + 1).join(" ")).width <= width * wrapWidthRatio, setWords(words)).lines);
   }
   const lineHeight = lineBox(fontSize);
   return { source: String(text ?? ""), text: lines.join("\n"), lines, width: Math.max(...lines.map((line) => measureWidth(ctx,line).width)), lineHeight, height: lines.length * lineHeight };
@@ -66,18 +115,26 @@ function measureTextPrepared(ctx, text, width, wrapWidthRatio, fontSize) {
   const { of, scale } = unitsFor(ctx);
   const space = of(" ");
   const lines = [], units = [];
-  for (const paragraph of String(text ?? "").split("\n")) {
+  const setWords = (words) => (groups) => {
+    const out = [], outUnits = [];
     let line = "", lineUnits = 0;
-    for (const word of paragraph.split(/\s+/)) {
+    for (const word of groups.map(([i, j]) => words.slice(i, j + 1).join(" "))) {
       const wordUnits = of(word);
       const candidate = line ? `${line} ${word}` : word, candidateUnits = line ? lineUnits + space + wordUnits : wordUnits;
       if (line && candidateUnits * scale > width * wrapWidthRatio) {
-        lines.push(line); units.push(lineUnits);
+        out.push(line); outUnits.push(lineUnits);
         line = word; lineUnits = wordUnits;
       } else { line = candidate; lineUnits = candidateUnits; }
       if (lineUnits * scale > width + 0.01) throw new Error(`Unbreakable text exceeds its width: ${line} (${Math.ceil(lineUnits * scale)}px in ${Math.floor(width)}px); widen its box, or shorten or hyphenate the word`);
     }
-    lines.push(line); units.push(lineUnits);
+    out.push(line); outUnits.push(lineUnits);
+    return { lines: out, units: outUnits };
+  };
+  for (const paragraph of String(text ?? "").split("\n")) {
+    // A group's units are its words' and the spaces between them, as `of` adds them for any string.
+    const words = paragraph.split(/\s+/);
+    const set = settingFiguresWhole(words, (i, j) => of(words.slice(i, j + 1).join(" ")) * scale <= width * wrapWidthRatio, setWords(words));
+    lines.push(...set.lines); units.push(...set.units);
   }
   const lineHeight = lineBox(fontSize);
   return { source: String(text ?? ""), text: lines.join("\n"), lines, width: Math.max(...units.map((u) => u * scale)), lineHeight, height: lines.length * lineHeight };
@@ -112,15 +169,24 @@ export function measureTextRuns(runs, width, { fontFamily = activeDesignTokens()
   const lineRuns = [];
   offset = 0;
   for (const paragraph of source.split('\n')) {
-    let line = [];
-    for (const match of paragraph.matchAll(/\S+/g)) {
-      const word = wordRuns(offset + match.index, offset + match.index + match[0].length);
-      const candidate = merge([...line, ...(line.length ? [{ text: ' ', bold: line.at(-1).bold, ...runFlags(line.at(-1)) }] : []), ...word]);
-      if (line.length && runWidth(candidate) > width * wrapWidthRatio) { lineRuns.push(line); line = merge(word); }
-      else line = candidate;
-      if (runWidth(line) > width + 0.01) throw new Error(`Unbreakable text exceeds its width: ${match[0]} (${Math.ceil(runWidth(line))}px in ${Math.floor(width)}px); widen its box, or shorten or hyphenate the word`);
-    }
-    lineRuns.push(line);
+    const at = offset;
+    // Each word as its place in the source, so a group of words (figureGroups) is the span from its first to its last.
+    const spans = [...paragraph.matchAll(/\S+/g)].map((match) => ({ text: match[0], start: at + match.index, end: at + match.index + match[0].length }));
+    const setSpans = (groups) => {
+      const out = [];
+      let line = [];
+      for (const [i, j] of groups) {
+        const word = wordRuns(spans[i].start, spans[j].end);
+        const candidate = merge([...line, ...(line.length ? [{ text: ' ', bold: line.at(-1).bold, ...runFlags(line.at(-1)) }] : []), ...word]);
+        if (line.length && runWidth(candidate) > width * wrapWidthRatio) { out.push(line); line = merge(word); }
+        else line = candidate;
+        if (runWidth(line) > width + 0.01) throw new Error(`Unbreakable text exceeds its width: ${source.slice(spans[i].start, spans[j].end)} (${Math.ceil(runWidth(line))}px in ${Math.floor(width)}px); widen its box, or shorten or hyphenate the word`);
+      }
+      out.push(line);
+      return { lines: out.map((parts) => parts.map((part) => part.text).join('')), runs: out };
+    };
+    const set = settingFiguresWhole(spans.map((span) => span.text), (i, j) => runWidth(merge(wordRuns(spans[i].start, spans[j].end))) <= width * wrapWidthRatio, setSpans);
+    lineRuns.push(...set.runs);
     offset += paragraph.length + 1;
   }
   const lines = lineRuns.map(parts => parts.map(part => part.text).join(''));
@@ -231,9 +297,36 @@ export function accentRuns(text, phrases, { bold = true, accent = true, strict =
     const hits = list.map((phrase) => ({ phrase, at: found(phrase, from) })).filter((hit) => hit.at >= 0).sort((a, b) => a.at - b.at);
     if (!hits.length) { runs.push({ text: source.slice(from), bold: false }); break; }
     const { phrase, at } = hits[0];
-    if (at > from) runs.push({ text: source.slice(from, at), bold: false });
-    runs.push({ text: source.slice(at, at + phrase.length), bold, ...(accent ? { accent: true } : {}) });
-    from = at + phrase.length;
+    const [start, end] = wholeFigureSpan(source, at, at + phrase.length, from);
+    if (start > from) runs.push({ text: source.slice(from, start), bold: false });
+    runs.push({ text: source.slice(start, end), bold, ...(accent ? { accent: true } : {}) });
+    from = end;
   }
   return runs.filter((run) => run.text.length);
 }
+
+// ---- Whole-figure emphasis (accentRuns) -------------------------------------
+// A figure as a reader takes it in: an optional minus (not a hyphen inside a word), an optional currency sign, the
+// number with its decimal point and thousands separators, and the sign or unit set tight after it ("%", "bn", "m");
+// a range is one figure, its ends joined by a tight dash ("€1.2-1.5bn", "12–15%", "2029-31").
+const FIGURE_ONE = String.raw`[€$£¥]?\d+(?:[.,]\d+)*(?:[%‰]|\p{L}+)?`;
+const FIGURE = new RegExp(String.raw`(?:(?<![\p{L}\p{N}])[-−])?${FIGURE_ONE}(?:[-–—]${FIGURE_ONE})*`, "gu");
+
+/**
+ * The span `[start, end)` of an emphasised phrase in `source`, carried out to the ends of any figure either end falls
+ * inside, never back before `floor` (where the previous run ended). phraseAt keeps a phrase from ending inside a
+ * word or a number, but a range or the sign that opens or closes a figure is not a word: "€1.2" offered to
+ * "€1.2-1.5bn" lit the range's low end and left "-1.5bn" plain, and "15" in "15%" left its sign behind. An emphasis
+ * run is the whole figure or none of it.
+ */
+function wholeFigureSpan(source, start, end, floor = 0) {
+  let from = start, to = end;
+  for (const match of String(source).matchAll(FIGURE)) {
+    const first = match.index, last = match.index + match[0].length;
+    if (first >= to) break;
+    if (first < from && from < last) from = Math.max(floor, first);
+    if (first < to && to < last) to = last;
+  }
+  return [from, to];
+}
+// ---- end whole-figure emphasis ----------------------------------------------

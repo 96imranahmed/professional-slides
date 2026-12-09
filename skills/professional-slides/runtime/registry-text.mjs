@@ -3,9 +3,9 @@
 // sizes prose and lists by (`proseMeasure`, `measureProse`, `measureCaption`,
 // `measureInsight`, `measureList`).
 import { tokenValue, token, rectPrimitive, stableId, ellipsePrimitive, shapePrimitive, emphasisRuns, houseStyle, TOKENS, onFill, reversedFill, reversedType } from "./core.mjs";
-import { accentRuns } from "./text-layout.mjs";
+import { accentRuns, balancedWrap } from "./text-layout.mjs";
 import { markerSize, numberMarker, iconMarker, stateMarker, MARK_TOKENS } from "./marks.mjs";
-import { setText, drawText, roleMeasure, settingOfAll, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
+import { setText, drawText, roleMeasure, settingOfAll, TEXT_ROLE_TOKENS, WIDOW } from "./text-roles.mjs";
 import { BODY, INK, SURFACE, HAIRLINE, boxStyle, PRIMARY, PRIMARY_TINT, MUTED_SURFACE, RULE, WHITE,
   SMALL_RADIUS, openLine, SECONDARY, component, simpleList, refineVariantAxes } from "./registry-shared.mjs";
 
@@ -83,7 +83,15 @@ function insightLayout(frame, props) {
     const contentHeight = listHeight + (heading?.height ?? 0) + gap;
     return { body: null, lines, indent, bulletGap, rowGap, heading, width, paddingX, paddingY, gap, marker, markerGap, contentHeight, height: Math.max(contentHeight, marker) + 2 * paddingY, texts: [heading, ...lines] };
   }
-  const body = setText(bodyRole, props.text, width, { bold: true, ...(props.variant === "rule" ? { face: "font.display" } : {}) });
+  const setBody = (at) => setText(bodyRole, props.text, at, { bold: true, ...(props.variant === "rule" ? { face: "font.display" } : {}) });
+  let body = setBody(width);
+  // A sentence whose last line is a stub - a word or two under a third of the line above ("... passing it on in" /
+  // "cheap fuel.") - is set at the narrowest width that keeps its line count, so its lines even out; the band keeps its
+  // full width. Marked balanced, the export keeps those breaks.
+  if (body.lines.length > 1 && body.lastFill < WIDOW) {
+    const wrap = balancedWrap(setBody, width);
+    if (wrap.width < width) body = { ...wrap.layout, balanced: true };
+  }
   const contentHeight = body.height + (heading?.height ?? 0) + gap;
   return { body, bar, lines: null, heading, width, paddingX, paddingY, gap, marker, markerGap, contentHeight, height: (bar ? contentHeight : Math.max(contentHeight, marker)) + 2 * paddingY, texts: [heading, body] };
 }
@@ -217,7 +225,8 @@ function insightNodes({ id, frame, props }) {
     // so those travel with the layout.
     const sourceRuns = emphasis && measured.source !== undefined ? emphasisRuns(measured.source, props.highlight, fill)?.runs ?? null : null;
     const node = drawText(stableId(id, part), `insight-${part}`, { x: textX, y, width: layout.width }, sourceRuns ? { ...measured, sourceRuns } : measured,
-      { color: part === "heading" && variant !== "primary" ? PRIMARY : foreground, bold: !emphasis || emphasis.accent, align: props.align ?? "left", runs: emphasis ? emphasis.runs : undefined });
+      { color: part === "heading" && variant !== "primary" ? PRIMARY : foreground, bold: !emphasis || emphasis.accent, align: props.align ?? "left", runs: emphasis ? emphasis.runs : undefined,
+        data: measured.balanced ? { balanced: true } : {} });
     nodes.push(node);
     y += measured.height + layout.gap;
   }

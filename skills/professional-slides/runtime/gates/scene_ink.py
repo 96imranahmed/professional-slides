@@ -86,6 +86,24 @@ def grey_of(color):
     return r * 299 / 1000 + g * 587 / 1000 + b * 114 / 1000
 
 
+def lab_of(color):
+    """CIE L*a*b* (D65) of a #RRGGBB colour."""
+    def linear(c):
+        c /= 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (linear(int(color[i:i + 2], 16)) for i in (1, 3, 5))
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    f = lambda t: t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116  # noqa: E731
+    return 116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))
+
+
+def delta_e(a, b):
+    """How far apart two colours look (CIE76): about 2 is the least an eye tells apart side by side."""
+    return sum((p - q) ** 2 for p, q in zip(lab_of(a), lab_of(b))) ** 0.5
+
+
 def _number(value, default=0.0):
     if isinstance(value, dict):
         value = value.get("value")

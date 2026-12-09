@@ -58,6 +58,23 @@ console.log(JSON.stringify({ one: scale(1), two: scale(2) }));
         self.assertAlmostEqual(result['one']['perUnit'], result['two']['perUnit'], delta=0.05)
         self.assertAlmostEqual(result['one']['coastPerUnit'], result['two']['coastPerUnit'], delta=0.05)
 
+    def test_a_line_of_counts_does_not_take_the_negative_floor_of_its_peer(self):
+        # A line of passengers beside a column of one hub's lead over the other, in the same unit: the shared scale gave
+        # the line the lead's negative floor, and counts that cannot go below zero ran on an axis down to -20.
+        result = run_node(PRELUDE + """
+const span = ['2019', '2020', '2021', '2022', '2023'];
+const page = { ...base, id: 'p', type: 'panels', form: 'row', commentary: 'captions', title: 'The second hub closed the gap on the first in five years',
+  exhibits: [{ type: 'chart.line', heading: 'Passengers at two hubs', unit: 'passengers m', categories: span,
+      series: [{ name: 'North hub', values: [80.9, 22.1, 19.4, 61.6, 79.2] }, { name: 'South hub', values: [68.1, 23.4, 37.2, 64.5, 76.0] }], caption: caption('levels') },
+    { type: 'chart.column', heading: 'The north hub lead', unit: 'passengers m', categories: span,
+      series: [{ name: 'Lead', values: [12.8, -1.3, -17.8, -2.9, 3.1] }], caption: caption('lead') }] };
+const [slide] = compose([page]);
+const ticks = slide.nodes.filter((n) => n.role === 'axis-label' && n.data?.axis === 'y' && n.id.includes('exhibit-0:')).map((n) => n.data.value);
+assert.ok(ticks.length > 1, 'the line panel has a value axis');
+console.log(JSON.stringify({ lowest: Math.min(...ticks) }));
+""")
+        self.assertGreaterEqual(result['lowest'], 0)
+
     def test_panels_a_hundred_times_apart_keep_their_own_scales(self):
         # Three connectivity indices recorded in "points" took one scale: 4,866 drew one pixel wide beside 1.9 million.
         result = run_node(PRELUDE + """

@@ -79,7 +79,7 @@ export const SLIDE_KEYS = Object.freeze({
   pointsHeading: "the heading over that column, or false for none",
   pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), ledger (under an exhibit, a row-header table: each lead a side head, its sentence beside it), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
   pointsTone: "open, dark, muted, tint or primary",
-  pointsAlign: "top starts a column beside an exhibit, photograph or stack level with its top; middle centres it (the default) and sets points under a stair, not over its steps",
+  pointsAlign: "top starts a column beside an exhibit, photograph or stack level with its top (the default beside a chart, table or stack); middle centres it on that height (the default beside a photograph) and sets points under a stair, not over its steps",
   paragraphs: "body prose, on a text page",
   textColumns: "1, 2 or 3: how many columns a text page sets its paragraphs in (default by length)",
   panel: "on a sidebar page, { text, kicker, tone }: the statement the side panel carries",

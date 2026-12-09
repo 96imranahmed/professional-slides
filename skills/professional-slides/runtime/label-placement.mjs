@@ -79,17 +79,43 @@ export function ruleAround({ x1, y1, x2, y2 }, labels, { gap = 3, boxes = [] } =
 /**
  * Labels stacked in one column - a line's end labels, a slope's names at either side, a stacked area's layer values - each
  * set at its mark's height and pushed apart to `step` px between their tops, within `[top, bottom]` (the last label's top
- * no lower than `bottom - step`). `ys`: the tops wanted; returns the tops given, in the same order. One rule where three
+ * no lower than `bottom - step`). `step` is one number, or one per label (a label wrapped to two lines needs more room
+ * under it than one of one line). `ys`: the tops wanted; returns the tops given, in the same order. One rule where three
  * charts kept a copy each, and the stacked area kept none: two thin layers printed their values on each other.
+ *
+ * Labels that would meet move apart about the middle of the tops they want, as one block, not down from the first: pushed
+ * down from the top, the second of two lines that ended together had its name set nearer the next line's end than its
+ * own. A block that then meets the one above joins it and centres again, so every label stays as near its mark as the
+ * labels around it allow.
  */
 export function spreadApart(ys, step, top, bottom) {
-  const rows = ys.map((y, index) => ({ index, y })).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < rows.length; i++) rows[i].y = Math.max(rows[i].y, rows[i - 1].y + step);
-  const overflow = rows.length ? rows.at(-1).y + step - bottom : 0;
-  if (overflow > 0) for (const row of rows) row.y -= overflow;
-  for (let i = rows.length - 2; i >= 0; i--) rows[i].y = Math.min(rows[i].y, rows[i + 1].y - step);
-  if (rows.length && rows[0].y < top) { const shift = top - rows[0].y; for (const row of rows) row.y += shift; }
+  const steps = ys.map((_, index) => (Array.isArray(step) ? step[index] : step));
+  const rows = ys.map((y, index) => ({ index, y, step: steps[index] })).sort((a, b) => a.y - b.y || a.index - b.index);
+  // A block: labels set one under the next, `size` tall from the first's top to past the last's step.
+  const blocks = [];
+  const settle = (block) => {
+    // The top that moves the labels least in all: the mean of each one's wanted top less its offset in the block.
+    let offset = 0, sum = 0;
+    for (const row of block.rows) { sum += row.y - offset; offset += row.step; }
+    block.size = offset;
+    // Held inside the band; a column taller than its band starts at the top and runs past the bottom, as it always has.
+    block.top = Math.max(top, Math.min(sum / block.rows.length, bottom - block.size));
+  };
+  for (const row of rows) {
+    const block = { rows: [row] };
+    settle(block);
+    blocks.push(block);
+    while (blocks.length > 1 && blocks.at(-2).top + blocks.at(-2).size > blocks.at(-1).top + 1e-6) {
+      const last = blocks.pop(), before = blocks.pop();
+      const merged = { rows: [...before.rows, ...last.rows] };
+      settle(merged);
+      blocks.push(merged);
+    }
+  }
   const out = [];
-  for (const row of rows) out[row.index] = row.y;
+  for (const block of blocks) {
+    let y = block.top;
+    for (const row of block.rows) { out[row.index] = y; y += row.step; }
+  }
   return out;
 }

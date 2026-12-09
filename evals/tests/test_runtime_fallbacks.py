@@ -40,12 +40,14 @@ const bar=nodes.find(n=>n.role==='chart-mark'&&n.data.category==='E Asia').frame
 const label=nodes.find(n=>n.role==='data-label'&&n.data.category==='E Asia').frame;
 const leader=nodes.find(n=>n.role==='annotation-leader').data;
 // Beside its bar, level with it, past the value label.
-assert.equal(box.data.evidencePlacement,'beside');
+assert.ok(['beside','open'].includes(box.data.evidencePlacement),box.data.evidencePlacement);
 assert.ok(box.frame.y<bar.y+bar.height&&box.frame.y+box.frame.height>bar.y,'level with its bar');
 assert.ok(box.frame.x>bar.x+bar.width,'beyond the bar end');
 // Nothing under the box or the leader but the leader's own end.
 for(const n of nodes.filter(n=>['chart-mark','data-label','category-label'].includes(n.role))) assert.ok(!meet(box.frame,ink(n)),`box clear of ${{n.id}}`);
-assert.ok(Math.min(leader.x1,leader.x2)>=bar.x+bar.width,'the leader never crosses a bar');
+// The leader ends on its own bar's end, its dot stepped inside by its radius; it crosses no bar to get there.
+assert.ok(Math.min(leader.x1,leader.x2)>=bar.x+bar.width-8,'the leader ends at its bar end');
+for(const m of nodes.filter(n=>n.role==='chart-mark'&&n.data.category!=='E Asia')) assert.ok(!meet({{x:Math.min(leader.x1,leader.x2),y:Math.min(leader.y1,leader.y2),width:Math.abs(leader.x2-leader.x1),height:Math.abs(leader.y2-leader.y1)}},m.frame),'the leader crosses no other bar');
 // The band reserved above the plot was released: the bars sit where they do with no callout.
 const top=ns=>Math.min(...ns.filter(n=>n.role==='chart-mark').map(n=>n.frame.y));
 assert.ok(Math.abs(top(nodes)-top(plain))<1,'no empty band above the plot');
@@ -258,8 +260,8 @@ let message='';
 try { render('chart.stacked-column',{...props,annotations:[{category:'FY30',text:'x'}]},{x:72,y:180,width:800,height:440}); } catch (error) { message=error.message; }
 console.log(JSON.stringify({gap:top-leader.y2,message}));
 """)
-        # The leader ends at the top of the stack (above its total, if printed).
-        self.assertGreaterEqual(result['gap'], 0)
+        # The leader ends on the top of the stack: its dot stands on the mark's end, stepped inside by its radius.
+        self.assertGreaterEqual(result['gap'], -8)
         self.assertLess(result['gap'], 30)
         self.assertIn('use one of: FY26', result['message'])
 

@@ -5,7 +5,7 @@
 // figures want - bars on one shared scale, open-ended and range bars,
 // ratings, icons - and leaves untreated a grid that reads as text. `heavyTable` says when a table needs a page of its own.
 import { groupThousands } from "./draw.mjs";
-import { figureUnit, withUnit } from "./value-format.mjs";
+import { figureUnit, recordedPlaces, roundHalfAway, withUnit } from "./value-format.mjs";
 import { decade } from "./nice-numbers.mjs";
 import { measureText } from "./text-layout.mjs";
 
@@ -146,6 +146,81 @@ function deriveColumns(ex) {
   });
   const { derive: _d, deriveFrom: _f, deriveAgainst: _a, ...rest } = ex;
   return { ...rest, columns: [...columns, ...derivedColumns], rows, derivedMeasure: measureLabel };
+}
+
+// The most places a column takes from a number it is handed rather than written: past four, a number is a
+// computation's residue (33.333333), not a figure anyone recorded to the millionth.
+const RECORDED_PLACES_MAX = 4;
+// A figure written in a cell: a sign, a currency, the digits (grouped or not), a unit set after them. A bound, an
+// approximation or a range is not one.
+const WRITTEN_FIGURE = /^(\s*[+\-−]?\s*[$£€]?\s*[+\-−]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(\s*(?:%|x|bn|b|m|k|pp|pts?)?\s*)$/i;
+
+/**
+ * A column of figures is one measure, and is printed to one precision: the places its most precise figure is
+ * recorded to, every other figure padded to them. Printed as each cell came, a column read "4.18" over "1.5" and
+ * "1.1", and a share column "41.5" among "93" and "100" - the eye reads a figure's length as part of its size, and the
+ * column stops lining up on its decimal point. The places are the column's own: the figures it holds, as written or as
+ * recorded (value-format.mjs recordedPlaces), never another column's and never more than the most precise of them,
+ * so a figure is only ever shown to places its own measure is recorded to. A column of whole numbers gains none.
+ *
+ * A column is read as figures only where every cell is one - a number, or a text that is one figure with its sign,
+ * currency and unit - or is marked missing; a word, a bound, a range, a typed cell or a year leaves it as written.
+ */
+export function figureColumns(ex) {
+  const columns = ex.columns || [], rows = ex.rows || [];
+  if (!columns.length || !rows.length) return ex;
+  const cellsOf = (row) => (Array.isArray(row) ? row : row?.cells || []);
+  const body = rows.filter((row) => Array.isArray(row) || row?.style !== "group");
+  const read = (cell) => {
+    if (typeof cell === "number") return Number.isFinite(cell) ? { value: cell, places: Math.min(RECORDED_PLACES_MAX, recordedPlaces(cell)) } : null;
+    const object = cell !== null && typeof cell === "object";
+    if (object && cell.type !== undefined && cell.type !== "text") return null;
+    if (object && typeof cell.text !== "string") return typeof cell.value === "number" && Number.isFinite(cell.value) ? { value: cell.value, places: Math.min(RECORDED_PLACES_MAX, recordedPlaces(cell.value)) } : null;
+    const text = object ? cell.text : cell;
+    if (typeof text !== "string") return null;
+    if (!text.trim() || MISSING_FIGURE.test(text.trim())) return { missing: true };
+    const match = WRITTEN_FIGURE.exec(text);
+    return match ? { value: Number(`${match[2].replace(/,/g, "")}${match[3] ? `.${match[3]}` : ""}`), places: (match[3] ?? "").length, match, unit: match[4].trim().toLowerCase(), mark: /[$£€]/.exec(match[1])?.[0] ?? "" } : null;
+  };
+  const at = new Map();
+  for (let i = 1; i < columns.length; i++) {
+    const column = columns[i];
+    if (column && typeof column === "object" && column.type !== undefined && column.type !== "text") continue;
+    if (ORDINAL.test(String(columnLabel(column)).trim())) continue;
+    const figures = body.map((row) => read(cellsOf(row)[i]));
+    if (figures.some((figure) => figure === null)) continue;
+    const found = figures.filter((figure) => !figure.missing);
+    if (found.length < 2) continue;
+    // One unit and one currency down the column: "4.2bn" over "950m" are written at their own scales.
+    if (new Set(found.filter((f) => f.match).map((f) => `${f.mark}|${f.unit}`)).size > 1) continue;
+    if (found.every((f) => !f.places && /^(?:19|20)\d{2}$/.test(String(f.value)))) continue;
+    const places = Math.max(...found.map((f) => f.places));
+    if (places && found.some((f) => f.places !== places)) at.set(i, { places, grouped: found.some((f) => Math.abs(f.value) >= 1000) });
+  }
+  if (!at.size) return ex;
+  const print = (value, { places, grouped }) => {
+    const rounded = roundHalfAway(Math.abs(value), places), [whole, fraction] = rounded.toFixed(places).split(".");
+    return `${value < 0 && rounded > 0 ? "-" : ""}${grouped && whole.length > 3 ? groupThousands(whole) : whole}${fraction ? `.${fraction}` : ""}`;
+  };
+  const write = (cell, format) => {
+    const figure = read(cell);
+    // A figure already at the column's places is left as it came, a number as a number.
+    if (!figure || figure.missing || figure.places === format.places) return cell;
+    // The display is formatted, never the value: a number is kept as the cell's `value` beside the text it prints as.
+    if (!figure.match) {
+      const text = print(figure.value, format);
+      return cell !== null && typeof cell === "object" ? { ...cell, text } : { text, value: cell };
+    }
+    const [, lead, , , tail] = figure.match;
+    const text = `${lead}${print(figure.value, format)}${tail}`;
+    return cell !== null && typeof cell === "object" ? { ...cell, text } : text;
+  };
+  const next = rows.map((row) => {
+    if (!Array.isArray(row) && row?.style === "group") return row;
+    const cells = cellsOf(row).map((cell, i) => (at.has(i) ? write(cell, at.get(i)) : cell));
+    return Array.isArray(row) ? cells : { ...row, cells };
+  });
+  return { ...ex, rows: next };
 }
 
 // A column of bare four-figure counts reads with a thousands separator, the way
@@ -966,7 +1041,7 @@ export function styleTable(ex) {
   validateCategoryLabels(ex);
   const authored = ex;
   if (ex.treatment === undefined && ex.columns.some(c => c?.type === "category")) ex = { ...ex, treatment: "categories" };
-  for (const transform of [ratingColumns, rubricColumns, iconColumn, inferredTreatments, columnTreatments, implicationColumn, deriveColumns, totalRow, groupNumericColumns]) ex = transform(ex);
+  for (const transform of [ratingColumns, rubricColumns, iconColumn, figureColumns, inferredTreatments, columnTreatments, implicationColumn, deriveColumns, totalRow, groupNumericColumns]) ex = transform(ex);
   // An object column (one that names a `group`, a `unit`, an alignment) still
   // gets its width from what it holds, unless it sets one: otherwise adding a
   // unit to a header would silently reweight every column to equal shares and

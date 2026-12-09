@@ -202,6 +202,28 @@ console.log(JSON.stringify(compileDeck({id:'charts',slides},REGISTRY)));
                     color = point.format.fill.fore_color.rgb if point.format.fill.type else series.format.fill.fore_color.rgb
                     self.assertEqual(str(color), mark['style']['fill']['value'].lstrip('#').upper())
 
+    def test_a_line_drawn_in_a_shade_keeps_it_in_the_native_chart(self):
+        """Two lines given one palette colour are drawn apart, one in a shade; the native chart painted both the same."""
+        scene = run_node("""
+import {compileDeck} from './skills/professional-slides/runtime/core.mjs';
+import {REGISTRY} from './skills/professional-slides/runtime/registry.mjs';
+const props={categories:['Y1','Y2','Y3'],series:[{name:'North',values:[10,12,15]},{name:'South',values:[8,9,13]}],colorIndices:[1,1]};
+const slides=[{id:'l',composition:{nodeType:'component',id:'plot',component:'chart.line',props,frame:{x:60,y:160,width:1000,height:460}}}];
+console.log(JSON.stringify(compileDeck({id:'lines',slides},REGISTRY)));
+""")
+        source = scene['slides'][0]
+        self.assertIsNotNone(source['componentInstances'][0].get('nativeChart'))
+        drawn = {}
+        for n in source['nodes']:
+            if n['role'] == 'chart-line' and n.get('data', {}).get('series'):
+                drawn.setdefault(n['data']['series'], n['style']['stroke']['value'].lstrip('#').upper())
+        self.assertNotEqual(drawn['North'], drawn['South'], 'the scene draws the two lines apart')
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / 'lines.pptx'; Emitter(scene).run(file)
+            chart = next(s.chart for s in Presentation(file).slides[0].shapes if s.has_chart)
+            saved = {ser.name: str(ser.format.line.color.rgb) for ser in chart.plots[0].series}
+        self.assertEqual(saved, drawn)
+
     @needs_pptx
     def test_native_pie_prints_the_scenes_shares_inside(self):
         """Emirates deck: a native pie printed raw values outside the rim instead of the scene's shares inside."""
@@ -257,3 +279,23 @@ class PictureFrameTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@needs_emitter
+class HyphenedLineTests(unittest.TestCase):
+    def test_a_hyphened_word_keeps_the_engines_line_breaks(self):
+        # The engine breaks a line only at a space; re-wrapped by PowerPoint, whose metrics are narrower, a callout
+        # broke after the hyphen of "long-haul", leaving "long-" at a line's end.
+        lines = ['Fares on the long-haul routes', 'rose fastest']
+        node = {'id': 't', 'type': 'text', 'role': 'body', 'text': ' '.join(lines), 'frame': {'x': 0, 'y': 0, 'width': 200, 'height': 60},
+                'style': {'fontSize': 12}, 'data': {'textLayout': {'lines': lines, 'source': ' '.join(lines)}}}
+        prs = Presentation()
+        box = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(0, 0, 100, 100)
+        Emitter(scene_fixture()).fill_text_frame(box.text_frame, node)
+        self.assertTrue(box.text_frame.word_wrap)   # still wraps: the readback refuses frozen text
+        self.assertEqual(box.text_frame.text, '\x0b'.join(lines))
+        # Text with no hyphened word is one run, left to the renderer to break.
+        plain = dict(node, text='Fares on the routes rose fastest', data={'textLayout': {'lines': ['Fares on the routes', 'rose fastest'], 'source': 'Fares on the routes rose fastest'}})
+        other = prs.slides[0].shapes.add_textbox(0, 0, 100, 100)
+        Emitter(scene_fixture()).fill_text_frame(other.text_frame, plain)
+        self.assertNotIn('\x0b', other.text_frame.text)

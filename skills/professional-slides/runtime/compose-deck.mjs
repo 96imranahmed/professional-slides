@@ -10,7 +10,7 @@ import { GENERATED } from "./text-contract.mjs";
 import { readJsonSync } from "./cli.mjs";
 import { applyDesign } from "./design-systems.mjs";
 import { composedPlaces } from "./revision.mjs";
-import { styleTable, heavyTable, barScales, validateCategoryLabels, columnWeight } from "./compose-tables.mjs";
+import { styleTable, heavyTable, barScales, validateCategoryLabels, columnWeight, figureColumns } from "./compose-tables.mjs";
 import { DIAGRAM_TYPES } from "./compose-exhibits.mjs";
 import { BODY_WIDTH, COLUMN_GAP, LAYOUT, CONNECTOR_WIDTH, withDeckDensity, withDesignLayout } from "./compose-body.mjs";
 import { pointsPerRow, resolveFill, pointBullets, bulletText } from "./compose-points.mjs";
@@ -116,7 +116,10 @@ function pointsBelowHeight(slide) {
 export function paginateTable(slide, bodyScale = 1) {
   const fit = tableFit(slide, bodyScale);
   if (!fit) return [slide];
-  const { ex, fits } = fit;
+  const { fits } = fit;
+  // One precision a column, fixed over the whole table before it is cut: printed per page, a column read "4.18" and
+  // "1.50" on the first and "0.3" on the second.
+  const ex = fits ? fit.ex : figureColumns(fit.ex);
   // `_densityChosen`: the estimate picked this step, not the author, so the
   // page may still set it a step up if the real frame holds it.
   if (fits) return [fits === "body" || fits === ex.density ? slide : { ...slide, exhibit: { ...ex, density: fits, _densityChosen: true } }];

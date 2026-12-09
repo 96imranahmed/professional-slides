@@ -165,14 +165,15 @@ console.log(JSON.stringify({ area: nodes.some((n) => n.role === 'chart-area' && 
         # (core.mjs) then drops the area the native chart cannot carry.
         self.assertEqual(result, {"area": True, "native": True})
 
-    def test_dumbbell_dots_grow_and_alternate_rows_are_banded(self):
+    def test_dumbbell_dots_grow_and_rows_are_never_striped(self):
+        # A stripe behind a chart's rows reads as a highlight on every second row: charts are never striped.
         result = run_node(RENDER + '''
 const props = { categories: ['Europe', 'Asia', 'Americas', 'Africa'], series: [{ name: '2025', values: [38, 34, 21, 10] }, { name: '2026', values: [40, 36, 22, 11] }] };
 const nodes = render({}, 'chart.dumbbell', props);
 console.log(JSON.stringify({ bands: nodes.filter((n) => n.role === 'chart-row-band').length, dots: [...new Set(nodes.filter((n) => n.role === 'chart-mark').map((n) => n.frame.width))],
   bar: [...new Set(nodes.filter((n) => n.role === 'chart-line').map((n) => n.lineToken))] }));
 ''')
-        self.assertEqual(result, {"bands": 2, "dots": [18], "bar": ["line.medium"]})
+        self.assertEqual(result, {"bands": 0, "dots": [18], "bar": ["line.medium"]})
 
     def test_roadmap_stages_are_headed_by_filled_phase_blocks(self):
         result = run_node(RENDER + '''

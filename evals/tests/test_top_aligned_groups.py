@@ -11,7 +11,7 @@ gives it (a waffle's dots grow to a cap, fact tiles in two rows fill the
 frame), and a short group starts at the top of its region, the width or height
 it cannot use going to the neighbour that can (a short commentary column
 narrows so the chart beside it widens). A column of points beside an exhibit
-centres on it; `pointsAlign: "top"` keeps it level with the exhibit's top.
+starts level with its top; `pointsAlign: "middle"` centres it.
 
 Also: four points under an exhibit were four 270px columns and failed CPL;
 they run two by two.
@@ -159,7 +159,7 @@ const chart={type:'chart.column',categories:['a','b','c'],series:[{name:'s',valu
 const hero=composeSlide({title:'T',layout:'hero-number',kpi:{value:'0.98x',label:'cash against debt'},points:[{lead:'Not additive',text:'A stock and a flow.'}],exhibit:table},0);
 const sidebar=composeSlide({title:'T',layout:'sidebar',panel:{text:'The countercase is product, not scale.'},paragraphs:['One paragraph of reasoning.','And a second.']},0);
 const beside=composeSlide({title:'T',layout:'exhibit-left',pointsHeading:false,exhibit:chart,points:['One short point','And a second']},0);
-const middle=composeSlide({title:'T',layout:'exhibit-left',pointsHeading:false,pointsAlign:'top',exhibit:chart,points:['One short point']},0);
+const middle=composeSlide({title:'T',layout:'exhibit-left',pointsHeading:false,pointsAlign:'middle',exhibit:chart,points:['One short point']},0);
 const text=composeSlide({title:'T',layout:'text',points:['First finding.','Second finding.']},0);
 console.log(JSON.stringify({
   hero:find(hero.items,i=>i.id==='s01-side').leftover??null,
@@ -171,9 +171,9 @@ console.log(JSON.stringify({
 """)
         self.assertEqual(result["hero"], "spread", "the number and its points open their gaps to the loosest, then sit as one group in the middle of their column")
         self.assertIsNone(result["sidebar"], "the copy starts level with the panel")
-        self.assertEqual(result["beside"], "spread-center", "a column beside a chart opens its gaps to the loosest, then sets its blocks as one group in the middle")
+        self.assertEqual(result["beside"], "spread", "a column beside a chart opens its gaps to the loosest and starts on the chart's top line")
         self.assertEqual(result["besideList"], "hug", "a point is as tall as its words; its column places it")
-        self.assertEqual(result["middle"], "spread", "the author can still keep the column level with the exhibit's top")
+        self.assertEqual(result["middle"], "spread-center", "the author can still centre the column on the exhibit")
         self.assertEqual(result["text"], "hug")
 
 

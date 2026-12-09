@@ -833,7 +833,7 @@ function barSpans(chart) {
   if (stacked && !horizontal && showDataLabels) {
     for (const category of categories) for (const item of series) {
       const value=item.values[categories.indexOf(category)];
-      const text=attachedLabelText(formatValue(value,props),stackLabels.secondary.get(`${category}:${item.name}`),props);
+      const text=attachedLabelText(formatValue(value,props,item.name),stackLabels.secondary.get(`${category}:${item.name}`),props);
       try {
         const label=measureDataLabel(text,Math.max(1,groupSpan-8));
         if(label.height>Math.abs(value)/bounds.span*plot.height) stackExternalWidth=Math.max(stackExternalWidth,measureDataLabel(text,categorySpan*.45).width);
@@ -937,7 +937,7 @@ function drawCategoryMarks(chart, category, categoryIndex, categoryStart) {
     // one-pixel placeholder both invents a visible segment and fails fit.
     if (showDataLabels && (!stacked || value !== 0) && (!horizontal || rowShown(categoryIndex))) {
       // A diverging scale's answers print unsigned: a share of respondents, whichever side of zero it is drawn.
-      let labelText = attachedLabelText(said(seriesIndex)?.display ?? formatValue(diverging ? Math.abs(value) : value, props), stackLabels.secondary.get(`${category}:${item.name}`),props);
+      let labelText = attachedLabelText(said(seriesIndex)?.display ?? formatValue(diverging ? Math.abs(value) : value, props, item.name), stackLabels.secondary.get(`${category}:${item.name}`),props);
       let labelMetrics;
       try { labelMetrics = measureDataLabel(labelText, stacked && !horizontal ? Math.max(1, bar.width - 4) : 1000); }
       catch (error) { throw stackCrowded(error, props, labelText, bar.width); }
@@ -1263,9 +1263,60 @@ function drawBarGroups(chart) {
   }
 }
 
+/**
+ * A bar's value label a reference rule up the plot runs through, or passes within a few pixels of: a label set across
+ * the rule read as struck by it, and one left in a gap cut through the rule read as cutting it. In order: nudged a few
+ * pixels clear, on the near side of the rule or the far; set inside its bar's end, where the bar is long enough to hold
+ * it clear of the rule; set just past the rule, while the row has room; or, failing all three, left for the rule to break
+ * around (chart-decorations.mjs).
+ */
+const RULE_CLEAR = 6, NUDGE = 8;
+function keepBarLabelsOffReferenceRules(chart) {
+  const { frame, props, categories, series, colorFor, nodes, xScale } = chart;
+  const lines = (props.referenceLines || []).filter((r) => !isMarker(r) && Number.isFinite(r?.value)).map((r) => xScale(r.value));
+  if (!lines.length) return;
+  const clearAt = (left, width) => lines.every((x) => x < left - RULE_CLEAR || x > left + width + RULE_CLEAR);
+  const marks = nodes.filter((n) => n.role === "chart-mark");
+  for (const label of nodes.filter((n) => n.role === "data-label" && n.data?.series !== undefined && n.data?.placement !== "inside")) {
+    const ink = measureDataLabel(label.text), align = label.style?.align ?? "left";
+    const left = align === "right" ? label.frame.x + label.frame.width - ink.width : align === "center" ? label.frame.x + (label.frame.width - ink.width) / 2 : label.frame.x;
+    if (clearAt(left, ink.width)) continue;
+    const categoryIndex = categories.indexOf(label.data.category), seriesIndex = series.findIndex((item) => item.name === label.data.series);
+    const mark = marks.find((n) => n.data?.category === label.data.category && n.data?.series === label.data.series);
+    if (!mark) { label.data = { ...label.data, referenceGap: true }; continue; }
+    const f = mark.frame, right = left >= f.x + f.width / 2;
+    const end = right ? f.x + f.width : f.x;
+    // Off the bar, a label keeps 3px from its end; it never runs past the chart's frame.
+    const outside = (x) => (right ? x >= end + 3 : x + ink.width <= end - 3) && x >= frame.x && x + ink.width <= frame.x + frame.width;
+    const crossing = lines.filter((x) => x >= left - RULE_CLEAR && x <= left + ink.width + RULE_CLEAR);
+    const sides = crossing.flatMap((x) => [x - RULE_CLEAR - 0.5 - ink.width, x + RULE_CLEAR + 0.5]);
+    const set = (x, inside) => {
+      const fill = colorFor(seriesIndex, categoryIndex);
+      const color = inside ? (chart.lighter(seriesIndex, categoryIndex) ? INK : onFill(fill)) : label.style.color;
+      Object.assign(label, textPrimitive({ id: label.id, role: label.role, frame: { x, y: label.frame.y, width: ink.width + 2, height: label.frame.height }, text: label.text,
+        style: { ...label.style, ...textStyle(CHART_LABEL, color, labelBold(), "left"), valign: label.style.valign ?? "mid" },
+        data: { ...label.data, ...(inside ? { placement: "inside", referenceInside: true } : { referenceNudge: Math.round(x - left) }) } }));
+    };
+    // 1. A nudge of a few pixels.
+    const nudged = sides.filter((x) => Math.abs(x - left) <= NUDGE && outside(x) && clearAt(x, ink.width)).sort((a, b) => Math.abs(a - left) - Math.abs(b - left))[0];
+    if (nudged !== undefined) { set(nudged, false); continue; }
+    // 2. Inside the bar's end.
+    const inside = right ? end - 6 - ink.width : end + 6;
+    if (f.width >= ink.width + 12 && clearAt(inside, ink.width)) { set(inside, true); continue; }
+    // 3. Just past the rule, the side away from the bar, clear of every other mark in the row.
+    const past = sides.filter((x) => outside(x) && clearAt(x, ink.width) && (right ? x > left : x < left))
+      .filter((x) => marks.every((n) => n === mark || n.frame.x > x + ink.width + 2 || n.frame.x + n.frame.width < x - 2 || n.frame.y > label.frame.y + label.frame.height || n.frame.y + n.frame.height < label.frame.y))
+      .sort((a, b) => Math.abs(a - left) - Math.abs(b - left))[0];
+    if (past !== undefined) { set(past, false); continue; }
+    // 4. Stay put; the rule breaks around the label.
+    label.data = { ...label.data, referenceGap: true };
+  }
+}
+
 /** Column value labels a reference line runs through: nudged clear, moved inside the column, or left for the line to break around. */
 function keepValueLabelsOffReferenceLines(chart) {
   const { frame, props, horizontal, stacked, categories, series, colorFor, nodes, yScale } = chart;
+  if (horizontal && !stacked) return keepBarLabelsOffReferenceRules(chart);
   // A value label a reference line runs through stays on its column: lifted
   // above the line, a label on a column just under a target would float 45px
   // over its own mark, or leave the frame. In order: a line through the
