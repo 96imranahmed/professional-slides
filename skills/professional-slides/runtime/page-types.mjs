@@ -15,7 +15,7 @@
 
 import { REGISTRY } from "./registry.mjs";
 import { readablePeriod, isPeriodLabel } from "./time-axis.mjs";
-import { playerEntries, playerNames, plannedMark, planPlayerMarks } from "./players.mjs";
+import { playerEntries, playerNames, plannedMark, planPlayerMarks, plainCellText, listsPlayers } from "./players.mjs";
 import { isTable, rowCells, finite, cellText, rowLabel, resultCells } from "./evidence.mjs";
 import { textWordList, proseParts } from "./text-contract.mjs";
 import { measureInsight } from "./registry-text.mjs";
@@ -313,7 +313,7 @@ const commentaryOf = (type, form) => FORM_COMMENTARY[`${type}/${form}`] ?? PAGE_
  * explanation on itself: a chart says which marks it draws (its registry
  * `decorations`, charts.mjs), and commentary "on-exhibit" is written there as
  * a sentence callout (`annotations`) or a number mark (NUMBER_MARKS). A bullet
- * chart draws neither, a waffle only a highlight: on the BA retest the plan
+ * chart draws neither, a waffle only a highlight: one plan
  * gave on-exhibit to ranking/bullet and composition/waffle and the writer found
  * each could not compose. An exhibit that is not a chart (a diagram, a map, a
  * model page's chart over its table) declares no marks: its explanation is in
@@ -495,14 +495,14 @@ function formExhibit(id, page, ex, adjusted) {
     ex.annotations = notes.slice(0, keep);
     setAside(`${notes.length - keep} callout${notes.length - keep === 1 ? "" : "s"}`, why);
   };
-  // A trend runs over time. Members measured at one time drawn as a trend read as a change that never happened: the
-  // A350F deck's e-commerce page joined four shares - international, worldwide, two lanes - with a rising line.
+  // A trend runs over time. Members measured at one time drawn as a trend read as a change that never happened: an
+  // e-commerce page joined four shares - international, worldwide, two lanes - with a rising line.
   if (page.type === "trend" && !["sparklines", "model"].includes(page.form) && cats.length >= 2) {
     const odd = cats.filter((category) => !isPeriodLabel(category));
     if (odd.length) throw new Error(`TREND_NOT_TIME: ${id}: a trend runs over periods, and ${odd.length === cats.length ? "none of its categories is one" : `${odd.slice(0, 3).map((c) => `"${c}"`).join(", ")}${odd.length > 3 ? ` and ${odd.length - 3} more` : ""} ${odd.length === 1 ? "is" : "are"} not`}: members compared at one time are a ranking (\`ranking/bar\`), the parts of a whole a composition`);
   }
   // A ranking is read in order: its bars are set largest first, as a distribution's are, unless the order is the
-  // author's (\`order: "given"\`) or runs it brackets (\`categoryGroups\`). Four of the A350F deck's ranked pages came out
+  // author's (\`order: "given"\`) or runs it brackets (\`categoryGroups\`). Four of one deck's ranked pages came out
   // in the order their measures listed their members.
   if (page.type === "ranking" && ["bar", "column", "lollipop"].includes(page.form)) {
     const given = ex.order === "given";
@@ -601,6 +601,11 @@ function checkBlocks(page, id, exhibits) {
     if (keys.length) throw new Error(`${where}: unknown key${keys.length === 1 ? "" : "s"} ${keys.map((k) => `\`${k}\``).join(", ")} - a block is { label, icon?, points, metric | exhibit }`);
     if (block.metric && block.exhibit) throw new Error(`${where} carries a \`metric\` or an \`exhibit\` at its right, not both`);
     if (block.metric && !(block.metric.value !== undefined && String(block.metric.value).trim() && block.metric.label)) throw new Error(`${where}: a block's \`metric\` is { value, label }`);
+    // A row's figure reads in two lines: the figure and what it counts. A third under them - a comparison, a second
+    // figure - set every row of an executive summary as a stack of three sizes beside its points, and the reader
+    // reads three lines to take in one number. The comparison belongs in the label or in the row's points.
+    const third = block.metric && ["delta", "sublabel"].find((key) => block.metric[key] !== undefined);
+    if (third) throw new Error(`${where}: a row's \`metric\` is the figure and what it counts, two lines; \`${third}\` ("${block.metric[third]}") would set a third under them - fold it into the \`label\` or say it in the row's points`);
     if (block.metric && String(block.metric.value).length > 10) throw new Error(`${where}: a block's metric is a figure of 10 characters at most ("${block.metric.value}"); put the unit in the label`);
     if (block.exhibit) {
       if (!block.exhibit.type) throw new Error(`${where}: name the block exhibit's \`type\` (chart.bar, chart.column, table, ...)`);
@@ -681,8 +686,8 @@ export function accentTexts(page) {
 
 // A point's own figure: its first quantity with a currency, a percentage or a
 // unit. In a point of evidence that quantity is what the reader should see
-// first, so an unmarked point is marked on it. A bare count is not: the Spacebar
-// run's points lit "7" and "11" as random accents, so a point with no quantity
+// first, so an unmarked point is marked on it. A bare count is not: one
+// deck's points lit "7" and "11" as random accents, so a point with no quantity
 // stays unmarked unless the page names its phrase.
 const FIGURE = /(?<![\p{L}\d.,])(?:US\$|A\$|[$£€¥]|(?:AED|USD|EUR|GBP|SAR|QAR)\s?)?\d[\d,]*(?:\.\d+)?(?:\s?(?:million|billion|trillion|percentage points|bn|mn|m|k|pp|pts|x)(?![\p{L}\d])|%|×)?/gu;
 export function pointFigure(text) {
@@ -713,7 +718,7 @@ export function citationOf(source, registry, id = "page") {
  * primaryCitations) are the sources of the numbers the title prints and each
  * exhibit's own - the one most of its plotted measures cite, none where more
  * than two tie - and every form
- * names them, first: on the BA retest the shortest forms named a few sources
+ * names them, first: before this the shortest forms named a few sources
  * or none ("+11 more in the notes", "14 records, listed in the notes") and a
  * reader of the page could look up neither the title's figures nor the
  * chart's. A page with no measures to read them from keeps the count alone. A
@@ -734,7 +739,7 @@ export function citationForms(keys, registry, { primary = null } = {}) {
   // When a source was read changes nothing about how its number reads: it is the registry's `retrieved`, which no form
   // prints - on a deck whose every source was retrieved one day, it was a third of every footer. When it was published
   // is its `date`, which every form prints.
-  // A name that already dates itself - "(Oct 2026)" against a printed 14 Oct 2026 - is not dated again: the Spacebar footers
+  // A name that already dates itself - "(Oct 2026)" against a printed 14 Oct 2026 - is not dated again: one deck's footers
   // read "... (Oct 2026), 14 Oct 2026".
   const datesItself = (name, date) => name.includes(date) || date.split(" ").slice(-2).every((part) => new RegExp(/^\d{4}$/.test(part) ? `\\b${part}\\b` : `\\b${part.slice(0, 3)}`, "i").test(name));
   const nameOf = (e, short, status) => { const name = short && typeof e.short === "string" && e.short.trim() ? e.short.trim() : e.name;
@@ -980,7 +985,7 @@ function checkExhibitData({ page, id, slide, exhibits, primary, adjusted }) {
   // words. It needs a heading to stand over - a table heads its columns with `columns[].headerIcon` - and panels side
   // by side share one heading band, so an icon over one heading and not the next sets their headings at two heights.
   // The unit prints beside the heading: a heading that already says it reads it twice - "Fuel burn for the same job,
-  // 777F = 100, index (777F = 100)" on the A350F deck.
+  // base = 100, index (base = 100)".
   for (const ex of exhibitsOf(slide)) {
     const heading = String(ex.heading ?? ""), unit = typeof ex.unit === "string" ? ex.unit : "";
     const plain = (text) => text.toLowerCase().replace(/[^a-z0-9%$£€=]+/g, " ").trim();
@@ -1037,6 +1042,39 @@ function typedEvidence({ page, id, type, slide, exhibits, primary }) {
   if (total) throw new Error(`${id}: TOTAL_ROW_BLANK - the row "${total.label}" is styled as a total with no value in any result cell; give it its total, or drop the row`);
 }
 
+/**
+ * Points keyed to the marks they read. A point may name the mark it explains (`mark`: a category, or { category,
+ * series?, exhibit? }); the page then numbers its points and sets each named point's number on its mark, as a disc the
+ * same as the list's, so the reader goes from "2" in the column to "2" on the chart without reading the axis. The
+ * words stay beside or under the exhibit, at their length; the chart carries only the numbers.
+ */
+function keyPointsToMarks({ page, id, slide, exhibits }) {
+  const keyed = (slide.points || []).map((point, at) => ({ point, at })).filter(({ point }) => point && typeof point === "object" && point.mark !== undefined);
+  if (!keyed.length) return;
+  if (!["beside", "beside-left", "below", "auto"].includes(page.commentary))
+    throw new Error(`${id}: a point keyed to a mark (\`mark\`) sits beside or under the exhibit it reads - commentary "beside", "beside-left" or "below" (this page has ${JSON.stringify(page.commentary)})`);
+  if (slide.pointsStyle !== undefined && slide.pointsStyle !== "numbered")
+    throw new Error(`${id}: points keyed to marks are numbered, the number on the mark matching the one in the list - drop \`pointsStyle\` (${JSON.stringify(slide.pointsStyle)}) or the points' \`mark\``);
+  slide.pointsStyle = "numbered";
+  const charts = exhibits.map((ex, at) => ({ ex, at })).filter(({ ex }) => String(ex?.type ?? "").startsWith("chart."));
+  const added = new Map();
+  for (const { point, at } of keyed) {
+    const mark = typeof point.mark === "string" ? { category: point.mark } : point.mark;
+    if (!mark || typeof mark !== "object" || typeof mark.category !== "string" || !mark.category.trim())
+      throw new Error(`${id}: point ${at + 1}'s \`mark\` names the category it reads ("2024", "Voice") or { category, series?, exhibit? }`);
+    const extra = Object.keys(mark).filter((key) => !["category", "series", "exhibit"].includes(key));
+    if (extra.length) throw new Error(`${id}: point ${at + 1}'s \`mark\` is { category, series?, exhibit? }; it does not take ${extra.map((k) => `\`${k}\``).join(", ")}`);
+    const chart = mark.exhibit === undefined ? (charts.length === 1 ? charts[0] : null) : charts.find((c) => c.at === mark.exhibit);
+    if (!chart) throw new Error(`${id}: point ${at + 1}'s \`mark\` ${charts.length ? `names exhibit ${JSON.stringify(mark.exhibit)}; give \`exhibit\`, the chart's place on the page from 0 (${charts.map((c) => c.at).join(", ")})` : "keys a point to a chart's mark, and the page draws no chart"}`);
+    const number = point.number ?? at + 1;
+    const annotations = added.get(chart.ex) ?? [];
+    annotations.push({ category: mark.category.trim(), ...(mark.series ? { series: mark.series } : {}), text: String(number), style: "key" });
+    added.set(chart.ex, annotations);
+  }
+  for (const [ex, keys] of added) ex.annotations = [...(ex.annotations || []), ...keys];
+  slide.points = slide.points.map((point) => (point && typeof point === "object" && point.mark !== undefined ? (({ mark: _mark, ...rest }) => rest)(point) : point));
+}
+
 // The commentary a side title leaves room for: the panel takes a third of the
 // width, so the body is one exhibit carrying its own explanation.
 const SIDE_TITLE_COMMENTARY = ["none", "on-exhibit", "in-exhibit"];
@@ -1058,6 +1096,7 @@ function checkCommentary({ page, id, slide, exhibits, primary, players, adjusted
     delete slide.points;
   }
   const points = (slide.points || []).length;
+  keyPointsToMarks({ page, id, slide, exhibits });
   // A highlight phrase is set in the accent wherever the page writes it (accentTexts); one written nowhere an accent is
   // drawn is set aside. Found as whole words, so "22" does not light half of "FY22".
   const written = accentTexts({ ...page, points: slide.points });
@@ -1212,7 +1251,13 @@ function layOutPage(given) {
     if (page.grid === undefined) throw new Error(`${id}: commentary "grid" sets the page on its own grid - write it as \`grid\`, or name one of the deck's \`layouts\``);
     Object.assign(slide, { layout: "template", grid: resolveTemplate(page.grid, layouts, id) });
     if (page.exhibit && page.exhibits) { slide.exhibits = [page.exhibit, ...page.exhibits]; delete slide.exhibit; }
-  } else if (page.grid !== undefined && !(page.type === "panels" && page.form === "dashboard")) throw new Error(`${id}: \`grid\` sets the page on a grid of its own - choose commentary "grid" with it, or leave \`commentary\` out`);
+  } else if (page.grid !== undefined && !(page.type === "panels" && page.form === "dashboard")) {
+    // Said as the page can take it: a form that sets no page on a grid of its own is not told to choose "grid".
+    const placements = placementsOf(page.type, page.form);
+    throw new Error(placements.includes("grid")
+      ? `${id}: \`grid\` sets the page on a grid of its own - choose commentary "grid" with it, or leave \`commentary\` out`
+      : `${id}: a ${page.type}/${page.form} page is not set on a grid of its own - drop \`grid\` and place its words with \`commentary\` (${placements.map((c) => `"${c}"`).join(", ")})`);
+  }
 }
 function arrangeByType({ page, id, type, slide, target, exhibits, setType, primary, points, adjusted, layouts }) {
   const layoutFor = { beside: "exhibit-left", "beside-left": "exhibit-right", below: "exhibit-top", auto: "arranged", rail: "sidebar" };
@@ -1260,7 +1305,9 @@ function arrangeByType({ page, id, type, slide, target, exhibits, setType, prima
   } else if (page.type === "parallel" && page.form === "labelled-rows") {
     slide.layout = target;
   } else if (page.type === "options") {
-    if (page.form === "compare") setType(primary, "compare");
+    // The comparison takes the placement the page asked for, as every other exhibit does: left to the engine, the
+    // points of a compare page "below" were set in a column beside it.
+    if (page.form === "compare") { setType(primary, "compare"); if (layoutFor[page.commentary]) slide.layout = layoutFor[page.commentary]; }
     else slide.layout = target;
   } else if (page.type === "argument") {
     if (!(page.paragraphs || []).length && !points) throw new Error(`${id}: an argument page carries its \`paragraphs\``);
@@ -1328,11 +1375,12 @@ function withPageType({ page, slide, adjusted }) {
 
 /**
  * Table cells that name a declared player, drawn as its mark. A comparison
- * table whose verdict column read "OpenAI" / "Anthropic" set the names as
+ * table whose verdict column named one of two players set the names as
  * green status pills, which reads as good and bad rather than as who; the
  * mark says who at a glance and leaves colour to mean a state. Only exact
- * names (or a player's `short`/`aliases`) outside the row-label column are
- * marked, so a sentence that mentions a player stays prose. The mark is the
+ * names (or a player's `short`/`aliases`) are marked, so a sentence that
+ * mentions a player stays prose; the row-label column is marked only when
+ * every label in it is a player. The mark is the
  * one the player declares (players.mjs plannedMark): a logo, filled from
  * assets/logos/ or fetched by the build (fetch-logos.mjs), as a players
  * page's are; a place's outline, drawn from the geography data; a thing's
@@ -1356,7 +1404,7 @@ export function markPlayerCells(slide, players) {
   };
   const mark = (value) => {
     // A cell that carries its own accent stays text: a mark cannot be accented.
-    const text = typeof value === "string" ? value : value && typeof value === "object" && !value.type && typeof value.text === "string" && value.highlight === undefined && value.accent === undefined ? value.text : null;
+    const text = plainCellText(value);
     const name = text === null ? null : names.get(text.trim().toLowerCase());
     if (name) return { type: "logo", player: name, media: markOf(name) };
     // A status pill saying who leads ("Firm A" in green, "Firm B" in green)
@@ -1378,9 +1426,25 @@ export function markPlayerCells(slide, players) {
     return { ...(typeof column === "string" ? { label: column } : column), logo: markOf(player) };
   });
   if (!names.size) return;
+  // A row-label column that lists the players themselves (Customer: Northwind,
+  // Eastfield, ...) is a column of organisations, and the reader knows them by
+  // their marks: each label becomes its player's mark, the name beside it
+  // where the mark does not spell it (tables.mjs drops the name beside a
+  // wordmark). It takes two such rows and no label that is not a player, so a
+  // column of criteria that happens to open with a firm's name stays words.
+  // The label keeps its own keys (an icon, a note) and becomes the mark, its name the words beside it.
+  const markLabel = (cell) => {
+    const text = plainCellText(cell)?.trim(), name = text ? names.get(text.toLowerCase()) : null;
+    if (!name) return cell;
+    const { text: _text, ...rest } = typeof cell === "string" ? {} : cell;
+    return { ...rest, type: "logo", player: name, media: markOf(name), text };
+  };
+  const band = (row, ex) => ["group", "total"].includes(row?.style ?? ex.rowStyle);
   for (const ex of exhibitsOf(slide).filter(isTable)) {
-    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? cell : mark(cell))
-      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? cell : mark(cell)) } : row);
+    const labels = listsPlayers(ex, names);
+    const first = (cell, row) => labels && !band(row, ex) ? markLabel(cell) : cell;
+    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? first(cell, row) : mark(cell))
+      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? first(cell, row) : mark(cell)) } : row);
     if (Array.isArray(ex.columns)) ex.columns = markHeaders(ex.columns, 1);
   }
   // Bars or columns whose categories are all declared players carry each player's mark beside its name (`categoryIcons`),
@@ -1391,8 +1455,8 @@ export function markPlayerCells(slide, players) {
     const named = ex.categories.map((category) => names.get(String(category).trim().toLowerCase()));
     if (named.every(Boolean)) ex.categoryIcons = Object.fromEntries(ex.categories.map((category, i) => [category, { image: markOf(named[i]), player: named[i] }]));
   }
-  // A findings matrix heads its columns at the page's level ("Anthropic",
-  // "OpenAI route"): a column headed by a player carries the mark as a
+  // A findings matrix heads its columns at the page's level (a player's
+  // name, "<player> route"): a column headed by a player carries the mark as a
   // table's does. Its first header heads the row labels when it heads one
   // more column than the rows carry (the composer reads it the same way).
   if (Array.isArray(slide.columns) && Array.isArray(slide.rows) && slide.rows.some((row) => Array.isArray(row?.cells))) {
@@ -1445,7 +1509,7 @@ export function describeTypes() {
 }
 
 // Forms strong decks seldom use, listed after the rest with the case each earns its place in. Listed alike, they were
-// reached for as readily as bars and tables: the Spacebar deck's two weakest pages were a treemap of near-equal weights and
+// reached for as readily as bars and tables: one deck's two weakest pages were a treemap of near-equal weights and
 // a row of capsules.
 const SPARING_FORMS = Object.freeze({
   "composition/treemap": "six or more parts whose sizes differ several-fold, too many for bars; near-equal parts are refused",

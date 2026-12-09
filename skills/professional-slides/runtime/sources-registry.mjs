@@ -10,8 +10,8 @@
 // `insights/<workstream>.json` with `insights/<workstream>.sources.json`, a
 // registry of the same form. A pages file with no registry of its own reads
 // theirs (logSources), so a new deck's skeleton is not refused for a registry
-// the research already wrote (on the BA retest the skeleton spent its draft
-// rounds on that refusal, which no section could fix from its own part file).
+// the research already wrote (a skeleton once spent its draft rounds on that
+// refusal, which no section could fix from its own part file).
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -49,8 +49,8 @@ const MONTH_NAMES = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Ju
  * A registry entry's `date` as `{ printed, through }` - "4 Aug 2025", and the
  * end of the day, month or year it names in months from year zero (the unit
  * of time-axis.mjs parsePeriod) - or null where the entry records none. The
- * source line prints it beside the source's name: on the BA retest the
- * reviewer found that no source line gave an as-at date.
+ * source line prints it beside the source's name: a reviewer found that no
+ * source line gave an as-at date.
  */
 export function sourceDate(entry) {
   const m = DATE.exec(String(entry?.date ?? "").trim());

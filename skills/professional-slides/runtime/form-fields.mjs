@@ -19,6 +19,7 @@
 
 import { PAGE_TYPES, exhibitRange, pageSchema, placementsOf } from "./page-types.mjs";
 import { REGISTRY } from "./registry.mjs";
+import { SLIDE_KEYS } from "./compose-page.mjs";
 
 // The fields every chart reads, beside its own data.
 const CHART = {
@@ -158,7 +159,7 @@ export const KINDS = Object.freeze({
     "columns[].better": "\"up\" | \"down\" - on a heat column, the direction that is good; a row's or a cell's `better` colours its trend cells",
     "columns[].bar": "true - in-cell bars on one scale (needs `label` and `unit`; `barScale` shares one across columns)",
     "columns[].implication": "true - a \"therefore\" chevron before the column; its header names the inference",
-    treatment: "\"open\" | \"standard\" | \"dimensions\" | \"categories\" - the header and label styling; unset, inferred",
+    treatment: "\"open\" | \"standard\" | \"dimensions\" | \"categories\" - the header and label styling; unset, inferred. `categories` groups rows under a filled category column: type that column `{ label, type: \"category\" }` (the column, not its cells), and a cell spanning its group's rows carries `rowSpan`, with null in the cells it covers",
     density: "\"body\" | \"compact\" | \"dense\" - type size; stepped down to fit",
     highlightRow: "row index | first-cell label - the row accented (the subject's row by default)",
     highlightColumn: "column index - tinted end to end (`recommended`: by label)",
@@ -219,7 +220,7 @@ export const KINDS = Object.freeze({
   "hero-number": { page: { kpi: "{ value | measure, format?, label, sublabel?, delta?, better? } - the one figure (required)", exhibit: "{ type, ... } - the proof beside it, any kind, its `type` written (required)" } },
   "metrics-over-exhibit": { page: { metrics: "[{ value | measure, format?, label, sublabel?, delta?, better? }] - the strip of figures (required)", exhibit: "{ type, ... } - the chart under them, its `type` written (required); commentary \"none\"",
     metricsPosition: "\"top\" | \"bottom\"", metricsTone: "default | dark | tint | hero | ink | rule | ring" } },
-  "fact-grid": { bound: true, data: { items: "[{ value: string <= 10 characters | measure + format, label, text?, icon?, gauge?: 0-1 }] 3-9" }, options: { columns: "1-4 tiles across (1 only where every tile has `text`)", tone: "\"dark\"" } },
+  "fact-grid": { bound: true, data: { items: "[{ value: string <= 10 characters | measure + format, label, text?, icon?, gauge?: 0-1, a count's share of its capacity, never under a % or a score }] 3-9" }, options: { columns: "1-4 tiles across (1 only where every tile has `text`)", tone: "\"dark\"" } },
   "stat-list": { bound: true, data: { items: "[{ value: string <= 9 characters | measure + format, text, icon? }] 2-6" }, options: { variant: "\"grid\"", tone: "\"dark\"" } },
   "nested-circles": { bound: true, data: { items: "[{ label, value > 0 (each at most the one before), display?, text? }] 2-4 (or measure + format)" }, options: {} },
   cards: { data: { items: "[{ title, text?, points?: [string | { text }], icon?, logo?: media, number?, footer?, value? }] 2-6" },
@@ -227,7 +228,7 @@ export const KINDS = Object.freeze({
   capsules: { data: { items: "[{ title, text?, icon? }] 2-5" }, options: {} },
   "icon-rows": { data: { items: "[{ label (a few bold words), text? (the sentence under it), icon? (an icon name; without one the tile prints the row's number) }] 2-6 - parallel reasons, features or benefits" }, options: {} },
   "arrow-rows": { data: { items: "[{ label, text?, icon? }] 2-6 - the last takes the accent" }, options: {} },
-  "labelled-rows": { page: { blocks: "[{ label (<= 5 words), icon? (an icon name, set over the label), points: 2-4 points, metric?: { value | measure, label, delta? } | exhibit?: { type, ... } }] 2-5 - every row a metric or exhibit, or none; no `exhibit` on the page" } },
+  "labelled-rows": { page: { blocks: "[{ label (<= 5 words), icon? (an icon name, set over the label), points: 2-4 points, metric?: { value | measure, label } (two lines: no delta) | exhibit?: { type, ... } }] 2-5 - every row a metric or exhibit, or none; no `exhibit` on the page" } },
   logos: { data: { items: "[{ name, caption?, image?: media }] 2-12 - a declared player's mark fills `image` by name" }, options: {} },
   people: { data: { items: "[{ name, role?, points?: [string] <= 3, image?: { path, alt, credit } | { alt, search } }] 2-5" }, options: {} },
   map: { data: { geography: "preset (world, europe, usa, ...) | \"country:<ISO or name>\" | an imported { id, title, source, geojson }", markers: "[{ label?, id?, longitude + latitude | country | x + y, value?, display?, style?: \"badge\", hub?, size?, fraction?, number? }]" },
@@ -244,7 +245,7 @@ export const KINDS = Object.freeze({
   text: { page: { paragraphs: "[{ lead (2-8 words), text (<= 60 words) }] - required; about 150-330 words in all", panel: "{ text (25+ words), kicker?, tone?: tint|dark|primary|muted, highlight? } - required: down the right" } },
   sidebar: { page: { panel: "{ text (25+ words, <= 8 lines), kicker?, tone?: dark|primary|muted|tint, highlight? } - required: down the left", paragraphs: "[{ lead, text }] - required" } },
   statement: { page: { text: "string - required: the sentence, <= 5 lines", accent: "phrase | phrase[] - set in the accent; each in the text", subtext: "string - a line under it", tone: "dark | light | primary", image: "media - a photograph behind" } },
-  "quote-cluster": { data: { quotes: "[{ quote | text, attribution, detail?, avatarText? (<= 3 characters), portrait?, tone?: positive|negative|neutral }] 1-5 (or one `quote` and `attribution` on the exhibit)" },
+  "quote-cluster": { data: { quotes: "[{ quote | text, attribution, detail?, avatarText? (<= 3 characters), portrait?: { path, alt, credit } drawn round with `avatar: true`, tone?: positive|negative|neutral }] 1-5 (or one `quote` and `attribution` on the exhibit)" },
     options: { treatment: "\"speech-bubble\" | \"contained\" | \"callout\"", placement: "\"full-field\" | \"section\" (4-5 quotes: full-field)", arrangement: "\"grid\" | \"staggered\" (3 full-field bubbles)", attributionPlacement: "inside | below-center | below-left", attributionAlign: "left | center | right", avatar: "boolean", avatarSize: "24-72" } },
   "executive-summary": { page: { points: "[{ lead, text }] - required: the answer, its proof, the consequence, the action; a ledger when every point is led and 20+ words", exhibit: "{ type, ... } - an answer table or chart, its `type` written", metrics: "metric[] - a strip" } },
   "agenda-rows": { data: { items: "[{ topic, text? (one line on what it covers), number? (what the tile prints; 1, 2, ... by default) }] 2-8 - a row each, in running order" }, options: { active: "index - the item the meeting has reached: its tile and topic take the accent" } },
@@ -295,7 +296,7 @@ export const MARKS = Object.freeze({
   intervals: "[{ low: (number|null)[], high: (number|null)[], label? }] <= 3 - a scenario range or fan",
   valueBreak: "{ from, to } - a cut in the value axis",
   categoryBreaks: "[category, ...] - a // after each, for periods that are not adjacent; columns over uneven dates are broken at every long gap without it (a data table's too)",
-  timeSpaced: "true - columns over uneven dates stand where the dates fall, instead of one slot each with a // at every long gap",
+  timeSpaced: "true - columns or a line over uneven dates stand where the dates fall, instead of one slot each with a // at every long gap",
   groupBrackets: "[{ categories: 2+ contiguous, label?, value?: sum|share|none }] <= 3",
   valueLabels: "[{ category, series?, display? (<= 12 characters, an estimate), estimate?, ring? }] - a value said another way",
   segmentGrowth: "{ from, to, label? } | list <= 3 - a growth column per segment",
@@ -320,7 +321,7 @@ const BOUND = Object.freeze({
 });
 // The page's own fields the placements read, each with the placements that read it.
 const PLACED = Object.freeze({
-  points: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text?, points?, icon?, highlight? }] - the commentary, as many points as the content has: a column beside, or across under the exhibit (three a row, four two by two); a point is a sentence with its phrase highlighted (`{ text, highlight }`), a lead over its sentence, a bold lead running into its sentence after a colon (`pointsStyle: \"inline\"`), a tinted panel a point under the exhibit (`pointsStyle: \"boxed\"`), or a lead over two to four bullets (`points: [string | { lead, text }]`); led findings with no `pointsStyle` vary page by page" },
+  points: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text?, points?, icon?, highlight?, mark? }] - the commentary, as many points as the content has: a column beside, or across under the exhibit (three a row, four two by two); a point is a sentence with its phrase highlighted (`{ text, highlight }`), a lead over its sentence, or a lead over two to four bullets; a point that reads one mark of the chart names it (`mark`) and is numbered to match; how they are marked is `presentation.pointsStyle" },
   paragraphs: { in: ["beside", "beside-left", "below"], line: "[string | { lead, text }] - prose in place of points" },
   rail: { in: ["rail"], line: "string - one claim in a filled side panel, eight lines at most" },
   bar: { in: ["so-what-bar"], line: "string - the implication across the foot, 2 lines" },
@@ -331,6 +332,24 @@ const PAGE = Object.freeze({
   subtitle: "string - one line", takeaway: "false | string - a closing line", source: "string | registry key[]",
   note: "string | string[] - the footer note", footnotes: "[{ on, text }] - a marker on a figure", highlight: "phrase | phrase[] - set in the accent",
 });
+
+// The page's presentation choices, each described once in compose-page.mjs SLIDE_KEYS: an option the compiler acts on
+// and no schema prints is an option no author finds. Those every analytical page takes print once (`catalog --type
+// page`); a form's schema prints those its placements add, and points to the rest.
+const PAGE_WIDE = ["titleLead", "kicker", "tag", "titlePlacement", "titleNumeral", "evidenceStatus", "tone", "notes", "hidden", "choices", "grid"];
+const PRESENTATION = Object.freeze({
+  points: ["pointsStyle", "pointsHeading"],
+  beside: ["pointsTone", "pointsAlign", "implication", "kpi", "insight", "insights", "callout"],
+});
+const described = (keys) => Object.fromEntries(keys.map((key) => [key, SLIDE_KEYS[key]]));
+/** The presentation keys every analytical page takes, as `catalog --type page` prints them. */
+export const pageWideFields = () => ({ presentation: described(PAGE_WIDE), more: "a form's own presentation keys: catalog --type <type>/<form> --schema" });
+function presentationOf(type, form, placements) {
+  return described([
+    ...(placements.some((p) => ["beside", "beside-left", "below"].includes(p)) ? PRESENTATION.points : []),
+    ...(placements.some((p) => ["beside", "beside-left"].includes(p)) ? PRESENTATION.beside : []),
+    ...(type === "argument" ? ["textColumns"] : [])]);
+}
 
 /** The kind a form draws, as KINDS names it: the form's own entry where PAGE_TYPES maps it to one, else its alias. */
 const kindOf = (type, form) => { const own = PAGE_TYPES[type]?.forms?.[form]; return own === undefined ? null : KINDS[own] ? own : ALIASES[own] ?? own; };
@@ -346,7 +365,10 @@ function exhibitFields(kind) {
   const marks = Object.fromEntries(drawn(kind).filter((key) => MARKS[key] && !(own.options && key in own.options) && !(key in CHART)).map((key) => [key, MARKS[key]]));
   // The chart's and the axis's fields, less those the kind says in its own words (a model page's `type`).
   const labels = own.labels === true ? LABELS : Array.isArray(own.labels) ? Object.fromEntries(own.labels.map((key) => [key, LABELS[key]])) : {};
-  const shared = own.chart ? Object.fromEntries(Object.entries({ ...CHART, ...(own.axis ? AXIS : {}), ...labels }).filter(([key]) => !(own.options && key in own.options) && !(own.data && key in own.data))) : {};
+  // `focus` is drawn through what the chart marks a subject with - a highlighted member, a focus series, chosen points -
+  // so a chart that draws none (a pie, a donut, horizons) does not list it: the compose refuses it there.
+  const subject = ["focus", "highlights", "focusSeries"].some((key) => drawn(kind).includes(key));
+  const shared = own.chart ? Object.fromEntries(Object.entries({ ...CHART, ...(own.axis ? AXIS : {}), ...labels }).filter(([key]) => !(own.options && key in own.options) && !(own.data && key in own.data) && !(key === "focus" && !subject))) : {};
   return {
     ...defined({ ...own.data }), ...defined({ ...own.options }), ...(entry.note ? { note: entry.note } : {}), ...shared,
     ...(Object.keys(marks).length ? { marks } : {}),
@@ -367,7 +389,7 @@ const EXHIBIT = Object.freeze({
  * The keys of an authored exhibit that nothing reads: neither its kind's fields (what `--schema` prints for it), nor the
  * fields every typed exhibit takes, nor a `$` note. `kind` is the exhibit's own `type` or, untyped, the kind its page's
  * form draws (`type`, `form`); a page construction with no exhibit kind returns none. Read past, such a key was dropped
- * without a word: the BA deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` - which no
+ * without a word: one deck's `marks: { referenceLines }` lost its reference line, and `peers` and `omits` - which no
  * code has read since the deck conventions were cut - said nothing on 34 exhibits.
  */
 export function unreadKeys(exhibit, { type, form, kind = exhibit?.type } = {}) {
@@ -411,10 +433,11 @@ export function formFields(type, form) {
     form: `${type}/${form}`, task: t.task, draws: entry.page || panels ? `${form === "labelled-rows" ? "rows of blocks" : "a page construction"} (${PAGE_TYPES[type].forms[form]})` : PAGE_TYPES[type].forms[form],
     exhibits: lo === hi ? lo : `${lo}-${hi}`, commentary: placements,
     page: { ...PAGE, ...placed, ...(entry.page ?? {}), ...(panels ?? {}) },
+    presentation: presentationOf(type, form, placements),
     ...(exhibit ? { exhibit } : {}),
     ...(ALIASES[PAGE_TYPES[type].forms[form]] ? { coded: `a ${form} scorecard codes its cells: ${CODED[form]}` } : {}),
     ...(rule?.required || counted.length ? { required: [...(rule.required ?? []), ...counted] } : {}),
-    more: `--example ${type}/${form} prints a worked page; --limits ${type}/${form} its countable limits; --schema kinds every exhibit kind`,
+    more: `--example ${type}/${form} prints a worked page; --limits ${type}/${form} its countable limits; --schema kinds every exhibit kind; catalog --type page the title, badge, ground and notes every page takes`,
   };
 }
 
@@ -422,7 +445,18 @@ export function formFields(type, form) {
  * The fields one exhibit kind reads, as a typed exhibit writes them (`{ type: "chart.column", ... }` in a panel, a hero
  * number's proof): `{ kind, drawnBy, exhibit }`, or null for a name that is no exhibit kind.
  */
+// The strips and bands with no page form of their own, set as a typed exhibit of a `panels` page. Their fields are read
+// off the component's own sample, with every string shortened to its placeholder, so `--schema speech` says what to write.
+export const PANEL_STRIPS = Object.freeze(["journey", "highlight-strip", "icon-trends", "speech", "logo-collage", "worksheet"]);
+const stripShape = (value) => (typeof value === "string" ? (value.startsWith("data:") ? "<picture>" : value)
+  : Array.isArray(value) ? value.slice(0, 1).map(stripShape) : value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !["dataUri", "mediaVariants", "media"].includes(key)).map(([key, v]) => [key, stripShape(v)])) : value);
 export function kindFields(kind) {
+  if (PANEL_STRIPS.includes(kind) && REGISTRY.get(kind)) {
+    const component = REGISTRY.get(kind);
+    return { kind, drawnBy: "no form of its own: a typed exhibit of a `panels` page (`{ type: \"" + kind + "\", ... }` among its `exhibits`)",
+      exhibit: { type: kind, ...stripShape(component.sample ?? {}) }, ...(component.guidance ? { guidance: component.guidance } : {}) };
+  }
   const entry = KINDS[kind];
   if (!entry || entry.page || entry.panels) return null;
   return { kind, drawnBy: exhibitKinds().kinds[kind], exhibit: exhibitFields(kind) };
@@ -444,5 +478,5 @@ export function exhibitKinds() {
     const entry = KINDS[t.forms[form]];
     return entry?.panels || ["hero-number", "metrics-over-exhibit", "photo-backdrop", "executive-summary", "two-up-contrast", "table-halves", "labelled-rows"].includes(t.forms[form]);
   }).map((form) => `${type}/${form}`)).join(", ");
-  return { kinds, typed, note: "a kind is drawn by the forms listed, its `type` set by the form; on a typed form each exhibit names its kind in `type` (chart.column, table, map, ...). `--schema <kind>` prints the fields a kind reads, `--schema <type>/<form>` a form's" };
+  return { kinds, typed, note: "a kind is drawn by the forms listed, its `type` set by the form; on a typed form each exhibit names its kind in `type` (chart.column, table, map, ...). `--schema <kind>` prints the fields a kind reads, `--schema <type>/<form>` a form's. The strips and bands with no page form of their own - journey, highlight-strip, icon-trends, speech, logo-collage, worksheet - are typed exhibits of a \`panels\` page too (references/drawing.md, Components without a page form)" };
 }

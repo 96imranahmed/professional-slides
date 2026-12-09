@@ -1,9 +1,9 @@
 // Where a planned photograph is found, and whether a found file shows what was asked for.
 //
-// A search returns what matches its words, and the first result taken whatever it shows put an A350-900 airliner and
-// an A350-900 flight-simulator cockpit on the A350F deck as "the Airbus A350F": the match ranked files newest first, and
-// its words were letters only, so "A350F" never took part. A file is now taken only where it names what the search
-// names: every identifying token of the search - a model, a registration, a code (A350F, 777-8F, A7-ANI), never a bare
+// A search returns what matches its words, and the first result taken whatever it shows put an X200-900 airliner and
+// an X200-900 flight-simulator cockpit on a deck as "the X200F": the match ranked files newest first, and its words
+// were letters only, so "X200F" never took part. A file is now taken only where it names what the search names:
+// every identifying token of the search - a model, a registration, a code (X200F, X300-8F, X7-ABC), never a bare
 // year - appears among its title's, description's, categories' or tags' tokens, and otherwise half its words do. The
 // files that do are ranked by how much they name, then as the library ranked them. The words are the picture's own;
 // nothing here judges a file by a list of words of the runtime's.
@@ -18,11 +18,11 @@ import { pictureKeys } from "./picture-keys.mjs";
 const UA = "professional-slides/1.0 (https://github.com/96imranahmed/professional-slides)";
 const YEAR = /^(?:19|20)\d{2}$/;
 
-/** A text's tokens, lower case: words and codes, a code's hyphens kept inside it ("777-8f", "a350-1041"). */
+/** A text's tokens, lower case: words and codes, a code's hyphens kept inside it ("300-8f", "x200-1041"). */
 const tokensOf = (text) => String(text ?? "").toLowerCase().split(/[^a-z0-9-]+/).map((t) => t.replace(/^-+|-+$/g, "")).filter(Boolean);
 const compact = (token) => token.replace(/[^a-z0-9]/g, "");
 
-/** The tokens a file can be matched on: each token compacted ("a3501041"), and each two neighbours joined ("777 8F" is "7778f"). */
+/** The tokens a file can be matched on: each token compacted ("x2001041"), and each two neighbours joined ("300 8F" is "3008f"). */
 export function fileTokens(text) {
   const tokens = tokensOf(text).map(compact).filter(Boolean);
   return new Set([...tokens, ...tokens.slice(1).map((token, i) => tokens[i] + token)]);

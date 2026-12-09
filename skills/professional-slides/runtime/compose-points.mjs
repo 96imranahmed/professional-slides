@@ -266,19 +266,24 @@ const POINT_STYLES = {
   "icon-framed": { marker: "icon-ring" },
   // A bold lead and its paragraph, nothing in the gutter.
   prose: { marker: "none" },
-  // A hairline between items instead of a mark beside them.
+  // A hairline over each item, the first too, instead of a mark beside it.
   ruled: { marker: "rule" },
   // A / B / C: options, not steps.
   lettered: { marker: "letter" },
   // The numbered disc: steps, priorities, a set the title counts.
   numbered: { marker: "number" },
-  // The plain house bullet.
-  bulleted: { marker: "auto" },
+  // The plain house bullet, led points too: under "auto" a led point takes a numbered disc, and a deck whose
+  // rotation reached bulleted as often as numbered set discs on two pages in five.
+  bulleted: { marker: "bullet" },
   // A bullet whose bold lead runs into its sentence after a colon - "Engines: the XWB-97 is shared ..." - the
   // fourth way a strong deck sets a point, beside a lead above its sentence, a highlighted sentence and a lead over bullets.
   inline: { marker: "dot", inlineLead: true, leadStop: ":", leadAccent: false },
-  // Each point in a tinted panel under its exhibit, its lead the panel's heading; in a column, a hairline between items.
+  // Each point in a tinted panel under its exhibit, its lead the panel's heading; in a column, a hairline over each item.
   boxed: { marker: "rule" },
+  // Under an exhibit, a row-header table: each lead a side head down the left, its sentence beside it, a hairline
+  // between the rows - the commonest way well-made decks set led findings. In a column too narrow for a side head, the
+  // lead over its sentence with a hairline over each item.
+  ledger: { marker: "rule" },
   // A box per item: questions to answer, criteria to meet. An item may set
   // `state: "yes"` or `"no"` once it is judged; unset, the box stays open.
   checklist: { marker: "check" },
@@ -291,10 +296,15 @@ export const POINT_STYLE_NAMES = Object.freeze(Object.keys(POINT_STYLES));
  */
 // The ways a page's points are set when the author does not say, varied page by page: a deck that set every page's
 // points the one way read as one template from cover to close. Led findings under an exhibit take a lead over its
-// sentence, a lead run in before a colon, or a tinted panel a point; in a column, a lead over its paragraph, numbered
-// discs, a lead run in after a bullet, a hairline between points, or the house bullet. Plain points take the house
-// bullet, numbered discs or hairlines.
-const ROTATION = { below: ["prose", "inline", "boxed"], column: ["prose", "numbered", "inline", "ruled", "bulleted"], plain: ["bulleted", "numbered", "ruled"] };
+// sentence or a tinted panel a point; in a column, a lead over its paragraph, a hairline over each point, or the house
+// bullet. Plain points take the house bullet or hairlines. Numbered discs are not in the rotation: a numeral says the
+// points run in order or key to marks on the exhibit (`mark`), and on findings that do neither it is decoration the
+// reader tries to decode. Points that carry a `number` or a `state`, or that the author numbers, keep them.
+// A bold lead run into its sentence (`inline`) is on call, not in the rotation: well-made decks set it on fewer than one
+// page in thirty, and a rotation that reached it every third page made it the deck's look. The row-header table under
+// an exhibit (`ledger`) is on call too: its rows stand taller than the same findings in columns, and the page has to
+// be planned for that height.
+const ROTATION = { below: ["prose", "boxed"], column: ["prose", "ruled", "bulleted"], plain: ["bulleted", "ruled"] };
 export function resolvePointsStyle(slide, points, { recentStyles = null, layout = null } = {}) {
   if (slide.pointsStyle) {
     if (!POINT_STYLES[slide.pointsStyle]) throw new Error(`Unknown pointsStyle: ${slide.pointsStyle}; use one of ${POINT_STYLE_NAMES.join(", ")}`);
@@ -314,6 +324,8 @@ export function resolvePointsStyle(slide, points, { recentStyles = null, layout 
  * least, never the last page's own, ties broken from the deck's drawn style on. With no memory of earlier pages (a
  * page composed alone), the drawn style.
  */
+// A row-header table takes led findings, two to four, each one sentence: a side head over bullets is a column's.
+export const ledgerFits = (entries) => entries.length >= 2 && entries.length <= 4 && entries.every((e) => e && typeof e === "object" && e.lead && e.text && !(e.points || []).length);
 function varyPoints(kind, drawn, recentStyles) {
   if (!Array.isArray(recentStyles)) return drawn;
   const rotation = ROTATION[kind];
@@ -395,7 +407,7 @@ export function pointsItem(points, id, tone, fill, style = null) {
  * order.
  */
 const LEDGER_HEAD_WIDTH = 264, LEDGER_GAP = "space.6";
-export function summaryLedger(points, { id, tone, pointsStyle }) {
+export function summaryLedger(points, { id, tone, pointsStyle, under = false }) {
   // The statement's measure: the widest a paragraph runs to, which holds it
   // under the points' CPL bar.
   const measure = Math.min(BODY_WIDTH - LEDGER_HEAD_WIDTH - 32, Math.round(proseMeasure().widest * 0.98));
@@ -412,8 +424,10 @@ export function summaryLedger(points, { id, tone, pointsStyle }) {
     return { id: `${id}-ledger-${at}`, layout: "flow.row", gap: LEDGER_GAP, size: { width: { fr: 1 }, height: "hug" }, items: [head, body] };
   });
   const rule = (at) => ({ id: `${id}-ledger-rule-${at}`, component: "section-boundary", props: { variant: "subsection" }, size: { width: { fr: 1 }, height: 16 } });
-  return { id: `${id}-ledger`, layout: "flow.column", leftover: "distribute", size: SIZE,
-    items: rows.flatMap((row, at) => (at ? [rule(at), row] : [row])) };
+  // Under an exhibit (`under`), the rows take the height they need and the exhibit the rest.
+  return { id: `${id}-ledger`, layout: "flow.column", ...(under ? { size: HUG } : { leftover: "distribute", size: SIZE }),
+    // Under an exhibit the first row takes a rule over it too, which sets the table of findings off from the exhibit.
+    items: rows.flatMap((row, at) => (at || under ? [rule(at), row] : [row])) };
 }
 
 /**

@@ -159,7 +159,10 @@ def readback(scene: dict, pptx: Path, tol: float = 2.0) -> dict:
                     findings.append({"slide": si, "code": "TEXT_MISMATCH", "shape": name})
             if node.get("role") == "action-title" and (title is None or title.name != name):
                 findings.append({"slide": si, "code": "TITLE_NOT_PLACEHOLDER", "shape": name})
-            allowed = {hex_of((node.get("style") or {}).get("color")), hex_of(page_colors.get("color.accent") or page_colors.get("color.componentPrimary"))} - {None}
+            # A muted run (a chart heading's inline unit) is set in the unit's colour beside the node's own.
+            muted = any(r.get("muted") for r in (node.get("runs") or []))
+            allowed = {hex_of((node.get("style") or {}).get("color")), hex_of(page_colors.get("color.accent") or page_colors.get("color.componentPrimary")),
+                       *([hex_of(page_colors.get("color.chartUnit") or page_colors.get("color.textSecondary"))] if muted else [])} - {None}
             stray = sorted({c for p in tf.paragraphs for r in p.runs if r.text.strip() for c in [saved_color(r.font.color)] if c and c not in allowed})
             if allowed and stray:
                 findings.append({"slide": si, "code": "TEXT_COLOR", "shape": name, "expected": sorted(allowed), "actual": stray})

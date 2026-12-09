@@ -44,6 +44,14 @@ def evals_text_files():
         yield rel, path
 
 
+# The decks the skill was tested against, and the companies and places on their pages. The skill's comments state each
+# rule as the failure it prevents, never as the deck it was found on. Country data and the examples of how to declare
+# a player name real places and brands on purpose.
+BENCHMARK_NAMES = re.compile(r"\bBA\b|\bBA's|\bIAG\b|A350F|Spacebar|Ryanair|easyJet|Wizz Air|Lufthansa|Air France|\bKLM\b"
+                             r"|Turkish Airlines|Iberia|Skytrax|Heathrow|British Airways")
+NAMED_ON_PURPOSE = {'flags.mjs', 'natural-earth-map-data.mjs', 'players.mjs'}
+
+
 class CorpusIsolationTests(unittest.TestCase):
     def test_nothing_in_the_package_mentions_the_corpus(self):
         # Scan the real package, not the source tree: it is what gets shared.
@@ -56,6 +64,16 @@ class CorpusIsolationTests(unittest.TestCase):
                     for i, line in enumerate(path.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
                         if LEAKS.search(line):
                             offenders.append(f'{path.relative_to(dest)}:{i}: {LEAKS.search(line).group(0)}')
+        self.assertEqual(offenders, [], '\n'.join(offenders[:40]))
+
+    def test_the_skill_names_no_deck_it_was_tested_against(self):
+        offenders = []
+        for path in sorted(SKILL.rglob('*')):
+            if not path.is_file() or path.suffix not in TEXT or path.name in NAMED_ON_PURPOSE or 'vendor' in path.parts:
+                continue
+            for i, line in enumerate(path.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
+                if BENCHMARK_NAMES.search(line):
+                    offenders.append(f'{path.relative_to(ROOT)}:{i}: {BENCHMARK_NAMES.search(line).group(0)}')
         self.assertEqual(offenders, [], '\n'.join(offenders[:40]))
 
     def test_evals_name_no_machine_path_and_no_calibration_document(self):

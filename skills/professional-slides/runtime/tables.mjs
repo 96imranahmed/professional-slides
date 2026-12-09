@@ -1047,6 +1047,15 @@ function minimumDrawnWidth(cell, props = {}) {
   if (cell.type === "trend") return v("icon.small") + v("space.2");
   if (cell.type === "sparkline") return Math.ceil(measure(cell.text ?? String((cell.values || []).at(-1) ?? ""), 100000, true, "type.label").width + gap + SPARK.width);
   if (cell.type === "dot" || cell.type === "check") return v("icon.small") + (cell.type === "check" ? v("space.2") : 0);
+  // A Harvey ball prints its scale's word beside the disc ("High"): the disc, the gap and the word's longest piece. Weighted
+  // by its header alone, a "How sure" column at two thirds of the page left "High" 13px.
+  if (cell.type === "harvey" && Number.isInteger(cell.value)) {
+    const word = props.scales?.[cell.scale]?.anchors?.[cell.value];
+    if (typeof word !== "string" || !word.trim()) return 0;
+    const dense = props.density === "dense";
+    const longest = Math.max(0, ...word.split(/\s+/).filter(Boolean).map((piece) => measure(piece, 100000, false, bodySize(props)).width));
+    return Math.ceil(v(dense ? "icon.small" : "icon.medium") + gap + longest);
+  }
   // A verdict with its player's mark, or a flag before its country: the mark (or the slot it keeps), the gap and the longest word.
   if (cell.type === "logo" && cell.text && (cell.media?.width || String(cell.media?.alt ?? "").trim())) {
     const lineHeight = measure("M", 1000, false, bodySize(props)).lineHeight;
@@ -1539,7 +1548,7 @@ function assertComparisonAxis(props) {
     if (props.comparisonAxis === "rows" && props.columns?.[0]?.type !== "category") throw new Error("Row dimensions require a category first column");
     if (props.comparisonAxis === "columns" && !["dimensions", "categories"].includes(props.treatment)) throw new Error("Column dimensions require dimensions treatment or a higher category hierarchy");
   }
-  if (props.treatment === "categories" && !props.columns?.some(column => column.type === "category")) throw new Error("Category hierarchy requires category cells");
+  if (props.treatment === "categories" && !props.columns?.some(column => column.type === "category")) throw new Error("Category hierarchy requires a category column: type the grouping column `{ label, type: \"category\" }` in `columns` (the column, not its cells), and give a cell that spans its group `rowSpan`, with null in the cells it covers");
 }
 
 /** The measured table placed in its frame: column and row origins, the rules' runs, the text writer, and the header and label surfaces. */
@@ -1725,16 +1734,19 @@ function drawTableHeader(table) {
     // An open header's implication gutter splits the rule in two - evidence, verdict - and
     // no further: a rule broken at every column read as a damaged table.
     const gutterSplit = !continuousHeader && props.headerShape !== "chevron" && header !== "categories";
-    if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c))))
-      nodes.push(
-        line(
-          stableId(id, "header-rule", c),
-          xs[c],
-          frame.y + m.headerHeight,
-          continuousHeader ? frame.x + frame.width - m.gap : gutterSplit ? runEndX(c) : xs[c] + m.widths[c] - m.gap,
-          frame.y + m.headerHeight,
-        ),
+    // A band filled from end to end is its own rule: a light hairline along its foot, drawn with the first cell and
+    // covered by the rest, showed only under the first as a notch cut out of the band. Its rule takes the band's ink.
+    const wholeBand = continuousHeader && m.columns.every((col, at) => banded(col) || bandedGutter(at));
+    if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c)))) {
+      const rule = line(
+        stableId(id, "header-rule", c),
+        xs[c],
+        frame.y + m.headerHeight,
+        continuousHeader ? frame.x + frame.width - m.gap : gutterSplit ? runEndX(c) : xs[c] + m.widths[c] - m.gap,
+        frame.y + m.headerHeight,
       );
+      nodes.push(wholeBand ? { ...rule, style: { ...rule.style, stroke: reversedFill(ink) } } : rule);
+    }
   });
 }
 
@@ -1818,8 +1830,8 @@ function drawRowBands(table) {
     const diameter = Math.min(v("icon.medium"), m.widths[c] - m.gap);
     const data = { column: c, relation: "implies", arrowVariant: "divider-chevron" };
     // A table-level inference spans the evidence body. Row emphasis is independent. The disc sits on the row boundary
-    // nearest the middle: halfway down an odd number of rows is the middle of a row, and on the BA deck's IAG table the
-    // disc sat level with Asia Pacific's line alone - the mark against one row this device was drawn to avoid.
+    // nearest the middle: halfway down an odd number of rows is the middle of a row, and a disc set
+    // there sat level with one row's line alone - the mark against one row this device was drawn to avoid.
     const middle = (top + bottom) / 2, bounds = m.rows.slice(0, last).map((_, r) => ys[r] + m.heights[r]);
     const centreY = bounds.length ? bounds.reduce((best, y) => (Math.abs(y - middle) < Math.abs(best - middle) ? y : best)) : middle;
     const reach = diameter / 2 + v("space.2");
@@ -2327,7 +2339,7 @@ function drawBars(table, cell, at) {
 function drawTextCell(table, cell, at) {
   const { l, inner } = at;
   // Every cell's content is centred in its row: a cell of one line beside a cell of three, an icon or a bar sat at the
-  // top of the row while the marks beside it sat in its middle (the A350F deck's switchers table, 2026-10-19). A cell
+  // top of the row while the marks beside it sat in its middle. A cell
   // that fills its row is where centring puts it anyway.
   const y = inner.y + (inner.height - l.height) / 2;
   const markerY = l.inlineSectionMarker ? y + (l.height - l.blockHeight) / 2 : y;

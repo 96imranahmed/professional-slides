@@ -116,6 +116,9 @@ def is_cover(slide, index):
 GATE_CODES = {
     "TITLE_LINES": "an action title over its band's lines",
     "HEADING_WRAPS": "an exhibit heading that wraps where it should set on one line",
+    "PARALLEL_LEADS_UNEVEN": "the leads of a row of parallel columns set on different numbers of lines",
+    "PARALLEL_BODIES_UNEVEN": "the words of a row of parallel columns or cards end on different lines",
+    "STRAY_WORD": "a title or a column's lead that leaves one word alone on its last line",
     "TYPE_RANGE": "type set outside the approved range for its role",
     "GROUND_CONTRAST": "type, or every mark of an exhibit, the scene sets where it cannot be read on its ground",
     "RENDER_CONTRAST": "type the scene sets legibly that the render shows lost on its ground",

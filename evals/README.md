@@ -62,6 +62,54 @@ sheet it was approved from. `--approve --force` records without one. Rendering
 needs Playwright's Chromium and Pillow (`RUNTIME_NODE_MODULES`,
 `RUNTIME_PYTHON`).
 
+## Deck census
+
+The page gates read one page at a time, and a deck can pass every one of them
+and still read as one page turned over. `runtime/gates/deck_census.py` reads a
+composed deck as a whole and sets it against figures measured on well-made
+decks (`runtime/gates/deck-targets.json`, numbers only, set under the deck
+rules' version 13 and kept unchanged since):
+
+- **What carries the pages:** the share of content pages carried by a chart, a
+  table, measured tiles, a diagram, a photograph or words alone.
+- **How the pages are built:** the distinct page architectures and exhibit
+  types in any ten pages, the commonest architecture's share, and of the
+  exhibit pages, the share carried by the exhibit alone and the share with a
+  column of words beside it (reported against figures counted on public
+  working decks, with no bar).
+- **Craft:** charts that mark their finding, tables that carry a treatment,
+  emphasised phrases, source lines and drawn marks per page.
+- **Vocabulary and runs:** the device families the deck ever draws, and the
+  longest runs of photographs or of one commentary device.
+
+A measure with a bar reads `ok` or `SHORT`. A measure with a reference figure
+but no bar reads `DRIFT` when the deck is more than twice or under half the
+reference.
+
+```bash
+python skills/professional-slides/runtime/gates/deck_census.py <work>/build/scene.json [--json]
+```
+
+Content pages are the deck less its navigation (the cover, dividers, contents,
+agendas, trackers, the closing statement and takeaways), the build's own pages
+(picture credits, source limits) and the appendix. A share is a count of pages,
+so it is met to the nearest whole page.
+
+It reports and refuses nothing. `check` and `build` run it on the composed deck
+and return its `census` block, and each measure short of its bar is advised as
+`DECK_CENSUS_SHORT` with the pages it is about. The storyline reads the same
+targets before a page is written: its approval message counts what will carry
+each planned page, and `STORYLINE_EVIDENCE_THIN` and `STORYLINE_DIAGRAMS_MANY`
+advise a storyline under the evidence bar or over the diagram bar, by the
+census's own whole-page rule and over the same page set
+(`evals/tests/test_evidence_mix.py`, `evals/tests/test_census_rules.py`). No bar applies to a deck of fewer than
+`minimumPages` content pages.
+
+`evals/tests/test_deck_census.py` holds it to the failure it exists to see: a
+deck whose arrangements vary as much as a strong deck's (so a census of layouts
+alone passes it), but whose claims are drawn as boxes and arrows where a strong
+deck draws charts and tables.
+
 ## Support code
 
 `support/` holds the code only the suite runs, kept out of the shipped runtime

@@ -1,6 +1,6 @@
 """Taste as part of the flow: a table's figures in bubbles or bars, a ranking of companies by their marks.
 
-The Retell investor deck set forty-odd figures across its competitor tables as plain text and drew its valuation
+An investor deck set forty-odd figures across its competitor tables as plain text and drew its valuation
 multiples with the four companies named in grey type, though every one of them was a declared player with a logo.
 `TABLE_FIGURES_PLAIN` (table-taste.mjs) advises the bubble or bar a column of figures wants, and bars or columns whose
 categories are all declared players carry their marks (page-types.mjs markPlayerCells).
@@ -28,8 +28,8 @@ console.log(JSON.stringify(said.map((t) => figureKind(t))));
 import {{ plainFigureColumns, tableTasteFindings }} from '{RUNTIME}/table-taste.mjs';
 const d = String.fromCharCode(36);
 const ex = {{ type: 'table', columns: ['Company', 'Type', 'Raised', 'Last valuation', 'Multiple', {{ label: 'Share', bubble: true }}, 'Mixed'],
-  rows: [['Retell', 'Developer', d + '4.6M', 'n/d', '22x', '10%', '10%'], ['Vapi', 'Developer', d + '72M', '~' + d + '0.5B (May 2026)', '45x', '5%', '3x'],
-         ['Bland', 'Developer', '>' + d + '100M', 'n/d', '40x', '3%', '4%'], ['Decagon', 'Enterprise', d + '481M', d + '4.5B', '60x', '2%', '5%']] }};
+  rows: [['Northwind', 'Developer', d + '4.6M', 'n/d', '22x', '10%', '10%'], ['Southgate', 'Developer', d + '72M', '~' + d + '0.5B (May 2026)', '45x', '5%', '3x'],
+         ['Eastfield', 'Developer', '>' + d + '100M', 'n/d', '40x', '3%', '4%'], ['Westbrook', 'Enterprise', d + '481M', d + '4.5B', '60x', '2%', '5%']] }};
 const findings = tableTasteFindings({{ slides: [{{ id: 'players', exhibit: ex }}, {{ id: 'short', exhibit: {{ ...ex, rows: ex.rows.slice(0, 2) }} }}] }});
 console.log(JSON.stringify({{ columns: plainFigureColumns(ex), findings }}));
 """)
@@ -43,11 +43,11 @@ class CategoryMarkTests(unittest.TestCase):
     def test_bars_of_declared_players_carry_their_marks(self):
         result = run_node(f"""
 import {{ compilePage }} from '{RUNTIME}/page-types.mjs';
-const players = ['Parloa', 'Decagon', 'Sierra', 'ElevenLabs'].map((name) => ({{ name }}));
+const players = ['Parloa', 'Westbrook', 'Sierra', 'ElevenLabs'].map((name) => ({{ name }}));
 const page = {{ id: 'p', type: 'ranking', form: 'bar', commentary: 'on-exhibit', takeaway: false, title: 'Investors paid 22-60x ARR for voice agent leaders',
-  exhibit: {{ heading: 'Valuation over ARR', unit: 'x ARR', categories: ['Parloa', 'Decagon', 'Sierra', 'ElevenLabs'], series: [{{ name: 'Multiple', values: [60, 45, 40, 22] }}] }} }};
+  exhibit: {{ heading: 'Valuation over ARR', unit: 'x ARR', categories: ['Parloa', 'Westbrook', 'Sierra', 'ElevenLabs'], series: [{{ name: 'Multiple', values: [60, 45, 40, 22] }}] }} }};
 const icons = (exhibit) => compilePage({{ ...page, exhibit: {{ ...page.exhibit, ...exhibit }} }}, 0, {{ players }}).exhibit.categoryIcons;
-console.log(JSON.stringify({{ all: icons({{}}), off: icons({{ categoryIcons: false }}), mixed: icons({{ categories: ['Parloa', 'Decagon', 'Sierra', 'Peer median'] }}) ?? null }}));
+console.log(JSON.stringify({{ all: icons({{}}), off: icons({{ categoryIcons: false }}), mixed: icons({{ categories: ['Parloa', 'Westbrook', 'Sierra', 'Peer median'] }}) ?? null }}));
 """)
         self.assertEqual(result["all"]["Sierra"], {"image": {"alt": "Sierra logo"}, "player": "Sierra"})
         self.assertEqual(len(result["all"]), 4)

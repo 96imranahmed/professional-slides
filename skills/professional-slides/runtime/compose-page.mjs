@@ -46,7 +46,7 @@ export const SLIDE_KEYS = Object.freeze({
   shape: "one of the four heavy-page shapes: findings-matrix, measure-table, model-page, half-and-half",
   layout: "force a layout instead of letting the composer choose one; \"arranged\" lets the engine set the exhibit and its commentary beside each other or one over the other, whichever reads better",
   arrange: "row, stack, grid, sequence (a row joined by arrows), breakout (an overview and the detail of one mark) or dashboard (a grid of areas), when the page carries more than one exhibit",
-  choices: "where the engine chose between ways of setting the page (`decisions` in the build's scene), the candidate a judge chose instead: { <decision id>: <candidate label> }",
+  choices: "where the engine chose between ways of setting the page (`decisions` in the build's scene), the candidate a judge chose instead: { <decision id>: <candidate label> | { label, frame } } - with `frame` (written by judge), the choice holds only while the flow is arranged in the frame it was judged in",
   grid: "the page's own grid, as CSS grid writes one - { columns, rows, gap, areas, place } - or the name of one of the deck's `layouts`; on a dashboard, its tracks and each exhibit's area on them",
   breakout: "on a breakout, the overview's mark ({ from: { exhibit, category, series }, to }) fanned out to the panel that splits it",
   spread: "on a row of panels, the gap between a mark in one and a mark in a later one ({ from, to, label }), bracketed and named",
@@ -77,9 +77,9 @@ export const SLIDE_KEYS = Object.freeze({
   // the commentary
   points: "the commentary column: a lead and a sentence per point",
   pointsHeading: "the heading over that column, or false for none",
-  pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
+  pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), ledger (under an exhibit, a row-header table: each lead a side head, its sentence beside it), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
   pointsTone: "open, dark, muted, tint or primary",
-  pointsAlign: "middle to centre the points on the exhibit",
+  pointsAlign: "top starts a column beside an exhibit, photograph or stack level with its top; middle centres it (the default) and sets points under a stair, not over its steps",
   paragraphs: "body prose, on a text page",
   textColumns: "1, 2 or 3: how many columns a text page sets its paragraphs in (default by length)",
   panel: "on a sidebar page, { text, kicker, tone }: the statement the side panel carries",
@@ -90,12 +90,12 @@ export const SLIDE_KEYS = Object.freeze({
   insights: "two statements in that column: a plain one above a boxed one",
   callout: "a boxed aside beside the evidence",
   soWhat: "the page's close, under everything else; { text, style: \"bar\" } is the filled so-what bar",
-  implication: "the gutter mark joining evidence to meaning: \"divider-chevron\", \"chevron\", \"rule\", or false when the words carry it",
+  implication: "the gutter mark joining evidence to meaning, beside an exhibit: true or \"divider-chevron\", \"chevron\", \"rule\", \"arrow\", or false when the words carry it",
   items: "the entries on an agenda or takeaways page",
   active: "which agenda entry the deck is on",
   summary: "a section's detail on the contents page (the divider itself carries no paragraph)",
   role: "semantic page role, including executive-summary",
-  evidenceStatus: "evidence qualifier in the shared subtitle band",
+  evidenceStatus: "a qualifier on the evidence (Preliminary, Illustrative), drawn as the page's badge (`tag`)",
   number: "a section divider's number",
   contents: "the deck's sections, listed down a divider with this one banded",
   contentsActive: "which of those sections the divider opens",
@@ -107,9 +107,8 @@ export const SLIDE_KEYS = Object.freeze({
   notes: "the speaker notes, which print in the file and never on the page",
   hidden: "true keeps the slide in the file but out of the slide show (PowerPoint's Hide Slide); it is still rendered and reviewed. An imported hidden slide carries it",
   // the rest
-  subject: "the declared player this page is about, drawn in the accent wherever its charts plot it; the compile writes it from `deck.conventions` (its section's subject, else the deck's) where the page names none",
+  serves: "an authoring note: which of the deck's ranked criteria this page answers; kept in the file, never drawn",
   sourceSlide: "on a revision's section or agenda page, the imported slide it stands for (a typed page keeps its own in `pageType`); never drawn",
-  serves: "which ranked criteria this page answers",
   pageType: "the page type and choices the page was compiled from (author-deck.mjs); the build checks the structure still matches",
   tone: "the page's ground: dark (the house's own dark) or primary (a field of its primary) on an analytical page, light to keep it on the light page in a dark deck; on a statement dark, light or primary, on takeaways dark or light",
   accent: "an accent phrase inside a statement",
@@ -215,6 +214,9 @@ export function composeSlide(slide, index, baseDir, fill = "balanced", elements 
 function composePage(slide, index, baseDir, fill = "balanced", elements = 1, recent = [], recentStyles = [], deck = {}) {
   const id = slide.id || `s${String(index + 1).padStart(2, "0")}`;
   assertKnownSlideKeys(slide, id);
+  // Any other value read as the default, without a word, on every page that reads the key.
+  if (slide.pointsAlign !== undefined && !["top", "middle"].includes(slide.pointsAlign))
+    throw new Error(`${id}: \`pointsAlign\` is "top" or "middle"; it was given ${JSON.stringify(slide.pointsAlign)}`);
   if (slide.kind === "reference") return referencePlan(slide, baseDir);
   // `deck`: what the deck holds across its pages - its conventions and the players they name (conventions.mjs).
   const ctx = { id, baseDir, fill, conventions: deck.conventions ?? null, players: deck.players ?? null };
@@ -253,7 +255,12 @@ const placesItem = (items, match) => items.some((item) => item && (match(String(
 
 /** The passes after the first three, with the standfirst read off first; returns the slide they produce and the slide they started from. */
 function analyticalPasses(slide, id, ctx) {
-  if (slide.evidenceStatus) slide = { ...slide, subtitle: [slide.evidenceStatus, slide.subtitle].filter(Boolean).join(" · ") };
+  // A qualifier on the evidence is a badge, not a phrase joined to the subtitle with a middle dot (SKILL.md: two facts are
+  // never joined by punctuation inside a line): it is drawn as the page's `tag`.
+  if (slide.evidenceStatus) {
+    if (slide.tag && slide.tag !== slide.evidenceStatus) throw new Error(`${id}: \`evidenceStatus\` is drawn as the page's badge, and \`tag\` sets one too - keep one`);
+    slide = { ...slide, tag: slide.evidenceStatus };
+  }
   // The journal sets the finding as the standfirst under the title, where a
   // reader of a data briefing looks for it, instead of closing the page on it.
   // It is still the page's takeaway, so it keeps a takeaway's role and counts

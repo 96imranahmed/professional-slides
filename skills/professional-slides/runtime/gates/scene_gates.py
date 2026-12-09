@@ -527,8 +527,8 @@ def gate_area_baseline(slide_no, slide, findings):
 
     An area encodes each value as the area between it and the baseline, so a
     fill drawn down to a floor near the series' low makes a doubling look like
-    a five-fold rise: the BA retest's jet fuel line was filled to about USD 1.45
-    a gallon and its low-cost share to about 29%. The chart renderers fill from
+    a five-fold rise: a price line was filled to a floor near its low and a
+    share line to about 29%. The chart renderers fill from
     zero or not at all (chart-line.mjs, charts-extra.mjs); this reads the scene
     they drew, so a fill from any other floor - a new renderer's, a hand-drawn
     one - is refused wherever it comes from.
@@ -583,3 +583,87 @@ def gate_heading_wraps(slide_no, slide, findings):
         findings.append(finding(slide_no, "HEADING_WRAPS", text[:90], "one line", repair))
 
 
+def _parallel_rows(slide, roles):
+    """Text nodes of these roles that stand side by side as one row: the same top, the same width, the same type, each in a
+    column of its own. Each row is ordered left to right and carries its measured lines."""
+    rows = {}
+    for node in text_nodes(slide):
+        lines = layout_of(node).get("lines")
+        if node.get("role") not in roles or not isinstance(lines, list) or not lines:
+            continue
+        frame = node.get("frame") or {}
+        key = (node.get("role"), round(float(frame.get("y") or 0)), round(float(frame.get("width") or 0) / 4), font_size(node))
+        rows.setdefault(key, []).append(node)
+    for row in rows.values():
+        xs = {round(float((n.get("frame") or {}).get("x") or 0)) for n in row}
+        if len(row) >= 2 and len(xs) == len(row):
+            yield sorted(row, key=lambda n: float((n.get("frame") or {}).get("x") or 0))
+
+
+def gate_parallel_leads(slide_no, slide, findings):
+    """PARALLEL_LEADS_UNEVEN. Columns side by side under one band are parallel: their leads set on as many lines as each
+    other, so each column's body starts on the same line as its neighbours'. A summary set one lead
+    on one line beside two leads of two, and the first column's words stood a line clear of their
+    heading. Caught here, at authoring, the repair is a few words; the finding names the line each lead must fit."""
+    for ordered in _parallel_rows(slide, {"section-heading"}):
+        counts = [len(layout_of(n)["lines"]) for n in ordered]
+        if len(set(counts)) == 1:
+            continue
+        target = min(counts)
+        # What one line of these leads holds: the first line of the shortest lead that wraps.
+        holds = min(len(layout_of(n)["lines"][0]) for n in ordered if len(layout_of(n)["lines"]) > target) if target == 1 else None
+        long = [f"\"{source_text(n)}\" ({len(layout_of(n)['lines'])} lines)" for n in ordered if len(layout_of(n)["lines"]) > target]
+        said = ", ".join(str(c) for c in counts)
+        fit = (f" One line of these columns holds about {holds} characters: cut {'; '.join(long)} to that, so every lead is one line."
+               if holds else f" Cut {'; '.join(long)} to {target} lines, or let each lead run to the same count.")
+        findings.append(finding(slide_no, "PARALLEL_LEADS_UNEVEN", f"leads on {said} lines", "the same lines in every column",
+                                f"The leads of {len(ordered)} parallel columns set on {said} lines, so the bodies under them start out of step.{fit}"))
+
+
+def gate_parallel_bodies(slide_no, slide, findings):
+    """PARALLEL_BODIES_UNEVEN. The words on a row of cards end on the same line: a card a line short is a box with a
+    stripe of empty tint. Open columns of prose may end a line apart - a ragged foot of one line is how set prose ends, and
+    evening it would pad sentences - but not two: 4, 2 and 3 lines under three parallel leads is a row with a hole in it.
+    The repair is a few words a column, so the finding says the line count the row keeps and roughly how many characters
+    each column is over or under it."""
+    for ordered in _parallel_rows(slide, {"paragraph", "card-text"}):
+        counts = [len(layout_of(n)["lines"]) for n in ordered]
+        allowed = 0 if ordered[0].get("role") == "card-text" else 1
+        if max(counts) - min(counts) <= allowed:
+            continue
+        # The count most of the row already has; where none leads, the middle one, so no column pads or cuts by much.
+        ranked = sorted(counts)
+        commonest = max(set(counts), key=lambda c: (counts.count(c), -abs(c - ranked[len(ranked) // 2])))
+        target = commonest if counts.count(commonest) > 1 else ranked[len(ranked) // 2]
+        per_line = max(len(line) for n in ordered for line in layout_of(n)["lines"])
+        moves = []
+        for n, c in zip(ordered, counts):
+            if c == target:
+                continue
+            text = source_text(n)
+            words = " ".join(text.split()[:6])
+            if c > target:
+                over = len(layout_of(n)["lines"][-1]) + (c - target - 1) * per_line
+                moves.append(f"cut about {over} characters from \"{words}...\" ({c} line{'s' if c != 1 else ''})")
+            else:
+                under = per_line - len(layout_of(n)["lines"][-1]) + (target - c - 1) * per_line + 1
+                moves.append(f"lengthen \"{words}...\" by at least {under} characters ({c} line{'s' if c != 1 else ''}), or cut the others")
+        said = ", ".join(str(c) for c in counts)
+        findings.append(finding(slide_no, "PARALLEL_BODIES_UNEVEN", f"bodies on {said} lines", f"{target} lines in every column",
+                                f"The {len(ordered)} parallel columns end on {said} lines; set each to {target}: {'; '.join(moves)}."))
+
+
+def gate_stray_word(slide_no, slide, findings):
+    """STRAY_WORD. A title or a column's lead that wraps to leave one word on its last line: "Close the service gap and
+    defend four / flanks". The stranded word reads as a label of its own, and the line above it says the rest. A short
+    label broken where it must ("Chief operating / officer") is not a lead and is not read here."""
+    for node in text_nodes(slide):
+        if node.get("role") not in {"action-title", "section-heading"}:
+            continue
+        lines = layout_of(node).get("lines")
+        if not isinstance(lines, list) or len(lines) < 2 or len(lines[-1].split()) != 1 or len(source_text(node).split()) < 4:
+            continue
+        text = source_text(node)
+        findings.append(finding(slide_no, "STRAY_WORD", f"\"{lines[-1].strip()}\" alone on line {len(lines)}", "two words or more on a last line",
+                                f"\"{text}\" leaves \"{lines[-1].strip()}\" alone on its last line. Cut a word or two so it sets on "
+                                f"{len(lines) - 1} line{'s' if len(lines) > 2 else ''}, or recast it so the last line carries a phrase."))

@@ -14,6 +14,7 @@ import { measureText } from "./text-layout.mjs";
 import { SCALAR_FIGURE } from "./value-format.mjs";
 import { textStyle as baseTextStyle } from "./text-style.mjs";
 import { contrastRatio } from "./color.mjs";
+import { markerSize, numberMarker } from "./marks.mjs";
 
 const CHANGE_ANNOTATION_STYLES = Object.freeze(["arrow", "bracket", "construction", "interval-label", "end-bubble"]);
 const EVIDENCE_ANNOTATION_TREATMENTS = Object.freeze(["callout", "orthogonal-dot", "speech"]);
@@ -24,6 +25,9 @@ export const evidenceTreatment = (annotation) => (!annotation?.treatment || anno
 // readable instead of tucking under the annotation surface.
 export const EVIDENCE_CALLOUT_BAND = 88;
 const CHANGE_ANNOTATION_BAND = 84;
+// A bracket's span stands this far above the highest mark it spans, and its drops never shorter than the minimum.
+const BRACKET_DROP = 16;
+const MIN_BRACKET_DROP = 8;
 const ANNOTATION_RAIL_BAND = 52;
 const annotationRailLineHeight = () => measureText("0",1000,{fontSize:tokenValue(token("type.chartAnnotation"))}).height;
 const annotationRailBand = () => Math.max(ANNOTATION_RAIL_BAND,annotationRailLineHeight()+tokenValue(token("space.4"))*2);
@@ -62,7 +66,9 @@ const ENDPOINT_DIAMETER = 8;
 // the accent with no box at all, its leader a hairline (`plain`); a white bubble whose accent tail points at its mark
 // (`bubble`); a pill holding one value, +12% or 2.3x (`pill`); and a figure set large with its line under it (`figure`).
 // Every one is placed as a callout is - in the plot's open space beside its mark, the band only where the plot has none.
-export const CALLOUT_STYLES = Object.freeze(["box", "tint", "plain", "bubble", "pill", "figure"]);
+// A key (`key`): the numbered disc of the point beside or under the chart that reads this mark, set on the mark - the
+// page keys its points to the marks they explain, and the reader matches the disc on the chart to the one in the list.
+export const CALLOUT_STYLES = Object.freeze(["box", "tint", "plain", "bubble", "pill", "figure", "key"]);
 const styleOf = (annotation) => annotation?.style ?? "box";
 const ACCENT = token("color.accent");
 const FIGURE_TYPE = token("type.heading");
@@ -297,6 +303,10 @@ function styleLayout(annotation) {
     const text = measureText(annotation.text, EVIDENCE_BOX_WIDTH - 4, annotationFace());
     return { text, width: Math.ceil(text.width) + 4, height: Math.ceil(text.height) + 2 };
   }
+  if (style === "key") {
+    const size = markerSize();
+    return { text: measureText(annotation.text, 100000, annotationFace()), width: size, height: size };
+  }
   if (style === "pill") {
     const text = measureText(annotation.text, 100000, annotationFace());
     return { text, width: Math.ceil(text.width) + 2 * PILL_PAD_X, height: Math.max(20, Math.ceil(text.height) + 8) };
@@ -321,6 +331,10 @@ function evidenceBoxSize(annotation) {
 
 function assertEvidenceTextFits(annotation) {
   const style = styleOf(annotation);
+  if (style === "key") {
+    if (!/^(?:\d{1,2}|[A-Z])$/.test(annotation.text.trim())) throw new Error(`Chart evidence annotation for ${annotation.category} is a key, the number (or letter) of the point that reads its mark; "${annotation.text}" is a note: give it \`style: "box"\` or "plain"`);
+    return;
+  }
   if (style === "pill") {
     const { text, width } = styleLayout(annotation);
     if (text.lines?.length > 1 || width > PILL_MAX_WIDTH) throw new Error(`Chart evidence annotation for ${annotation.category} is a pill, which holds one value - "+12%", "2.3x", "No. 1" - in one short line; "${annotation.text}" is a note: give it \`style: "box"\` or "plain"`);
@@ -599,8 +613,12 @@ function openPlacementSearch({ annotation, index, target: mark, bounds, obstacle
   const body = own.length ? { x: Math.min(...own.map((n) => n.frame.x)), y: Math.min(...own.map((n) => n.frame.y)), right: Math.max(...own.map((n) => n.frame.x + n.frame.width)), bottom: Math.max(...own.map((n) => n.frame.y + n.frame.height)) } : null;
   // Only the underside, and only its middle: a dot on a column's side or corner leads the reader to the gap between two
   // bars (leaderTarget), so a box beside a mark still points at its value end.
+  // A column keyed by its category stands on its baseline, and its underside is that baseline unless the column hangs
+  // below it (its value end is its foot): a box under a positive column pointed at the zero line. A "Pre-Covid
+  // peak" note on 2018's column hung under the axis among the Covid losses, its leader on the column's foot.
+  const undersideIsEnd = !keyed.length || Math.abs(mark.y - (body?.bottom ?? mark.y)) <= 1;
   const endFor = (frame) => {
-    if (!body || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
+    if (!body || !undersideIsEnd || frame.y < body.bottom + OPEN_LEADER_MIN) return valueEnd;
     const inset = (body.right - body.x) * 0.2, x = Math.max(body.x + inset, Math.min(body.right - inset, Math.max(frame.x + 10, Math.min(frame.x + frame.width - 10, (body.x + body.right) / 2))));
     return x >= frame.x + 10 && x <= frame.x + frame.width - 10 ? { x, y: body.bottom } : valueEnd;
   };
@@ -882,6 +900,11 @@ function styledNodes(id, placement, data) {
     return [...leaderNodes(id, index, leader, color, HAIRLINE, data),
       text("annotation-text", { x: frame.x + 2, y: frame.y + 1, width: frame.width - 4, height: layout.text.height }, layout.text, color, true, leader && leader.x1 <= frame.x + 1 ? "left" : leader && leader.x1 >= frame.x + frame.width - 1 ? "right" : "center")];
   }
+  if (style === "key") {
+    // The disc the point's own list draws, so the two are read as one number.
+    return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data)),
+      ...numberMarker({ id: stableId(id, "annotation-key", index), role: "annotation-surface", labelRole: "annotation-text", x: frame.x, y: frame.y, size: frame.width, number: annotation.text.trim(), data })];
+  }
   if (style === "pill") {
     const ink = onFill(ACCENT);
     return [...(near ? [] : leaderNodes(id, index, leader, SECONDARY, HAIRLINE, data)),
@@ -1000,8 +1023,7 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
   annotations.forEach(assertEvidenceTextFits);
   // The labels of the rules and bands drawn over the marks are labels like any other: a callout is placed clear of them on
   // every path, not only in the open space. They arrive with the guides, which the box beside its mark and the one over it
-  // never read: on the BA retest hw02's "Largest one-year rise" box was set over the event label "Domestic band and band C
-  // added" and hid the top of its first line.
+  // never read: a "Largest one-year rise" box was set over an event label and hid the top of its first line.
   const guideLabels = guides.filter((node) => GUIDE_LABEL_ROLES.has(node.role));
   const collisionObstacles = annotationObstacleFrames([...obstacles, ...guideLabels], new Set([...COLLISION_ROLES, ...GUIDE_LABEL_ROLES]));
   const besideObstacles = annotationObstacleFrames([...obstacles, ...guideLabels], BESIDE_ROLES);
@@ -1037,7 +1059,7 @@ export function renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles
     // plot's open space with a longer leader; never inside a mark that the band
     // would have left clear.
     // A pill or a figure is set on its mark first, as a value label is.
-    const onMark = ["pill", "figure"].includes(styleOf(annotation)) ? [() => adjacentPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops })] : [];
+    const onMark = ["pill", "figure", "key"].includes(styleOf(annotation)) ? [() => adjacentPlacement({ ...context, bounds: plot, obstacles: openObstacles, leaderStops })] : [];
     const chain = annotation._placement === "plot" ? [...onMark, nearest]
       : RELEASED_PLACEMENTS.has(annotation._placement)
       ? [...onMark, nearest, inside]
@@ -1377,8 +1399,8 @@ export function renderChangeAnnotations({ id, plot, props, pointMap, obstacles =
   // The band the chart frame already held back above the plot for these
   // annotations; an arrow may climb into it rather than overlap the marks.
   const changeBand = chartAnnotationBands(props).top;
-  // On a chart of several series, a change over one series is drawn in that series' colour, as the legend keys it: the BA
-  // deck's capacity page set BA's -4.3% and IAG's +4.0% as two navy bubbles over the same years, and neither said whose.
+  // On a chart of several series, a change over one series is drawn in that series' colour, as the legend keys it: a
+  // capacity page set one series' -4.3% and another's +4.0% as two navy bubbles over the same years, and neither said whose.
   const swatches = obstacles.filter((node) => node.role === "legend-swatch" && node.data?.categoryKey !== undefined);
   const seriesColor = (annotation) => {
     const name = annotation.start?.series;
@@ -1467,8 +1489,15 @@ export function renderChangeAnnotations({ id, plot, props, pointMap, obstacles =
       .filter(point => point.x >= leftX && point.x <= rightX)
       .map(point => point.changeY ?? point.y));
     const compact = annotation.compact === true;
-    const bracketY = evidenceBand ? plot.y - evidenceBand - (compact ? 18 : 34) : Math.max(plot.y - (compact ? 18 : 34), intervalTop - (compact ? 18 : 34));
-    const frame = compact ? compactLabelFrame(annotation.text, (leftX + rightX) / 2, bracketY - 10, plot) : labelFrame(annotation.text, (leftX + rightX) / 2, bracketY - 24, plot);
+    // The span runs a short drop above the highest mark it spans, and its bubble sits on the span, the line running
+    // into it from either side: a bubble floating over the span reads as a second label, and a span set at a fixed
+    // height under the plot's top could fall below a tall bar's mark and send that end's drop up rather than down.
+    // Compact or full, the span stands the one drop above its marks: the compact bubble sits on top of its span rather
+    // than across it, so it asks no more room under the span than the full one does, and lifted further it read as the
+    // louder of the two.
+    const lift = BRACKET_DROP;
+    const bracketY = Math.min(evidenceBand ? plot.y - evidenceBand - lift : intervalTop - lift, Math.min(start.y, end.y) - MIN_BRACKET_DROP);
+    const frame = compact ? compactLabelFrame(annotation.text, (leftX + rightX) / 2, bracketY - 10, plot) : labelFrame(annotation.text, (leftX + rightX) / 2, bracketY, plot);
     nodes.push(line(id, index, "span", leftX, bracketY, rightX, bracketY, false, style, color));
     nodes.push(line(id, index, "start-drop", start.x, bracketY, start.x, start.y, false, style, color));
     nodes.push(line(id, index, "end-drop", end.x, bracketY, end.x, end.y, style === "construction", style, color));

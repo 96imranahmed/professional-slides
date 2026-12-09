@@ -61,11 +61,11 @@ import {planDeck} from './skills/professional-slides/runtime/planner.mjs';
 const points=['The first finding establishes the premise.','The second finding explains its consequence.'];
 const page=composeSlide({title:'Two findings support the decision',layout:'text',points},0);
 const list=page.items.find(i=>i.component==='bullet-list');
-// The list is as tall as its points; the page's body sets it, a group of one, in the middle of the body.
+// The list is as tall as its points; the page's body sets it on the top line, under the title, as every page's.
 assert.equal(list.size.height,'hug');
 const slide=planDeck(toDeckPlan({schema:'professional-slides.deck/v3',id:'t',slides:[{id:'s',title:'Two findings support the decision',layout:'text',points}]})).deck.slides[0];
 const drawn=slide.componentInstances.find(i=>i.component==='bullet-list').frame, body=slide.contentFrame;
-assert.ok(Math.abs((drawn.y-body.y)-((body.y+body.height)-(drawn.y+drawn.height)))<3,'a sparse sole list is centred in the body');
+assert.ok(Math.abs(drawn.y-body.y)<3,'a sparse sole list starts on the body\'s top line');
 assert.deepEqual(list.props.items,points);
 const shared=composeSlide({title:'Two findings support the decision',layout:'text',points,paragraphs:['An authored qualification remains alongside the findings.']},0);
 assert.equal(shared.items.find(i=>i.component==='bullet-list').size.height,'hug');
@@ -237,7 +237,7 @@ const gap=composeSlide({title:'Schools beat their peers by 10 points',exhibit:{t
 assert.deepEqual(find(gap.items,i=>i.component==='chart.column').props.changeAnnotations.map(a=>a.text),['+10 pp','+10 pp']);
 const rank=composeSlide({title:'T',exhibit:{type:'chart.bar',heading:'Share',unit:'%',categories:['A','B','C','D'],series:[{name:'s',values:[1,2,3,4]}]}},0);
 assert.equal(find(rank.items,i=>i.component==='chart.bar').props.changeAnnotations,undefined);
-assert.equal(nodes.find(n=>n.role==='chart-unit').text,'$B');
+assert.equal((nodes.find(n=>n.role==='chart-unit')?.text ?? nodes.find(n=>(n.runs||[]).some(r=>r.muted)).runs.find(r=>r.muted).text).trim(),'$B');
 // Range chart: floating bars with both ends labelled; native spec carries low/high.
 const range=REGISTRY.get('chart.range').render({id:'r',frame:{x:0,y:0,width:700,height:400},props:{categories:['A','B'],low:[300,350],high:[380,460]}}).nodes;
 assert.equal(range.filter(n=>n.role==='chart-mark').length,2);

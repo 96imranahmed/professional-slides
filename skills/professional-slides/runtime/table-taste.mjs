@@ -1,5 +1,5 @@
 // Taste for tables, as a pass the build runs on every compiled page. A table whose column holds one figure a row - the
-// raised amounts, the multiples, the shares the rows are compared on - read as a column of plain text on the Retell
+// raised amounts, the multiples, the shares the rows are compared on - read as a column of plain text on an investor
 // investor deck: forty-odd figures across its competitor tables, not one of them in a bubble or a bar, because nothing
 // in the flow asked for one. drawing.md says a column of one kind of figure sits in matching bubbles and a column of
 // amounts takes bars; this pass says so on the page where it is not done (`TABLE_FIGURES_PLAIN`, advised).

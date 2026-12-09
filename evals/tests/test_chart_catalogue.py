@@ -132,6 +132,9 @@ function candidates(sample){
     intervals:(sample.series||[]).slice(0,1).map(s=>[{low:s.values.map(v=>v-1),high:s.values.map(v=>v+1),label:'Range'}]),
     valueBreak:cut?[cut]:[],
     categoryBreaks:[[first]],
+    // Columns over dates set where they fall (chart-categorical.mjs): the samples' categories are not dates, so there is
+    // nothing to move here; test_axis_breaks draws it over uneven dates.
+    timeSpaced:[],
     groupBrackets:[[{categories:[first,second]}]],
     valueLabels:[[{category:first,ring:true}],...series.map(s=>[{category:first,series:s,ring:true}])],
     segmentGrowth:[{from:first,to:last}],

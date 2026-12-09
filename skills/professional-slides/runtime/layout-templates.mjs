@@ -33,7 +33,8 @@ export const SLOTS = Object.freeze({
   exhibit: "exhibit", points: "points", paragraphs: "paragraphs", kpi: "kpi", insight: "insight",
   metrics: "metrics", callout: "callout", takeaway: "soWhat", photo: "photo", picture: "pictures", implication: "implication",
 });
-const ALIGN = Object.freeze({ start: "start", center: "center", end: "end", "space-between": "distribute" });
+// `middle`: the blocks open their gaps as far as the page's loosest and sit as one group in the middle (core.mjs `spread-center`).
+const ALIGN = Object.freeze({ start: "start", center: "center", middle: "spread-center", end: "end", "space-between": "distribute" });
 export const isSlot = (name) => name in SLOTS || /^exhibit-[2-9]$/.test(name);
 
 /**

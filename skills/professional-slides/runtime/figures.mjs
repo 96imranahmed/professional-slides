@@ -71,7 +71,7 @@ const listCeiling = (layout, rowsOf = (L) => L.rows.length) => (frame, props) =>
 // Each figure and its sentence are one group, and the rows are the groups: the figures are set right-aligned in a
 // column as wide as the widest of them, so every figure ends the same small step (`space.4`) before its sentence and
 // the step inside a row stays under the gap between rows (`space.5` at least). Left-aligned in a column sized to the
-// widest, a short figure floated: the Retell deck's "30+" and "22" stood 88px and 116px off their sentences while
+// widest, a short figure floated: a sales deck's "30+" and "22" stood 88px and 116px off their sentences while
 // "4,000+" stood 24px off its own, and on a page with a picture to the left the short figures read as belonging to
 // the picture (FIGURE_ADRIFT, gates/scene_gates.py).
 function normalizeStats(props) {
@@ -201,12 +201,20 @@ export function flowLayout(frame, props) {
       const title = set("body", node.label, inner, { bold: true });
       const body = node.text ? set("body", node.text, inner) : null;
       if (title.lines.length > 3) throw new Error(`Flow step "${node.label}" is too long to label; shorten it`);
-      return { node, title, body, height: title.height + (body ? v("space.1") + body.height : 0) + 2 * v("space.3") };
+      const content = title.height + (body ? v("space.1") + body.height : 0) + 2 * v("space.3");
+      return { node, title, body, content, height: content };
     });
-    const height = measured.reduce((s, m) => s + m.height, 0) + rowGap * (measured.length - 1);
-    tallest = Math.max(tallest, height);
-    measured.forEach((m) => boxes.set(m.node.id, { ...m, column: c }));
     columns[c] = measured;
+  });
+  // Steps are peers, one box each: every step takes the tallest step's height, so a step whose copy runs a line longer
+  // does not stand taller than the rest. Where the deepest column cannot hold that many full-height steps, each keeps
+  // its own height.
+  const step = Math.max(...columns.flat().map((m) => m.content));
+  const even = Math.max(...columns.map((col) => col.length * step + rowGap * (col.length - 1)));
+  if (!Number.isFinite(frame.height) || even <= frame.height) columns.flat().forEach((m) => { m.height = step; });
+  columns.forEach((col, c) => {
+    tallest = Math.max(tallest, col.reduce((s, m) => s + m.height, 0) + rowGap * (col.length - 1));
+    col.forEach((m) => boxes.set(m.node.id, { ...m, column: c }));
   });
   // The steps and the gaps between them grow together to fill the frame's
   // height, up to FLOW_STEP_GROWTH and FLOW_GAP_GROWTH: the deepest column
@@ -220,6 +228,13 @@ export function flowLayout(frame, props) {
   const grown = columns.map((col) => col.map((m) => m.height * scale));
   const height = Math.max(tallest, ...grown.map((hs) => hs.reduce((s, h) => s + h, 0) + gap * (hs.length - 1)));
   return { nodes, edges, columns, boxes, colWidth, colGap, rowGap, gap, scale, inner, natural: tallest, height: Math.min(height, Math.max(tallest, room)) };
+}
+
+// How tall a flow grows legibly: its deepest column at the full step and gap growth. Offered more, the flow stops
+// there and the frame's spare height is the page's to place, not a band of air under the steps.
+function flowCeiling(frame, props) {
+  const L = flowLayout({ ...frame, height: Infinity }, props);
+  return Math.max(L.natural, ...L.columns.map((col) => col.reduce((s, m) => s + m.height * FLOW_STEP_GROWTH, 0) + L.rowGap * FLOW_GAP_GROWTH * (col.length - 1)));
 }
 
 /**
@@ -287,7 +302,7 @@ export function flowNodes({ id, frame, props }) {
       const ink = m.node.tone === "muted" ? INK : WHITE;
       out.push(fillRect(stableId(id, "step", m.node.id), "flow-step", box, tone, { radius: "radius.small" }));
       // The copy centres in a step that grew.
-      const top = y + v("space.3") + (h - m.height) / 2;
+      const top = y + v("space.3") + (h - m.content) / 2;
       out.push(put(stableId(id, "label", m.node.id), "flow-step-label", { x: x + v("space.3"), y: top, width: L.inner }, m.title, ink, "center"));
       if (m.body) out.push(put(stableId(id, "text", m.node.id), "flow-step-text", { x: x + v("space.3"), y: top + m.title.height + v("space.1"), width: L.inner }, m.body, ink, "center"));
       y += h + L.gap;
@@ -1115,7 +1130,7 @@ export function capsulesNodes({ id, frame, props }) {
   const h = Math.max(L.height, frame.height * 0.92), y0 = frame.y + (frame.height - h) / 2;
   L.measured.forEach((m, i) => {
     // Pillars in the palette's mid colour, every one alike - they are parallel - with type in whichever of white and the ink
-    // reads on it: alternating the primary and the accent set four near-black pillars on the Spacebar and BA decks.
+    // reads on it: alternating the primary and the accent set four near-black pillars on two decks.
     const x = x0 + i * (L.width + L.gap), cid = stableId(id, "capsule", i), fill = MID, type = onFill(MID);
     out.push(fillRect(stableId(cid, "body"), "capsule-body", { x, y: y0, width: L.width, height: h }, fill, { radius: "radius.round" }));
     out.push(...numberMarker({ id: stableId(cid, "number"), role: "capsule-number", x: x + (L.width - L.disc) / 2, y: y0 + v("space.5"), size: L.disc, number: i + 1, reverse: false }));
@@ -1138,12 +1153,26 @@ export function capsulesNodes({ id, frame, props }) {
 // an optional icon and an optional gauge - the dense "by the numbers" page a
 // strong report runs. Every tile is one fact; a tile with two numbers in it
 // is two tiles.
+// A figure that is itself a share or a score: the whole value a percentage (47%, ~60%), or a part over a whole no
+// larger than it (4.8/5, 9 out of 10, 3 in 4). A signed change (+12%), a date (3/4/2025), a schedule (24/7) or a
+// count that carries a percentage somewhere in its words is not one.
+const SHARE_FIGURE = /^[~≈<>]?\s*\d+(?:[.,]\d+)?\s*%$/;
+const PART_OF_WHOLE = /^(\d+(?:\.\d+)?)\s*(?:\/|\bout of\b|\bof\b|\bin\b)\s*(\d+(?:\.\d+)?)$/i;
+const statesShare = (value) => {
+  const said = String(value).trim();
+  if (SHARE_FIGURE.test(said)) return true;
+  const part = PART_OF_WHOLE.exec(said);
+  return Boolean(part) && Number(part[1]) <= Number(part[2]) && Number(part[2]) > 0;
+};
 function normalizeFacts(props) {
   return between(props.items, 3, 9, "A fact grid").map((item, i) => {
     if (!clean(item?.value) || !clean(item?.label)) throw new Error(`Fact ${i + 1} needs a value and a label`);
     if (String(item.value).length > 10) throw new Error(`Fact ${i + 1}: "${item.value}" is too long for a figure; keep it to ten characters`);
     const gauge = item.gauge === undefined ? null : Number(item.gauge);
     if (gauge !== null && !(gauge >= 0 && gauge <= 1)) throw new Error(`Fact ${i + 1}: a gauge is a fraction from 0 to 1`);
+    // A gauge draws a share the figure does not state - 32.5m passengers in a terminal built for 45m. Under a figure
+    // that is itself the share or the score (47%, 4.8/5, 9 out of 10) it draws the same number twice, as a bar.
+    if (gauge !== null && statesShare(item.value)) throw new Error(`Fact ${i + 1}: "${item.value}" already states its share, so a gauge under it draws the figure again - drop \`gauge\`, or keep it where the figure is a count and the gauge its share of a capacity`);
     return { value: clean(item.value), label: clean(item.label), text: clean(item.text), icon: item.icon ?? null, gauge };
   });
 }
@@ -1246,12 +1275,16 @@ export function factGridNodes({ id, frame, props }) {
   let y = frame.y;
   for (let r = 0; r < L.rows; r++) {
     const h = L.rowHeights[r] * stretch;
-    L.tiles.slice(r * L.columns, (r + 1) * L.columns).forEach((t, c) => {
+    const row = L.tiles.slice(r * L.columns, (r + 1) * L.columns);
+    // The tiles of a row are peers read across: their copy centres as one block, on the row's tallest, so every figure
+    // in the row sits on one line rather than a figure with a two-line label riding higher than its neighbour's.
+    const block = Math.max(...row.map((t) => t.height));
+    row.forEach((t, c) => {
       const x = frame.x + c * (L.width + L.gap), tid = stableId(id, "fact", r * L.columns + c);
       out.push(fillRect(stableId(tid, "tile"), "fact-tile", { x, y, width: L.width, height: h }, surface, { radius: "radius.small" }));
-      // `t.height` counts the gauge's band, which stays on the foot, so the
+      // `block` counts the gauges' band, which stays on the foot, so the
       // copy centres in what is above it by the same half of the growth.
-      let ty = y + L.pad + Math.max(0, h - t.height) / 2;
+      let ty = y + L.pad + Math.max(0, h - block) / 2;
       if (t.item.icon) { out.push(...iconMarker({ id: stableId(tid, "icon"), role: "fact-icon", x: x + L.pad, y: ty, size: 28, icon: t.item.icon, tone: dark ? "inverse" : "accent" })); ty += 28 + v("space.2"); }
       out.push(put(stableId(tid, "value"), "fact-value", { x: x + L.pad, y: ty, width: L.inner }, t.value, valueColor));
       ty += t.value.height + v("space.1");
@@ -1638,7 +1671,7 @@ const SAMPLES = {
   "arrow-rows": { items: [{ label: "(Insert scenario 1)", text: "(Insert what follows)" }, { label: "(Insert scenario 2)", text: "(Insert what follows)" }] },
   "agenda-rows": { items: [{ topic: "(Insert topic 1)", text: "(Insert what it covers)" }, { topic: "(Insert topic 2)", text: "(Insert what it covers)" }, { topic: "(Insert topic 3)", text: "(Insert what it covers)" }] },
   capsules: { items: [{ title: "(Insert priority 1)", text: "(Insert what it means)" }, { title: "(Insert priority 2)", text: "(Insert what it means)" }, { title: "(Insert priority 3)", text: "(Insert what it means)" }] },
-  "fact-grid": { items: [{ value: "63m", label: "(Insert what it counts)" }, { value: "1,200+", label: "(Insert what it counts)" }, { value: "47%", label: "(Insert what share it measures)", gauge: 0.47 }], columns: 3 },
+  "fact-grid": { items: [{ value: "63m", label: "(Insert what it counts)" }, { value: "1,200+", label: "(Insert what it counts)" }, { value: "38m", label: "(Insert what it counts, against its capacity)", gauge: 0.73 }], columns: 3 },
   "zone-matrix": { xAxis: { label: "(Insert axis)" }, yAxis: { label: "(Insert axis)" }, points: [{ label: "(Insert item)", x: 0.3, y: 0.7 }, { label: "(Insert item)", x: 0.8, y: 0.8 }] },
   "device-frame": { device: "laptop", image: { alt: "(Insert what the screenshot shows)" } },
   worksheet: { fields: [{ label: "(Insert field)", prompt: "(Insert the question it answers)", span: 3 }, { label: "(Insert field)", prompt: "(Insert the question)" }, { label: "(Insert field)", prompt: "(Insert the question)" }] },
@@ -1696,7 +1729,7 @@ const RENDER = {
 };
 
 // The figures that say how far they grow in a frame taller than their content (core.mjs ceilingOf).
-const CEILING = { "fact-grid": factGridCeiling, "agenda-rows": agendaRowsCeiling, "icon-rows": listCeiling(iconRowsLayout), "arrow-rows": listCeiling(arrowRowsLayout), pictogram: listCeiling(pictogramLayout),
+const CEILING = { flow: flowCeiling, "fact-grid": factGridCeiling, "agenda-rows": agendaRowsCeiling, "icon-rows": listCeiling(iconRowsLayout), "arrow-rows": listCeiling(arrowRowsLayout), pictogram: listCeiling(pictogramLayout),
   spectrum: listCeiling(spectrumLayout), "stat-list": listCeiling(statListLayout, (L) => L.perColumn) };
 
 // The figures whose layouts set their words by role (text-roles.mjs) and so report the texts they set.

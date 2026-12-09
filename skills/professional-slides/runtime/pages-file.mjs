@@ -21,8 +21,8 @@
 // file and every part, as their bytes stood when the compile read them. The
 // compile writes it on <id>.deck.json and the build compares it with the
 // files on disk, so a deck.json older than its pages is refused rather than
-// built (on the BA retest a `--check --render` wrote no deck.json and the
-// build read one ten minutes older, reporting five blockers already fixed).
+// built (a `--check --render` that wrote no deck.json left the build to read
+// one ten minutes older, reporting five blockers already fixed).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

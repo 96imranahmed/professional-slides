@@ -13,6 +13,15 @@ import { contrastRatio } from "./color.mjs";
 
 // The contrast a rule, a non-text mark, needs against the surface it is drawn on (WCAG 1.4.11).
 const MARK_CONTRAST = 3;
+
+// The organisation's logo file on its cover, in the slot its wordmark takes: as tall as a heading line and no wider
+// than the wordmark's slot, its own proportions kept.
+const COVER_LOGO = { width: 200, height: 40 };
+function coverLogoImage(id, logo, at, align) {
+  const box = { x: at.x, y: at.y, width: COVER_LOGO.width, height: COVER_LOGO.height };
+  return mediaNode({ id: stableId(id, "logo"), frame: logoFrame(box, logo.width, logo.height, { area: box.width * box.height, align }), props: logo, role: "cover-logo" });
+}
+
 /** The colour a cover's rule takes: the first that reads on the cover's surface. */
 export function coverRuleColor(dark) {
   const surface = tokenValue(dark ? INK : token("color.canvas"));
@@ -92,7 +101,8 @@ function designedCoverNodes(layout, { id, frame, props }) {
     if (subtitle) text("subtitle", subtitle, top + title.height + gap, textStyle(token("type.heading"), secondary, false, "left", "top"));
     if (date) text("date", date, frame.y + frame.height - CHROME.left - date.height, textStyle(token("type.compact"), secondary, true, "left", "top"), FONT, 360);
   }
-  if (props.logo?.trim()) {
+  if (props.logo?.dataUri) nodes.push(coverLogoImage(id, props.logo, { x: frame.x + frame.width - CHROME.right - COVER_LOGO.width, y: frame.y + CHROME.titleTop }, "right"));
+  else if (typeof props.logo === "string" && props.logo.trim()) {
     const logo = measureText(props.logo, 320, { fontFamily: tokenValue(DISPLAY), fontSize: tokenValue(token("type.heading")), bold: true });
     nodes.push(textPrimitive({ id: stableId(id, "logo"), role: "cover-logo", frame: { x: frame.x + frame.width - CHROME.right - 320, y: frame.y + CHROME.titleTop, width: 320, height: logo.height }, text: logo.text, style: { ...textStyle(token("type.heading"), ink, true, "right", "top"), fontFamily: DISPLAY, lineHeight: logo.lineHeight, wrap: false }, data: { textLayout: logo } }));
   }
@@ -575,7 +585,8 @@ function defineCover() {
       // Accent rule above the title: the one graphic element on a text cover, in the first of the house colour, the accent and
       // the reversed white (the ink on a light cover) that reads at 3:1 on the cover - a navy rule on a navy cover is no rule.
       nodes.push(openLine(stableId(id, "accent"), x, y - gap, x + 72, y - gap, "cover-accent", coverRuleColor(dark), token("line.standard")));
-      if (props.logo?.trim()) {
+      if (props.logo?.dataUri) nodes.push(coverLogoImage(id, props.logo, { x, y: frame.y + CHROME.titleTop }, "left"));
+      else if (typeof props.logo === "string" && props.logo.trim()) {
         const logo = measureText(props.logo, 320, { fontFamily: tokenValue(DISPLAY), fontSize: tokenValue(token("type.heading")), bold: true });
         nodes.push(textPrimitive({ id: stableId(id, "logo"), role: "cover-logo", frame: { x, y: frame.y + CHROME.titleTop, width: 320, height: logo.height }, text: logo.text, style: { ...textStyle(token("type.heading"), ink, true, "left", "top"), fontFamily: DISPLAY, lineHeight: logo.lineHeight, wrap: false }, data: { textLayout: logo } }));
       }

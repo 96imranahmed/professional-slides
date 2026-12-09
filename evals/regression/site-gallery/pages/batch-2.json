@@ -1267,20 +1267,17 @@
         {
           "value": "97%",
           "label": "of August tours sold out",
-          "text": "With 9,400 names left on the waiting list",
-          "gauge": 0.97
+          "text": "With 9,400 names left on the waiting list"
         },
         {
           "value": "4.8 / 5",
           "label": "average tour rating",
-          "text": "From 18,300 reviews; the echo chamber scores best",
-          "gauge": 0.96
+          "text": "From 18,300 reviews; the echo chamber scores best"
         },
         {
           "value": "72%",
           "label": "of tickets booked online",
-          "text": "Up from 51% before the lantern app",
-          "gauge": 0.72
+          "text": "Up from 51% before the lantern app"
         },
         {
           "value": "€38",

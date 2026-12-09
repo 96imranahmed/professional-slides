@@ -218,8 +218,8 @@ def column_bands(slide, column_rows):
     on purpose: a column that does not fill its section is centred on the
     exhibit beside it, the house rule the composer follows
     (compose-arrangements.mjs besideRow). Its margins are no hole, and the
-    advice to set it at the top asked for what no page key does: the Spacebar
-    run met it on five pages. A gap inside the group is still read, and a
+    advice to set it at the top asked for what no page key does: one run met
+    it on five pages. A gap inside the group is still read, and a
     chart's plot is not a group: air in it is the chart's size or headroom.
 
     One cell is read with its row rather than as a region of its own: one
@@ -365,7 +365,7 @@ def _flat_share(image):
 def gate_picture_unreadable(slide_no, slide, findings):
     """PICTURE_UNREADABLE. A screenshot drawn too small for its text to be read.
 
-    A photograph is seen, and reads as a thumbnail; a screenshot is read, and its type shrinks with it. The Spacebar deck
+    A photograph is seen, and reads as a thumbnail; a screenshot is read, and its type shrinks with it. One deck
     set six 2,400-pixel app captures in 379 by 114-pixel slots of a picture strip, each drawn at 4% of its own width, its
     labels under a pixel high, and every gate passed it.
     """

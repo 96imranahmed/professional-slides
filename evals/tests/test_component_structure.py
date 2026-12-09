@@ -467,9 +467,11 @@ console.log(JSON.stringify({chart: select(chart), rail: select(rail)}));
         section = result["chart"]
         rail = result["rail"]
         self.assertAlmostEqual(section["heading"]["frame"]["y"], rail["heading"]["frame"]["y"], places=3, msg="both headings sit on the band's top line")
-        self.assertAlmostEqual(section["heading"]["frame"]["y"], section["unit"]["frame"]["y"], delta=2, msg="a ruled heading carries its unit on the heading's line")
-        self.assertGreater(section["unit"]["frame"]["x"], section["heading"]["frame"]["x"], "the unit follows the heading")
-        self.assertLess(section["unit"]["frame"]["y"] + section["unit"]["frame"]["height"], rail["rule"]["frame"]["y"], "the heading band stays above the shared rule")
+        # A ruled heading carries its unit on its own line, as the heading's muted run after it: one text box, so the
+        # pair flows as one line in any font a viewer substitutes.
+        self.assertIsNone(section.get("unit"))
+        self.assertEqual([(r["text"], r.get("muted", False)) for r in section["heading"]["runs"]], [("Q2 2026 year-over-year Search growth,", False), (" %", True)])
+        self.assertLess(section["heading"]["frame"]["y"] + section["heading"]["frame"]["height"], rail["rule"]["frame"]["y"], "the heading band stays above the shared rule")
         self.assertEqual(section["heading"]["style"]["fontSize"], rail["heading"]["style"]["fontSize"])
         self.assertEqual(section["heading"]["style"]["color"], rail["heading"]["style"]["color"])
         self.assertEqual(section["rule"]["frame"]["y"], rail["rule"]["frame"]["y"])

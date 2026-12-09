@@ -101,7 +101,7 @@ const DECK_KEYS = Object.freeze({
   layouts: key("{ <name>: { columns, rows, areas } }", ["object"], "the house's own page grids, written as CSS grid writes one - `columns: \"2fr 1fr 1fr\"`, `rows: \"1fr 1fr\"`, `areas: [\"hero a\", \"hero b\"]` - for a page to take by name (`grid: \"<name>\"`): its content sits in the areas of those names, and on a dashboard each exhibit names its area"),
   // the front matter and the navigation
   cover: key("{ title, subtitle, date, logo, marks, image, layout, tone, notes }", ["object"], "the cover page; where the deck declares `players`, `marks` says which of their logos the cover shows - their names, up to four, in order, or false for none", coverMarksProblem),
-  logo: key("string", ["string"], "the wordmark the cover prints"),
+  logo: key("string | { path, alt }", ["string", "object"], "the presenting organisation's mark on the cover: a wordmark it prints, or its logo file (`{ path, alt }`, a PNG or JPEG beside the pages file) - the reversed one on a dark cover"),
   // Printed on every page, so it is read past on every page: a short name, as strong decks set it. A 55-page deck's six-word
   // line was half its footer's words.
   footer: key("string", ["string"], `the short name printed in the footer beside the page number, ${FOOTER_LINE_WORDS} words at most`,
@@ -144,7 +144,7 @@ export function deckKeyProblems(deck) {
     const entry = DECK_KEYS[name];
     if (!entry) {
       const near = nearest(name, known);
-      problems.push(`\`${name}\` is not a deck-level key${near.length ? ` - did you mean ${near.map((k) => `\`${k}\` (${DECK_KEYS[k].about.split(/[:;.]/)[0]})`).join(" or ")}?` : ""} Nothing reads it, so what it says would be lost: \`node runtime/author-deck.mjs --schema deck\` lists every key \`deck\` takes with its type; a note of your own goes in \`brief\`, or under a key that begins with \`$\``);
+      problems.push(`\`${name}\` is not a deck-level key${near.length ? ` - did you mean ${near.map((k) => `\`${k}\` (${DECK_KEYS[k].about.split(/[:;.]/)[0]})`).join(" or ")}?` : ""} Nothing reads it, so what it says would be lost: \`catalog --type deck\` lists every key \`deck\` takes with its type; a note of your own goes in \`brief\`, or under a key that begins with \`$\``);
       continue;
     }
     if (!entry.accepts.some((kind) => KINDS[kind](value))) { problems.push(`\`${name}\` on \`deck\` is ${entry.type} - ${entry.about}; it was given ${kindOf(value)}`); continue; }

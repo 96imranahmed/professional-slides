@@ -160,7 +160,7 @@ const evenSteps = (c) => Math.abs((c.x[2] - c.x[1]) - (c.x[1] - c.x[0])) < 0.5;
 
 class UnevenColumnTests(unittest.TestCase):
     def test_columns_over_uneven_years_keep_their_slots_and_break_the_axis_at_each_gap(self):
-        """BA retest sh07 set 2019, 2024 and the 2027 plan one slot apart unmarked; the Retell deck set 2013-2015 and 2025
+        """BA retest sh07 set 2019, 2024 and the 2027 plan one slot apart unmarked; a sales deck set 2013-2015 and 2025
         where they fall, which left most of the plot empty. Each column keeps a slot and a // says where the axis skips."""
         result = run_node(DRAW + CENTRES + """
 const uneven = centres('chart.stacked-column', ['2019', '2024', '2027']), even = centres('chart.stacked-column', ['2019', '2020', '2021']);

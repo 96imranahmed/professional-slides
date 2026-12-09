@@ -169,8 +169,8 @@ function decorations({ id, plot, props, pointMap = new Map(), categoryMap = new 
   const evidenceAnnotations = renderEvidenceAnnotations({ id, plot, props, pointMap, obstacles, guides: [...underlay, ...overlay, ...valueRules] });
   const annotationPlacements = evidenceAnnotations.placements;
   // A rule up the plot - an event's, or a reference value across a bar chart's rows - breaks at a callout set across it as
-  // it does at a value label: a callout beside its mark is placed after the rule and may stand across it (hb02's and sh01's
-  // on the BA retest ran through their callouts' words, and a range chart's walk-away callout through its £440m bid line).
+  // it does at a value label: a callout beside its mark is placed after the rule and may stand across it (two charts' rules
+  // ran through their callouts' words, and a range chart's walk-away callout through its £440m bid line).
   const callouts = evidenceAnnotations.nodes.filter((node) => ["annotation-surface", "annotation-text"].includes(node.role) && node.frame).map((node) => node.frame);
   if (callouts.length) for (let i = underlay.length - 1; i >= 0; i -= 1) {
     const rule = underlay[i], at = rule.data ?? {};
@@ -324,7 +324,7 @@ function drawVerticalReferenceLines({ id, plot, props, yScale, obstacles, allowO
       // too short to take the label inside) interrupts the line, as the
       // horizontal guide already does around a bar's value.
       // Any value label whose figure the line would cross breaks it, not only one left across it for want of room: a line
-      // chart's labels sit above their points, wherever the rule happens to run (the event rule above, on the BA retest).
+      // chart's labels sit above their points, wherever the rule happens to run (as the event rule above did).
       const gaps = obstacles.filter(node => node.role === "data-label" && String(node.text ?? "").trim())
         .map(node => { const ink = measureDataLabel(node.text), top = node.frame.y + (node.frame.height - ink.height) / 2, left = node.frame.x + (node.frame.width - ink.width) / 2; return { top, bottom: top + ink.height, left: left - 4, right: left + ink.width + 4 }; })
         .filter(gap => y >= gap.top - 3 && y <= gap.bottom + 3)
@@ -487,6 +487,7 @@ export const CHART_DECORATIONS = Object.freeze({
   intervals: "intervals (`intervals`)",
   valueBreak: "a broken value axis (`valueBreak`)",
   categoryBreaks: "category-axis breaks (`categoryBreaks`)",
+  timeSpaced: "columns over uneven dates set where the dates fall (`timeSpaced`)",
   groupBrackets: "group brackets (`groupBrackets`)",
   valueLabels: "value-label overrides (`valueLabels`)",
   segmentGrowth: "a growth column per segment (`segmentGrowth`)",

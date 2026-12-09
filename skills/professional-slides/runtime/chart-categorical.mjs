@@ -153,7 +153,7 @@ function periodKey(name) {
  * "FY2025-26"; "Pre-COVID", "Current") is about its latest period, so when
  * every name reads as a period, the latest is the point (the last on a tie);
  * otherwise the first stays the subject, as peers are written subject first
- * ("Emirates", "Qatar"). An explicit
+ * ("Our fleet", "Peer fleet"). An explicit
  * `focusSeries` always wins. The change bracket reads focus minus the other,
  * so it follows the same choice (compose-charts.mjs).
  */
@@ -275,7 +275,7 @@ function categoricalData(chart) {
   if (gaps.size && props.diverging) throw new Error(`${id}: a diverging scale sets every answer of a row side by side, and ${[...gaps].length} have no value - give each row its answers, or leave the row out`);
   const series = recorded.map((item) => ({ ...item, values: item.values.map((value) => value ?? 0) }));
   // A rank (measures.mjs isRankMeasure) is a place with 1 at the top: a bar's length would draw the worst place as the
-  // most. The BA retest's Skytrax panel drew 23rd as a longer bar than 2nd. Dots on a rank axis, or a table, say it.
+  // most. A rank panel drew 23rd as a longer bar than 2nd. Dots on a rank axis, or a table, say it.
   const ranks = series.filter((item) => item.rank === true);
   if (ranks.length) throw new Error(`RANK_FILLED: ${ranks.map((item) => item.name).join(", ")} is a rank, and a ${horizontal ? "bar" : "column"}'s length would draw the worst place as the largest - set the places in a table (a ranking page), or draw a change of rank over time as chart.line, which sets 1 at the top`);
   const stackLabels = stackLabelPlan(props, categories, series, stacked);
@@ -733,8 +733,8 @@ function rowLabelling(chart) {
   const { horizontal, stacked, categories, barHighlighted, axisFont, plot } = chart;
   let { props } = chart;
   // Columns over dates at uneven gaps keep one slot each and break the axis with a "//" after every long gap (time-axis.mjs
-  // gapBreaks), as a consulting deck draws 2013, 2014, 2015 and 2025: the BA retest set 2019, 2024 and a 2027 plan one slot
-  // apart with nothing to say five years and three were not one step each, and the Retell deck drew them where the dates
+  // gapBreaks), as a consulting deck draws 2013, 2014, 2015 and 2025: one deck set 2019, 2024 and a 2027 plan one slot
+  // apart with nothing to say five years and three were not one step each, and a sales deck drew them where the dates
   // fall, which left most of the plot empty and the early columns a sliver wide. The break says outright that the axis
   // skips, so every column keeps a full lane. A data table under the columns and an axis the author broke at some gaps are
   // broken at every long gap the same way. `timeSpaced: true` sets the columns where the dates fall instead, each lane as
@@ -1172,7 +1172,7 @@ function drawCategoryLabel(chart, category, categoryIndex, categoryStart) {
     }));
   }
   // A name wider than the label column (capped at barLabelColumn's 180px) wraps within it, centred on its bar, rather than
-  // running past the frame on a single line: "Lufthansa Group mainline and regional airlines" set 70px off the page.
+  // running past the frame on a single line: a six-word group-and-segment name set 70px off the page.
   const rowWrap = horizontal && !barLabelLayout && !hideCategoryLabels ? measureText(String(category), horizontalCategoryLabelWidth - iconSlot, { fontFamily: tokenValue(FONT), fontSize: tokenValue(rowSize) }) : null;
   const wrapped = rowWrap && rowWrap.lines.length > 1 ? rowWrap : null;
   const blockLayout = barLabelLayout ?? wrapped;
@@ -1194,8 +1194,8 @@ function drawCategoryLabel(chart, category, categoryIndex, categoryStart) {
 
 /**
  * A column's label box, centred on its column and kept within the plot: columns spaced by the dates they stand for put
- * the first at the plot's edge, and a label as wide as an even run's slot centred there began left of the slide (the
- * A350F deck's forecasts dated Dec 2025, Jan 2026 and Jun 2026). The box narrows evenly about its centre instead.
+ * the first at the plot's edge, and a label as wide as an even run's slot centred there began left of the slide (forecasts
+ * dated Dec 2025, Jan 2026 and Jun 2026). The box narrows evenly about its centre instead.
  */
 function columnLabelBox(center, span, plot) {
   const half = Math.max(0, Math.min(span / 2, center - plot.x + 4, plot.x + plot.width + 4 - center));

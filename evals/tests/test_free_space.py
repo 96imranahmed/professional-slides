@@ -4,8 +4,10 @@ A list beside an exhibit hugged the top of its column over an empty foot; spread
 from edge to edge instead, three short points stood a hundred pixels apart down
 a column and read as labels adrift in it. A list is as tall as its points, and
 the column it sits in opens the gaps between its blocks evenly, as far as the
-page's loosest (`space.loose`), then sets them as one group in the middle of
-the column, with what height is left split above and below.
+page's loosest (`space.loose`), then sets them as one group centred on the
+exhibit beside it, the height left split above and below. Set from the top, a
+short column ended halfway down a full-height chart over an empty lower half;
+`pointsAlign: "top"` keeps the top line level with the exhibit's instead.
 """
 import unittest
 
@@ -13,7 +15,7 @@ from node_probe import run_node
 
 
 class FreeSpaceTests(unittest.TestCase):
-    def test_points_beside_an_exhibit_sit_in_the_middle_of_their_column(self):
+    def test_points_beside_an_exhibit_centre_on_it(self):
         result = run_node('''
 import { toDeckPlan } from './evals/support/compose.mjs';
 import { planDeck } from './skills/professional-slides/runtime/planner.mjs';
@@ -30,8 +32,8 @@ console.log(JSON.stringify({ row, blocks, gaps: blocks.slice(1).map((block, at) 
         self.assertAlmostEqual(gaps[0], gaps[1], delta=1)
         self.assertGreater(gaps[0], 16)
         self.assertLessEqual(gaps[0], 48.01)
-        # ...and what height is still left sits above and below the group, heading and all, as much one side as the other.
-        self.assertLess(abs(above - below), 40)
+        # ...and the group centres on the exhibit beside it, what height is still left split above and below it.
+        self.assertAlmostEqual(above, below, delta=2)
 
 
 if __name__ == '__main__':

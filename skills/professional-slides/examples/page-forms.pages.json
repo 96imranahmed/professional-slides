@@ -4320,7 +4320,7 @@
    "points": [
     {
      "lead": "Two branches, one clock",
-     "text": "The path offer and the crew plan start from the same bid and run side by side for about fourteen weeks. Whichever finishes later sets the date of the safety case, and so far it has been the crew plan on every change."
+     "text": "The path offer and the crew plan start from the same bid and run side by side for about fourteen weeks. Whichever ends later sets the safety case's date, and so far that has been the crew plan every time."
     },
     {
      "lead": "The bid is the deadline",
@@ -5931,14 +5931,12 @@
      {
       "value": "88.8%",
       "label": "of trains on time",
-      "text": "Against a floor of 90%",
-      "gauge": 0.888
+      "text": "Against a floor of 90%"
      },
      {
       "value": "54%",
       "label": "of off-peak seats empty",
-      "text": "Over the whole network",
-      "gauge": 0.54
+      "text": "Over the whole network"
      },
      {
       "value": "£17.60",

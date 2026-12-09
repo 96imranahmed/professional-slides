@@ -81,18 +81,30 @@ function processLayout(frame, props, { roadmap = false, journey = false, id = "p
 // The frame a strip can use is held to a quarter more than its sample height, or its natural height where that is more:
 // a rail drawn in proportion to a taller frame only opens a band of air above it and another under the labels; past
 // that the page keeps the rest as its bottom margin.
+// A process set down a column (`verticalLayout`) is a list of stages, and grows as a column of points does: its rows
+// open apart as far as the page's loosest gap (`space.loose`) between them. Held to a strip's height, five stages down
+// a column beside their commentary stopped two-thirds of the way down the page over an empty foot.
 function processCeiling(frame, props, roadmap = false, sample = roadmap ? 360 : 280, journey = false) {
   if (!Number.isFinite(frame.width)) return null;
   let natural;
   try { natural = processLayout(frame, props, { roadmap, journey }).natural; } catch { return null; }
-  return Math.ceil(Math.max(natural + 1, sample * 1.25));
+  const strip = Math.ceil(Math.max(natural + 1, sample * 1.25));
+  if (roadmap || journey || !Number.isFinite(frame.height)) return strip;
+  let items;
+  try { items = stagesOf("process", props); } catch { return strip; }
+  const down = items.length >= 3 && (frame.height > VERTICAL_RATIO * frame.width || (frame.width <= STRIP_COLUMN && natural < STRIP_FILL * frame.height));
+  if (!down) return strip;
+  try { return Math.max(strip, Math.ceil(verticalLayout(frame, items, "process").natural + (items.length - 1) * v("space.loose"))); } catch { return strip; }
 }
 
 // A frame taller than half its width - a process beside its commentary, or in
 // a panel - is a column, and a rail across it is a band in the middle of air:
 // the steps run down the column instead, each beside its marker, with the
-// stage's detail under its label.
-const VERTICAL_RATIO = 0.5;
+// stage's detail under its label. So does a frame the strip across would fill
+// less than STRIP_FILL of, where the column is no wider than one beside its
+// commentary: a five-step strip 130px tall in a 408px frame two pixels short
+// of half its width floated mid-band (the walkthrough page of a sales deck).
+const VERTICAL_RATIO = 0.5, STRIP_FILL = 0.45, STRIP_COLUMN = 900;
 
 /** The column: each stage's row as tall as its text (or its marker), the rows sharing what height is left between them. */
 function verticalLayout(frame, items, id) {
@@ -103,6 +115,11 @@ function verticalLayout(frame, items, id) {
   const stages = items.map((item) => stageTexts(item, textWidth, across));
   const rows = stages.map((stage) => Math.max(MARKER, stage.height)), between = v("space.3");
   return { gap, textWidth, stages, rows, between, natural: rows.reduce((sum, row) => sum + row, 0) + between * (rows.length - 1) };
+}
+
+/** Whether the stages fit down the frame, each row as tall as its text. */
+function fitsDown(frame, items, id) {
+  try { return verticalLayout(frame, items, id).natural <= frame.height; } catch { return false; }
 }
 
 function verticalProcessNodes({ id, frame, items, active }) {
@@ -116,14 +133,18 @@ function verticalProcessNodes({ id, frame, items, active }) {
   const centres = [];
   let y = frame.y;
   for (const row of L.rows) { centres.push(y + (row + extra) / 2); y += row + extra; }
-  const nodes = [], textX = frame.x + MARKER + L.gap;
-  if (items.length > 1) nodes.push(openLine(stableId(id, "rail"), frame.x + MARKER / 2, centres[0], frame.x + MARKER / 2, centres.at(-1), "process-rail", PRIMARY, STANDARD));
+  // The column is as wide as its markers and its longest line, and stands in the middle of its frame: set against the
+  // frame's left edge, five short stages beside a column of commentary left the right half of the page empty.
+  const ink = MARKER + L.gap + Math.max(...L.stages.flatMap((stage) => [stage.label, stage.qualifier, stage.detail].filter(Boolean).map((part) => part.width)));
+  const left = frame.x + Math.max(0, (frame.width - ink) / 2);
+  const nodes = [], textX = left + MARKER + L.gap;
+  if (items.length > 1) nodes.push(openLine(stableId(id, "rail"), left + MARKER / 2, centres[0], left + MARKER / 2, centres.at(-1), "process-rail", PRIMARY, STANDARD));
   items.forEach((item, index) => {
-    const on = active === index, y = centres[index], marker = { x: frame.x, y: y - MARKER / 2, width: MARKER, height: MARKER };
+    const on = active === index, y = centres[index], marker = { x: left, y: y - MARKER / 2, width: MARKER, height: MARKER };
     nodes.push(ellipsePrimitive({ id: stableId(id, "step-marker", index), role: "process-marker", frame: marker, style: boxStyle(on ? PRIMARY : SURFACE, PRIMARY, STANDARD, token("radius.round")) }));
     nodes.push(markerNumber(id, index, marker, on ? WHITE : PRIMARY));
     // The block is centred on its marker, so a one-line stage reads level with its number.
-    nodes.push(...stageNodes(id, index, L.stages[index], { x: textX, y: y - L.stages[index].height / 2, width: L.textWidth }, "left"));
+    nodes.push(...stageNodes(id, index, L.stages[index], { x: textX, y: y - L.stages[index].height / 2, width: frame.x + frame.width - textX }, "left"));
   });
   return nodes;
 }
@@ -132,6 +153,8 @@ function processNodes({ id, frame, props, roadmap = false, journey = false }) {
   const items = stagesOf(id, props);
   if (!roadmap && !journey && items.length >= 3 && frame.height > VERTICAL_RATIO * frame.width) return verticalProcessNodes({ id, frame, items, active: props.active });
   const L = processLayout(frame, { ...props, items }, { roadmap, journey, id });
+  if (!roadmap && !journey && items.length >= 3 && frame.width <= STRIP_COLUMN && L.natural < STRIP_FILL * frame.height && fitsDown(frame, items, id))
+    return verticalProcessNodes({ id, frame, items, active: props.active });
   if (L.natural > frame.height + 0.01) {
     const at = L.stages.findIndex((stage) => stage.height === L.tallest);
     throw new Error(`${id}: stage ${at + 1}, "${items[at].label}", needs ${Math.ceil(L.natural)}px with its marker and the frame has ${Math.floor(frame.height)}px; shorten its detail, use fewer stages so each is wider, or give the process more height`);

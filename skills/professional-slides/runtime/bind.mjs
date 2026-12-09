@@ -135,7 +135,11 @@ export function withPlaceholders(page) {
  * `"0,0"`, `"0.0% | abs"`.
  */
 export function readFormat(format) {
-  const [pattern = "", ...modifiers] = String(format ?? "").split("|").map((part) => part.trim());
+  const [written = "", ...modifiers] = String(format ?? "").split("|").map((part) => part.trim());
+  // The spreadsheet's thousands pattern ("#,##0", "#,##0.0") is the same number as "0,0": read it so, rather than print
+  // "#,##" before the digits. A "#" left after that is a placeholder nothing here reads.
+  const pattern = written.replace(/#,##0/g, "0,0");
+  if (pattern.includes("#")) return `the format "${written}" uses "#", which is not read here: write the digits as 0, 0.0 or 0,0 (with a thousands separator), with what is printed round them ("+0.0%", "CHF 0.0bn", "0,0")`;
   const read = { sign: false, prefix: "", grouped: false, decimals: null, suffix: "", abs: false, factor: 1, modifiers: modifiers.filter(Boolean) };
   if (pattern) {
     const m = PATTERN.exec(pattern);
@@ -162,7 +166,9 @@ export function renderValue(value, format) {
   const scaled = (format.abs ? Math.abs(value) : value) * format.factor;
   const fixed = digitsOf(value, format);
   const [whole, fraction] = fixed.split(".");
-  const digits = `${format.grouped ? Number(whole).toLocaleString("en-US") : whole}${fraction ? `.${fraction}` : ""}`;
+  // A count of five digits or more is written with its thousands separated, as a deck writes figures (246,000, not
+  // 246000) - "0" chooses the decimal places, not the house style; four digits stay whole, so a year prints as a year.
+  const digits = `${format.grouped || whole.length >= 5 ? Number(whole).toLocaleString("en-US") : whole}${fraction ? `.${fraction}` : ""}`;
   // A value that rounds to zero prints no sign: "-0.0" says nothing true.
   const sign = Number(fixed) === 0 ? "" : scaled < 0 ? "-" : format.sign ? "+" : "";
   return `${sign}${format.prefix}${digits}${format.suffix}`;
@@ -636,9 +642,9 @@ const SIZED_FIGURES = new Set(["nested-circles", "radial-bars"]);
  * where the author already ended it with that unit - after a comma or in
  * brackets, the same unit once normalised (measures.mjs normalUnit). The chart
  * title sets the written unit after the heading (registry-chart-title.mjs), so
- * a heading that kept its own read it twice: on the BA retest fd01's and
- * pr02's charts were headed "Operating margin, 2025 or latest financial year,
- * %, %". The heading is otherwise left as written.
+ * a heading that kept its own read it twice: two charts were headed
+ * "Operating margin, 2025 or latest financial year, %, %". The heading is
+ * otherwise left as written.
  */
 export function headingClearOfUnit(heading, unit) {
   if (typeof heading !== "string" || typeof unit !== "string" || !unit.trim()) return heading;
@@ -687,7 +693,7 @@ function bindExhibit(ex, what, context) {
   let labels = gapped ? periodUnion(axed.map((s) => [...s.at.keys()])) : [...axed[0].at.keys()].filter((label) => axed.every((s) => s.at.has(label)));
   if (!labels.length) return void fail(`${what}: ${refs.join(", ")} share no ${kind === "periods" ? "period" : "member"}`, refs);
   const select = ex.select;
-  // Narrowed to the periods every series shares, a chart can lose most of a series without a word: the BA deck's loyalty
+  // Narrowed to the periods every series shares, a chart can lose most of a series without a word: a loyalty
   // page bound profit on two bases, 2019-2023 and 2023-2025, and drew 2023 alone. Under half the longest run is refused
   // unless \`select\` asks for the shared periods.
   const longest = Math.max(...axed.map((s) => s.at.size));
@@ -838,7 +844,7 @@ const showsAssumed = (page, registry) => [...exhibitsIn(page), ...exhibitsIn(pag
  * words do not say it, and recorded (`bound.assumed`) for the notes the critic
  * and the reviewer read:
  *
- *   a metric         its sublabel says "Assumed"
+ *   a metric         its sublabel says "Assumed"; a row block's, its label
  *   an exhibit       over periods with the assumed run bracketed (the runtime's
  *                    bracket, or the author's `forecastFrom` or `periods`), it is
  *                    said already; otherwise - a peer set, a rule across the plot,
@@ -848,11 +854,15 @@ const showsAssumed = (page, registry) => [...exhibitsIn(page), ...exhibitsIn(pag
 function markAssumed(page, { exhibits, metrics, registry, bound }) {
   const assumedOf = (item) => [...new Set([...basisRefs(item), ...(bound.shown.get(item) ?? [])])].filter((ref) => registry.get(ref)?.assumed);
   const record = [];
+  // A row block's figure is two lines, the figure and what it counts, with no line under them (page-types.mjs
+  // checkBlocks): it says so in its label. A tile or a hero figure has a sublabel for it.
+  const rowFigures = new Set((Array.isArray(page.blocks) ? page.blocks : []).map((block) => block?.metric).filter(Boolean));
   for (const metric of metrics) {
     const refs = assumedOf(metric);
     if (!refs.length) continue;
     const said = saysAssumed(`${metric.label ?? ""} ${metric.sublabel ?? ""}`);
-    if (!said) metric.sublabel = typeof metric.sublabel === "string" && metric.sublabel.trim() ? `${metric.sublabel.trim()} (assumed)` : "Assumed";
+    if (!said && rowFigures.has(metric)) metric.label = `${String(metric.label ?? "").trim()} (assumed)`.trim();
+    else if (!said) metric.sublabel = typeof metric.sublabel === "string" && metric.sublabel.trim() ? `${metric.sublabel.trim()} (assumed)` : "Assumed";
     record.push(...refs.map((ref) => ({ ref, said: "a metric's label" })));
   }
   const noted = [];

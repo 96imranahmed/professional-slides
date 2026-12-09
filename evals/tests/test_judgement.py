@@ -6,6 +6,7 @@ every option; a candidate a component cannot draw in is ruled out by drawing it;
 and where the leaders are too close to call, `judge` draws them for the calling
 agent, whose choice is recorded on the page and held by every later build.
 """
+import re
 import unittest
 
 from node_probe import run_node
@@ -44,6 +45,19 @@ console.log(JSON.stringify({ drawn: drawn(held), decision: decision(held, 's-sid
         self.assertEqual(result['drawn'], ['bullet-list'])
         self.assertEqual(result['decision']['chosen'], 'column / s-points=list')
         self.assertTrue(result['decision']['held'])
+
+    def test_a_choice_holds_only_in_the_frame_it_was_judged_in(self):
+        """BA benchmark: a page judged before its tracker took a line kept a layout that no longer fitted it."""
+        result = run_node(PAGE + """
+const open = decision(page({ points: points(1, 18) }), 's-side-flow-best');
+const same = page({ points: points(1, 18), choices: { 's-side-flow-best': { label: 'column / s-points=list', frame: open.frame } } });
+const moved = page({ points: points(1, 18), choices: { 's-side-flow-best': { label: 'column / s-points=list', frame: '999x111' } } });
+console.log(JSON.stringify({ frame: open.frame, same: [drawn(same), decision(same, 's-side-flow-best').held ?? false],
+  moved: [drawn(moved), decision(moved, 's-side-flow-best').held ?? false] }));
+""")
+        self.assertRegex(result['frame'], r'^\d+x(\d+|auto)$')
+        self.assertEqual(result['same'], [['bullet-list'], True])
+        self.assertEqual(result['moved'], [['insight'], False], "judged in another frame, the engine chooses again")
 
     def test_parallel_points_under_a_chart_are_blocks_with_the_centred_setting_a_tie_for_a_judge(self):
         result = run_node(PAGE + '''
@@ -218,7 +232,9 @@ console.log(JSON.stringify({ rounds, stale: [before.length, after.map((entry) =>
         self.assertEqual(result['rounds'][-1]['status'], 'complete')
         self.assertLessEqual(len(asked), 3)
         # ...each choice is kept on the page, and filed as a verdict with the measures it was chosen over.
-        self.assertEqual(result['kept'], {r['decision']: r['taken'] for r in asked})
+        self.assertEqual({k: v['label'] for k, v in result['kept'].items()}, {r['decision']: r['taken'] for r in asked})
+        # ...with the frame it was judged in, so it stops holding when the page changes around it.
+        self.assertTrue(all(re.fullmatch(r'\d+x(\d+|auto)', v['frame']) for v in result['kept'].values()))
         self.assertEqual([v['chosen'] for v in result['verdicts']], [r['taken'] for r in asked])
         self.assertIn('balance', result['verdicts'][0]['candidates'][0]['measures'])
         # A recorded choice the page no longer honours is named, not kept silently.

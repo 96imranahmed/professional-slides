@@ -102,6 +102,15 @@ export function focusFromTitle(ex, title) {
     const point = namedInTitle((ex.points || []).map((p) => p?.name).filter((name) => typeof name === "string"), title);
     return point && (ex.points || []).length > 2 ? { ...ex, focus: [point] } : ex;
   }
+  // A part of a whole is its subject the way a bar of a ranking is: drawn in the accent, the other parts in grey.
+  if (["chart.pie", "chart.donut"].includes(ex.type)) {
+    if (ex.focus === undefined) return ex;
+    const names = [ex.focus].flat().map(String), labels = (ex.labels || []).map(String);
+    const unknown = names.find((name) => !labels.includes(name));
+    if (unknown !== undefined) throw new Error(`focus names "${unknown}", which is not one of the ${ex.type === "chart.pie" ? "pie" : "donut"}'s parts (${labels.join(", ")})`);
+    if (names.length >= labels.length) throw new Error("focus names the part the finding is about; naming every part marks none");
+    return { ...ex, focus: names };
+  }
   if (!FOCUS_CHARTS.has(ex.type)) return ex;
   const series = (Array.isArray(ex.series) ? ex.series : []).map((s) => s?.name).filter((name) => typeof name === "string");
   const categories = (ex.categories || []).map(String);

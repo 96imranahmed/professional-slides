@@ -151,8 +151,8 @@ export const FLAG_ASPECT = 1.5;
  * A flag's frame inside its slot: the slot's height (or `most`, if less) at
  * the flag's own proportions, narrowed where a long flag would overrun the
  * slot's width. Flags down a column share a height, as a reader runs down
- * them, where logos share an area (logoFrame): Switzerland's square flag and
- * Qatar's long one stand level, each as wide as it is drawn.
+ * them, where logos share an area (logoFrame): a square flag and a long one
+ * stand level, each as wide as it is drawn.
  */
 export function flagFrame(box, width, height, { most = box.height, align = "center" } = {}) {
   const aspect = width > 0 && height > 0 ? width / height : FLAG_ASPECT;
@@ -183,6 +183,6 @@ export function logoFrame(box, width, height, { area = box.width * box.height * 
   let w = Math.sqrt(area * aspect), h = Math.sqrt(area / aspect);
   const shrink = Math.min(1, box.width / w, box.height / h);
   w *= shrink; h *= shrink;
-  const x = align === "right" ? box.x + box.width - w : box.x + (box.width - w) / 2;
+  const x = align === "right" ? box.x + box.width - w : align === "left" ? box.x : box.x + (box.width - w) / 2;
   return { x, y: box.y + (box.height - h) / 2, width: w, height: h };
 }

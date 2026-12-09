@@ -1,8 +1,8 @@
 // `pictures WORK --candidates`: the files each planned picture could take, on one sheet to look at before the build.
 //
 // The build takes the best-named file of the first library that has one (picture-providers.mjs). A look at the top three
-// beside each other is one image to read rather than a wrong photograph found in review - the A350F deck's first fetch
-// placed an A350-900 simulator cockpit as "the A350F". A picture takes one of them with `pick`: its page, as listed.
+// beside each other is one image to read rather than a wrong photograph found in review - a first fetch for an X200F
+// placed an X200-900 simulator cockpit as "the X200F". A picture takes one of them with `pick`: its page, as listed.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeJsonWhole } from "../cli.mjs";

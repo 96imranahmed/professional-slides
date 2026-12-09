@@ -29,13 +29,13 @@ export async function python(script, args = []) {
 }
 export async function newWorkspace(dir, doc = null, { argument = null } = {}) {
   // Where a build may write is where a workspace may live: the check `build` makes, made here, so a task folder the
-  // build would refuse is refused before any work goes into it (the A350F run built in `outputs/` until the build said no).
+  // build would refuse is refused before any work goes into it (one run built in `outputs/` until the build said no).
   const root = await assertOutputDirectory(path.resolve(dir));
   await fs.mkdir(root, { recursive: true });
   if (await readJson(path.join(root, "project.json"), { optional: true })) throw new Error(`Workspace already exists: ${root}`);
   const pages = "deck.pages.json";
   // Never overwrite an unrelated file in a nonempty task folder.
-  await fs.writeFile(path.join(root, pages), JSON.stringify(doc || { deck: { schema: "professional-slides.deck/v3", id: "deck", contents: false }, pages: [] }, null, 2) + "\n", { flag: "wx" });
+  await fs.writeFile(path.join(root, pages), JSON.stringify(doc || { deck: { schema: "professional-slides.deck/v3", id: "deck" }, pages: [] }, null, 2) + "\n", { flag: "wx" });
   // A workspace `init` starts is a new argument: its pages wait for an approved storyline (storyline.mjs).
   await writeJsonWhole(path.join(root, "project.json"), { schema: "professional-slides.project/v1", pages, ...(argument ? { argument } : {}) });
   // The insight log the research fills, so the first `check` reads it rather than finding nothing (SKILL.md step 4).
@@ -43,11 +43,13 @@ export async function newWorkspace(dir, doc = null, { argument = null } = {}) {
   return openWorkspace(root);
 }
 /** The user's stored design answers, written into a new deck's keys it does not set; the stored file is only read. */
-export async function applyStoredPreferences(work) {
+export async function applyStoredPreferences(work, { designFile = null } = {}) {
   let prefs;
   try { prefs = readPreferences(); } catch (e) { return { line: `Stored preferences were not applied: ${e.message}`, set: [] }; }
   const { document, set } = applyToDeck(work.doc, deckKeys(prefs));
   if (set.length) { work.doc = document; await writeJsonWhole(work.file, work.doc); }
+  // Beside a design file, only what the stored answers added is theirs to report: the rest the file set.
+  if (designFile) return { line: set.length ? `Stored preferences filled what ${designFile} leaves unset: ${set.join(", ")}.` : `Stored preferences added nothing: ${designFile} sets every key they answer.`, set };
   return { line: [reuseLine(prefs), askLine(prefs)].filter(Boolean).join("\n"), set };
 }
 export async function openWorkspace(dir) {
@@ -183,7 +185,7 @@ export async function importSource(source, dir) {
 // Design-only edits compare semantic payloads, not layout field names. Unknown
 // fields are preserved in the comparison, so a new capability cannot silently
 // acquire permission to rewrite content.
-const PRESENTATION = new Set(["form", "commentary", "tone", "pointsStyle", "pointsTone", "pointsAlign", "variant", "layout", "frame", "style"]);
+const PRESENTATION = new Set(["form", "commentary", "tone", "pointsStyle", "pointsTone", "pointsAlign", "titlePlacement", "implication", "choices", "grid", "variant", "layout", "frame", "style"]);
 // They are read past only on the page and its exhibits: inside the data, a cell's `tone` (positive against negative)
 // or an item's `variant` is meaning, and a design edit that changes it changes the content.
 const FRAME = /^(?:|exhibit|exhibits\[\d+\])$/;
@@ -262,9 +264,9 @@ const STOP_BEFORE_RENDER = new Set(["PAGE_ADJUSTED"]);
 /**
  * The advisories in the order they matter: what the user must hear (a title changed since they approved it), what may be
  * wrong (one figure given two values), then the rest; typed numbers that match no recorded value are one line with the
- * pages, not one a page - on the A350F deck the one finding that mattered, NUMBERS_DISAGREE, sat among 30 of them.
+ * pages, not one a page - on one deck the one finding that mattered, NUMBERS_DISAGREE, sat among 30 of them.
  */
-const ADVISORY_ORDER = ["STORYLINE_TITLE_CHANGED", "NUMBERS_DISAGREE", "NUMBER_STALE", "WORDING_STALE", "STORYLINE_SHORT_PAGE"];
+const ADVISORY_ORDER = ["STORYLINE_TITLE_CHANGED", "NUMBERS_DISAGREE", "NUMBER_STALE", "WORDING_STALE", "DECK_CENSUS_SHORT", "STORYLINE_SHORT_PAGE"];
 export function rankedAdvisories(list) {
   const untraced = list.filter((f) => f.code === "NUMBER_UNTRACED");
   const rest = list.filter((f) => f.code !== "NUMBER_UNTRACED");
@@ -316,11 +318,24 @@ export async function compileWorkspace(work, { python: py = pythonBin(), doc = n
   return { authored, advisories, source };
 }
 
+/**
+ * The deck census in a few lines for the result: what carries the pages, and each measure held to a bar with the deck's
+ * value, the bar and the well-made decks' figure. The advisories name the pages; this is the deck at a glance.
+ */
+export function censusSummary(census) {
+  const held = Object.entries(census.measures).filter(([, m]) => m.applies || m.drift);
+  const show = (m, v) => (m.unit === "share" && typeof v === "number" ? `${Math.round(v * 100)}%` : v);
+  return { contentPages: census.contentPages, carriedBy: census.families,
+    short: census.short, drift: census.drift,
+    measures: Object.fromEntries(held.map(([key, m]) => [key, `${show(m, m.value)}${m.target != null ? ` (bar ${m.op === "min" ? ">=" : "<="} ${show(m, m.target)})` : ""}${m.reference != null ? ` · well-made ${show(m, m.reference)}` : ""}${m.meets === false ? " · SHORT" : m.drift ? " · DRIFT" : ""}`])) };
+}
+
 /** `check WORK`: the compile and the page gates, without emitting or rendering anything. */
 export async function checkWorkspace(work) {
   const compiled = await compileWorkspace(work);
   if (compiled.held) return compiled.held;
-  return complete({ stage: "compile", message: "Every page composes and passes its layout checks; nothing was rendered.", advisories: compiled.advisories });
+  return complete({ stage: "compile", message: "Every page composes and passes its layout checks; nothing was rendered.", advisories: compiled.advisories,
+    ...(compiled.authored.census ? { census: censusSummary(compiled.authored.census) } : {}) });
 }
 
 /** The rendered image of a page: by its place in the scene the build laid out, where a cover, a contents page or a
@@ -382,7 +397,7 @@ export async function buildWorkspace(work, out, { python: py = pythonBin(), doc 
   // buildOutcome); a browser that could not photograph the HTML is said, as an HTML build says it.
   const message = [status === "blocked" ? `The files were written for review, not for delivery: the build is blocked on ${(result.blockers || []).length} finding${(result.blockers || []).length === 1 ? "" : "s"}; fix them and build again.` : null, result.html?.renderSkipped].filter(Boolean).join(" ");
   return complete({ status, sourceHash: await fingerprint(work), artifacts: files, findings: result.blockers || [], advisories,
-    ...(message ? { message } : {}),
+    ...(message ? { message } : {}), ...(authored.census ? { census: censusSummary(authored.census) } : {}),
     checks: { mechanical: status === "complete" ? "passed" : "failed", rendering: result.status === "built-unrendered" ? "missing" : "ran", visual: "pending" },
     editability, uncertainties, result: path.join(path.resolve(out), "build-result.json") });
 }

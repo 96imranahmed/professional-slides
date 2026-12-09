@@ -2,7 +2,7 @@
 
 A divider prints its title twice: the planned display title and the generated
 contents line. A tightly tracked display title reads back with its spaces gone
-("TheRetelldifference"). The planned title takes the spaced copy, so the
+("TheNorthwinddifference"). The planned title takes the spaced copy, so the
 generated contents item has to be allowed the loose match the planned blocks
 get, or the space-less copy is left over and reported TEXT_EXPORT_UNPLANNED.
 """
@@ -28,7 +28,7 @@ console.log(JSON.stringify(cases.map(({text, blocks, generated}) => {
 })));
 """
 
-TITLE = "The Retell difference"
+TITLE = "The Northwind difference"
 
 
 def case(text, generated):
@@ -44,13 +44,13 @@ class DividerReadBackTests(unittest.TestCase):
     def setUpClass(cls):
         cases = [
             # The display title lost its spaces; the contents line kept them.
-            case(f"02 TheRetelldifference {TITLE}",
+            case(f"02 TheNorthwinddifference {TITLE}",
                  [["divider-number", "02"], ["divider-contents", TITLE]]),
             # Both copies kept their spaces: the exact path, unchanged.
             case(f"02 {TITLE} {TITLE}",
                  [["divider-number", "02"], ["divider-contents", TITLE]]),
             # Text the plan never wrote is still reported.
-            case(f"02 TheRetelldifference {TITLE} Draft",
+            case(f"02 TheNorthwinddifference {TITLE} Draft",
                  [["divider-number", "02"], ["divider-contents", TITLE]]),
         ]
         os.environ["DIVIDER_CASES"] = json.dumps(cases)

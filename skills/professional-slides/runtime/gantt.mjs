@@ -63,13 +63,35 @@ export function ganttLayout(frame, props) {
   return { groups, rows, hasGroups, groupWidth, labelWidth, left, gridWidth, cell, tierHeight, headerHeight, labels, heights, height: tierHeight + headerHeight + heights.reduce((a, b) => a + b, 0), todayRow, naturalHeight };
 }
 
-// Where a milestone's label sits (the rule `ganttNodes` draws it by): after
-// its diamond when it fits before the grid's edge, otherwise before it.
-function milestoneLabelSpan(L, ms, gridRight) {
-  const mx = L.left + ms.at * L.cell, size = v("space.3");
-  const lm = measure(ms.label, L.cell * 2, "type.label", false);
-  const fits = mx + size / 2 + v("space.1") + lm.width <= gridRight;
-  return fits ? [mx + size / 2 + v("space.1"), mx + size / 2 + v("space.1") + lm.width] : [mx - size / 2 - v("space.1") - lm.width, mx - size / 2 - v("space.1")];
+// Where a milestone's label sits; `ganttNodes` draws it here and a bar's own
+// label steers round the same span. Beside the diamond on the white grid
+// first, after it where the grid has the room, else before it. Failing that,
+// on the row's bar in the bar's own ink and bold, but only where the whole
+// label lies inside the bar: a label partly on the fill and partly on the grid
+// has no one colour that reads on both, and set bold in the fill's ink it
+// shouts across a white stretch it never needed. Else beside the bar's ends,
+// grey on the grid. Each place is measured in the weight it is drawn in, so a
+// bold label is not fitted by its lighter width.
+function milestoneLabelPlacement(L, row, ms, gridRight) {
+  const x0 = L.left, max = L.cell * 2, gap = v("space.1"), size = v("space.3");
+  const mx = x0 + ms.at * L.cell, bx = x0 + row.from * L.cell, bw = (row.to - row.from) * L.cell;
+  const plain = measure(ms.label, max, "type.label", false), bold = measure(ms.label, max, "type.label", true);
+  const onBar = (a, b) => a < bx + bw - 1 && b > bx + 1;
+  const inBar = (a, b) => a >= bx + gap && b <= bx + bw - gap;
+  const leftOf = (left, layout, across) => ({ x: left, width: Math.min(max, gridRight - left), layout, align: "left", across, span: [left, left + layout.width] });
+  const rightOf = (right, layout, across) => ({ x: right - max, width: max, layout, align: "right", across, span: [right - layout.width, right] });
+  const afterX = mx + size / 2 + gap, beforeRight = mx - size / 2 - gap;
+  if (afterX + plain.width <= gridRight && !onBar(afterX, afterX + plain.width)) return leftOf(afterX, plain, false);
+  if (beforeRight - plain.width >= x0 && !onBar(beforeRight - plain.width, beforeRight)) return rightOf(beforeRight, plain, false);
+  if (inBar(afterX, afterX + bold.width)) return leftOf(afterX, bold, true);
+  if (inBar(beforeRight - bold.width, beforeRight)) return rightOf(beforeRight, bold, true);
+  // Past the bar's ends, and past the diamond where it pokes out of one.
+  const endX = Math.max(bx + bw, mx + size / 2) + gap, startRight = Math.min(bx, mx - size / 2) - gap;
+  if (endX + plain.width <= gridRight) return leftOf(endX, plain, false);
+  if (startRight - plain.width >= x0) return rightOf(startRight, plain, false);
+  // A bar that fills its row's grid end to end leaves the label nowhere
+  // clear; it keeps its diamond's side in grey rather than vanish.
+  return afterX + plain.width <= gridRight ? leftOf(afterX, plain, false) : rightOf(beforeRight, plain, false);
 }
 
 /**
@@ -91,7 +113,7 @@ function barLabelPlacement(L, row, bx, bw, x0, gridRight, props) {
     if (!Number.isFinite(ms.at)) continue;
     const mx = x0 + ms.at * L.cell, size = v("space.3");
     obstacles.push([mx - size / 2 - clear, mx + size / 2 + clear]);
-    if (ms.label) { const [a, b] = milestoneLabelSpan(L, ms, gridRight); obstacles.push([a - clear, b + clear]); }
+    if (ms.label) { const [a, b] = milestoneLabelPlacement(L, row, ms, gridRight).span; obstacles.push([a - clear, b + clear]); }
   }
   // The clear stretches of [from, to] once the obstacles are cut out of it.
   const clearOf = (from, to) => {
@@ -174,14 +196,8 @@ export function ganttNodes({ id, frame, props }) {
       const mx = x0 + ms.at * L.cell, size = v("space.3");
       nodes.push(shapePrimitive({ id: rid + `:milestone-${k}`, role: "gantt-milestone", geometry: "diamond", frame: { x: mx - size / 2, y: mid - size / 2, width: size, height: size }, style: { fill: ACCENT, stroke: WHITE, lineWidth: token("line.hairline"), radius: token("radius.none") }, data: { row: r, at: ms.at } }));
       if (ms.label) {
-        const lm = measure(ms.label, L.cell * 2, "type.label", false);
-        const fits = mx + size / 2 + v("space.1") + lm.width <= gridRight;
-        const lx2 = fits ? mx + size / 2 + v("space.1") : mx - size / 2 - v("space.1") - L.cell * 2;
-        // A label set after its diamond takes the room up to the grid's
-        // edge and no more: on the last period two cells' width ran its box
-        // off the slide though the words themselves fitted.
-        const width = fits ? Math.min(L.cell * 2, gridRight - lx2) : L.cell * 2;
-        nodes.push(text(rid + `:milestone-label-${k}`, "gantt-milestone-label", { x: lx2, y: mid - lm.height / 2, width }, lm, style("type.label", GREY, false, fits ? "left" : "right"), { row: r }));
+        const placed = milestoneLabelPlacement(L, row, ms, gridRight);
+        nodes.push(text(rid + `:milestone-label-${k}`, "gantt-milestone-label", { x: placed.x, y: mid - placed.layout.height / 2, width: placed.width }, placed.layout, style("type.label", placed.across ? onFill(fill) : GREY, placed.across, placed.align), { row: r, across: placed.across }));
       }
     });
     nodes.push(rule(rid + ":rule", lx, y + h, gridRight, y + h));

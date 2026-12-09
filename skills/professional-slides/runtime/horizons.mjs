@@ -254,9 +254,18 @@ function renderStepped({ id, frame, horizons, minimal }) {
   // draw their lines and text in the top half and leave the lower half empty:
   // the figure is a stair, and a stair takes the height it is given.
   const narrativeOf = (horizon) => (minimal ? horizon.summary || horizon.description : horizon.description);
-  const content = Math.max(contentReserve, ...horizons.map((horizon) => 18 + 28 + (horizon.timeframe ? (!minimal && horizon.details.length ? 24 : 28) : 0)
+  // A step names its horizon above its title ("Horizon 1"), unless the title is the label itself.
+  const kicker = (horizon) => horizon.title !== horizon.label;
+  // The kicker is measured at its column's width, not held to one 20px line:
+  // a long label wraps in a narrow column, and a frame one line tall then
+  // refuses it. The estimate and the drawing take the same height.
+  const kickerHeight = (horizon) => (kicker(horizon)
+    ? Math.max(20, Math.ceil(measureText(horizon.label, columnWidth - 16, { fontFamily: tokenValue(BODY_FONT), fontSize: tokenValue(BODY) }).height))
+    : 0);
+  const content = Math.max(contentReserve, ...horizons.map((horizon) => 18 + kickerHeight(horizon) + 28 + (horizon.timeframe ? (!minimal && horizon.details.length ? 24 : 28) : 0)
     + (!minimal && horizon.details.length ? 2 * sectionGap + horizon.details.length * 26 - 2 : 0)
-    + (narrativeOf(horizon) ? measureText(narrativeOf(horizon), columnWidth - 16, { fontFamily: tokenValue(BODY_FONT), fontSize: tokenValue(BODY) }).height + 6 : 0)));
+    // The narrative is held to the room the drawing asks of it (24px at least), so the estimate and the drawing agree.
+    + (narrativeOf(horizon) ? Math.max(24, measureText(narrativeOf(horizon), columnWidth - 16, { fontFamily: tokenValue(BODY_FONT), fontSize: tokenValue(BODY) }).height) + 6 : 0)));
   const rise = Math.min(frame.height * 0.3, (frame.height - 22 - content) / Math.max(1, horizons.length - 1));
   if (rise < 14) throw new Error("Stepped horizons leave insufficient vertical progression; enlarge or split the exhibit");
   const top = frame.y + 22;
@@ -269,8 +278,27 @@ function renderStepped({ id, frame, horizons, minimal }) {
       style: { stroke: PRIMARY, lineWidth: STANDARD },
       data: { horizonId: horizon.id, order: index + 1, minimal }
     }));
+    // The steps are one stair: each rises from the step before it, across the gutter and up, so the figure reads as a
+    // climb rather than as rules set at three heights.
+    if (index > 0) {
+      const lowerY = top + (horizons.length - index) * rise;
+      nodes.push(linePrimitive({ id: stableId(id, horizon.id, "tread"), role: "horizon-riser", x1: x - gutter, y1: lowerY, x2: x, y2: lowerY,
+        style: { stroke: PRIMARY, lineWidth: STANDARD }, data: { horizonId: horizon.id, order: index + 1 } }));
+      nodes.push(linePrimitive({ id: stableId(id, horizon.id, "riser"), role: "horizon-riser", x1: x, y1: lowerY, x2: x, y2: lineY,
+        style: { stroke: PRIMARY, lineWidth: STANDARD }, data: { horizonId: horizon.id, order: index + 1 } }));
+    }
     let cursor = lineY + 18;
     const bottom = frame.y + frame.height;
+    if (kicker(horizon)) {
+      nodes.push(measuredTextNode({
+        id: stableId(id, horizon.id, "label"), role: "horizon-label",
+        frame: { x: x + 8, y: cursor, width: columnWidth - 16, height: kickerHeight(horizon) },
+        text: horizon.label,
+        style: textStyle(BODY, SECONDARY),
+        data: { horizonId: horizon.id, order: index + 1 }
+      }));
+      cursor += kickerHeight(horizon);
+    }
     nodes.push(measuredTextNode({
       id: stableId(id, horizon.id, "title"), role: "horizon-title",
       frame: { x: x + 8, y: cursor, width: columnWidth - 16, height: 28 },

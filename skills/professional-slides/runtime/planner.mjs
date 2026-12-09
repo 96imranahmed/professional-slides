@@ -259,11 +259,12 @@ function makeItem(item, index, cell = null) {
   // A grid offering alternative tracks (`tracks`, each { label, columns, rows }; layout-templates.mjs) is a choice between
   // those grids, the preference first, made by the engine where the grid lands as any other way of setting a page is
   // (tasteful-layout), recorded as a decision and held by a recorded choice. Each grid fills the frame the one grid
-  // would (`hints.sizing`), so the tracks are all that differs between them.
+  // would (`hints.sizing`), so the tracks are all that differs between them. A grid that stops short of that height
+  // starts at the top of it, on the page's top line, as an untracked grid does.
   if (item.layout === "grid" && item.tracks?.length > 1) {
     const { tracks, ...grid } = item, size = item.size || { width: { fr: 1 }, height: "fill" };
     const options = tracks.map((way) => ({ label: way.label, node: makeItem({ ...grid, gridColumns: way.columns, gridRows: way.rows, hints: { ...item.hints, sizing: "fill" } }, index, cell) }));
-    return Object.assign(flow({ id: `${item.id}-tracks`, direction: "best", gap: token("space.minor"), leftover: "center", size, cell, children: [choice({ id: item.id, options })] }), { rhythm: true });
+    return Object.assign(flow({ id: `${item.id}-tracks`, direction: "best", gap: token("space.minor"), leftover: "start", size, cell, children: [choice({ id: item.id, options })] }), { rhythm: true });
   }
   // The same content realised several ways (`options`, each { label, ...item }): the engine draws the one that reads best.
   if (item.options) return choice({ id: item.id, kind: item.kind, options: item.options.map(({ label, family, ...option }, at) => ({ label, ...(family ? { family } : {}), node: makeItem({ ...option, ...(item.cell ? { cell: item.cell } : {}), ...(item.size ? { size: item.size } : {}) }, at, cell) })) });
@@ -323,7 +324,11 @@ function makeComposition(plan, items, { root = false } = {}) {
         // which is most of what made an editorial deck look unfinished. Two
         // columns reading down and across keep the measure and fill the width.
         const hug = (item) => ({ ...item, size: { width: { fr: 1 }, height: "hug" } });
-        if (children.length >= 2) {
+        // Three are three columns, one a column: folded into two reading down they stood two over one, an empty corner
+        // beside the third - a "What it means" block under a bubble chart. Two columns reading down are for
+        // four and more, where the split is even or one short.
+        if (children.length === 3) children = children.map(hug);
+        else if (children.length >= 2) {
           const half = Math.ceil(children.length / 2);
           children = [children.slice(0, half), children.slice(half)].map((part, k) => ({
             id: `${plan.id}-reading-${k}`, layout: "flow.column", gap: plan.gap, size: { width: { fr: 1 }, height: "hug" }, items: part.map(hug) }));
@@ -333,14 +338,14 @@ function makeComposition(plan, items, { root = false } = {}) {
         }
       }
     }
-    // A slide body whose blocks all hug their content claims less than the frame: they stay one group in the middle of
-    // it, rather than standing at the top over an empty foot or pinned to its two ends.
-    const bodyColumn = root && direction === "column";
+    // A slide body whose blocks all hug their content claims less than the frame: it starts on the page's top line,
+    // under the title, as every other page's does, and what it does not claim is a margin at the foot. Centred, each
+    // page's content would start at a height of its own, and a band of air between title and content reads as a gap.
     return flow({
       id: `${plan.id}-flow-${direction}`,
       direction,
       gap: token(plan.gap ?? "space.4"),
-      leftover: plan.leftover ?? (bodyColumn ? "center" : "start"),
+      leftover: plan.leftover ?? "start",
       children: children.map((item, index) => makeItem(item, index))
     });
   }

@@ -12,6 +12,9 @@ import { withReferenceValues, withDecorations, normalizedHighlights } from "./ch
 // A bridge's steps narrower than this share of their top are drawn on a broken scale (see `broken` below).
 const WATERFALL_BREAK_SHARE = 1 / 7;
 
+// A waterfall's values refused, saying how to read them from the log where they are not numbers already.
+const waterfallValuesMessage = (props) => `Waterfall values must contain one finite value per category${Array.isArray(props.values) && props.values.every((value) => Number.isFinite(value)) ? "" : " - to read them from the log, bind the bridge rather than its values: `bridge: { from: { measure }, steps: { measure }, to: { measure } }`, or one measure whose members run from the opening total through the steps to the closing one (`catalog --type bridge/waterfall --example`)"}`;
+
 export function waterfall({ id, frame, props }) {
   if (props.orientation !== undefined && !["vertical", "horizontal"].includes(props.orientation)) throw new Error(`${id}: a bridge's \`orientation\` is "vertical" (the default, steps across) or "horizontal" (steps down the page, names in a column)`);
   if (props.orientation === "horizontal") return horizontalWaterfall({ id, frame, props });
@@ -19,7 +22,7 @@ export function waterfall({ id, frame, props }) {
   // Every label at the one precision at which the printed steps add up to the printed totals (value-format.mjs bridgeLabelProps).
   const labelled = bridgeLabelProps(props);
   if (!Array.isArray(props.categories) || !props.categories.length || props.categories.some(category => typeof category !== "string" || !category.trim()) || new Set(props.categories).size !== props.categories.length) throw new Error("Waterfall charts require unique non-empty categories");
-  if (!Array.isArray(props.values) || props.values.length !== props.categories.length || props.values.some(value => !Number.isFinite(value))) throw new Error("Waterfall values must contain one finite value per category");
+  if (!Array.isArray(props.values) || props.values.length !== props.categories.length || props.values.some(value => !Number.isFinite(value))) throw new Error(waterfallValuesMessage(props));
   if (props.totals !== undefined && (!Array.isArray(props.totals) || props.totals.some(index => !Number.isInteger(index) || index < 0 || index >= props.categories.length) || new Set(props.totals).size !== props.totals.length)) throw new Error("Waterfall totals must contain unique valid category indices");
   const showValueAxis = resolveValueAxis(props, { valueCount: props.values.length, dataLabelsVisible: true });
   const running = [];
@@ -106,7 +109,7 @@ const HBRIDGE = Object.freeze({ row: 26, bar: 0.62, labelRoom: 64, nameMax: 260 
  */
 function horizontalWaterfall({ id, frame, props }) {
   if (!Array.isArray(props.categories) || !props.categories.length || props.categories.some(category => typeof category !== "string" || !category.trim()) || new Set(props.categories).size !== props.categories.length) throw new Error("Waterfall charts require unique non-empty categories");
-  if (!Array.isArray(props.values) || props.values.length !== props.categories.length || props.values.some(value => !Number.isFinite(value))) throw new Error("Waterfall values must contain one finite value per category");
+  if (!Array.isArray(props.values) || props.values.length !== props.categories.length || props.values.some(value => !Number.isFinite(value))) throw new Error(waterfallValuesMessage(props));
   if (props.totals !== undefined && (!Array.isArray(props.totals) || props.totals.some(index => !Number.isInteger(index) || index < 0 || index >= props.categories.length) || new Set(props.totals).size !== props.totals.length)) throw new Error("Waterfall totals must contain unique valid category indices");
   const labelled = bridgeLabelProps(props);
   for (const key of ["annotations", "referenceLines", "changeAnnotations", "annotationRail", "periods", "events"]) {

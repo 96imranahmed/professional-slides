@@ -102,8 +102,8 @@ console.log('{}');
 class ProseRowTests(unittest.TestCase):
     """Three columns are three parallel answers, or they are a list."""
 
-    def test_sentences_that_are_not_parallel_stack_under_the_exhibit(self):
-        """Fifty-page read: a fact, an example and an interpretation were set as three columns under a chart."""
+    def test_three_sentences_that_are_not_parallel_take_three_columns(self):
+        """BA benchmark: three points folded into two columns stood two over one, an empty corner beside the third."""
         # The page's close: three sentences of different kinds - a fact, an
         # example, an interpretation - set as three columns under the chart.
         run_node('''
@@ -121,14 +121,13 @@ const spec={schema:'professional-slides.deck/v3',id:'series',slides:[{
   ]}]};
 const paragraphs=planDeck(toDeckPlan(spec)).deck.slides[0].nodes.filter(n=>n.role==='paragraph');
 assert.equal(paragraphs.length,3);
-// A list reads down - in two columns, so it keeps its measure and still fills
-// the band under the exhibit instead of leaving the right half empty.
+// Three are three columns, in the order written, filling the band under the
+// exhibit. Folded into two columns reading down they stood two over one, an
+// empty corner beside the third (the BA benchmark's bubble page).
 const [a,b,c]=paragraphs;
-assert.equal(a.frame.x,b.frame.x,'the first two read down the first column');
-assert.ok(b.frame.y>a.frame.y,'in the order they were written');
-assert.ok(c.frame.x>a.frame.x+a.frame.width-1,'the third opens the second column');
-assert.equal(c.frame.y,a.frame.y,'at the top of it');
-assert.ok(c.frame.x+c.frame.width>900,'the list spans the width of the band');
+assert.equal(new Set(paragraphs.map(n=>n.frame.y)).size,1,'on one line');
+assert.ok(a.frame.x<b.frame.x&&b.frame.x<c.frame.x,'in the order they were written');
+assert.ok(c.frame.x+c.frame.width>900,'the columns span the width of the band');
 console.log('{}');
 ''')
 
@@ -162,8 +161,7 @@ const mixed=row([
   {lead:'The peak is the first year',text:'Twenty-eight episodes ran before the format settled'},
   'Each year afterwards carries roughly half the episodes of the year before it',
   'Five episodes close the run, which is a season in name rather than in length']);
-assert.equal(mixed[0].frame.x,mixed[1].frame.x,'mixed construction reads down, not across');
-assert.ok(mixed[1].frame.y>mixed[0].frame.y);
+assert.equal(new Set(mixed.map(n=>n.frame.x)).size,3,'three, mixed or not, are three columns: never two over one');
 console.log('{}');
 ''')
 

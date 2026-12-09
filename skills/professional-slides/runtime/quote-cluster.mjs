@@ -1,7 +1,7 @@
+import { mediaNode, markDrawable } from "./media.mjs";
 import {
   cardFill,
   ellipsePrimitive,
-  portraitPrimitive,
   rectPrimitive,
   shapePrimitive,
   stableId,
@@ -9,6 +9,7 @@ import {
   tokenValue
 } from "./core.mjs";
 import { setText, drawText, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
+import { quoteMarkInkBottom } from "./validate-overlap.mjs";
 
 const SURFACE = token("color.surface");
 const MUTED = token("color.surfaceMuted");
@@ -81,6 +82,14 @@ function settings(props = {}) {
 // colour - a verdict being what the status colours are kept for - the words in ink.
 const QUOTE_TONES = Object.freeze({ positive: token("color.positive"), negative: token("color.negative"), neutral: token("color.chartComparator") });
 
+/** A byline and its role line: the role as given, or the words after the byline's first comma where none is given. */
+export function splitByline(attribution, detail) {
+  if (detail || !attribution.includes(",")) return [attribution, detail];
+  const at = attribution.indexOf(",");
+  const name = attribution.slice(0, at).trim(), role = attribution.slice(at + 1).trim();
+  return name && role ? [name, role] : [attribution, detail];
+}
+
 function items(props = {}) {
   const raw = Array.isArray(props.quotes)
     ? props.quotes
@@ -93,8 +102,11 @@ function items(props = {}) {
       return (value ?? "").trim();
     };
     const quote = stringField(item.quote ?? item.text, "quotation");
-    const attribution = stringField(item.attribution, "attribution");
-    const detail = stringField(item.detail, "subtitle");
+    // A byline is who said it, and under it what they are: "Jane Doe, Chief Operating Officer, Northwind" written on one
+    // line runs the role into the name, bold, as long as both. Without a `detail` of its own the name is the line up to
+    // the first comma and the role the rest, set as the detail under it.
+    const [said, role] = splitByline(stringField(item.attribution, "attribution"), stringField(item.detail, "subtitle"));
+    const attribution = said, detail = role;
     if (!quote || !attribution) throw new Error(`Quote ${index + 1} requires exact quote text and attribution`);
     const avatarText = stringField(item.avatarText, "initials");
     if (Array.from(avatarText).length > 3) throw new Error("Quote initials must contain at most three characters");
@@ -121,6 +133,26 @@ export function resolveQuoteClusterVariant(props = {}) {
 const quoteSize = (count, placement, treatment) => (placement === "section" ? "type.body" : count === 1 ? "type.sectionTitle" : count === 2 || treatment === "speech-bubble" ? "type.heading" : "type.body");
 const markSizeOf = (count) => (count === 1 ? "type.quoteMarkHero" : count <= 2 ? "type.quoteMark" : "type.deckTitle");
 const markFrameOf = (count) => (count === 1 ? { width: 96, height: 116 } : count <= 2 ? { width: 66, height: 76 } : { width: 50, height: 58 });
+// An opening mark inks the top of its line and leaves the rest of it blank: measured from the line's foot, a quotation
+// under a hero mark started 70px below a mark 25px tall. The quotation starts a step under the mark's ink instead, read
+// from the mark as it is set (its size token, its line) by the rule the overlap check reads it by, so a quote-mark size
+// changed in a theme moves the quotation with the glyph rather than under or onto it.
+const markInkOf = (count) => {
+  const mark = setText("mark", "“", markFrameOf(count).width, { size: markSizeOf(count), face: "font.display" });
+  return Math.round(quoteMarkInkBottom(tokenValue(token(markSizeOf(count))), mark.lineHeight));
+};
+/**
+ * The quotation's rhythm down its box: where it starts under the mark, and what the box keeps under it (the attribution
+ * inside it, or the box's padding). quoteNeed measures a box by it and quoteItemNodes draws by it, so a box drawn at its
+ * measured height holds its quotation exactly, and a taller one centres the group rather than opening a gap inside it.
+ */
+function quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution) {
+  const inset = tokenValue(token("space.4")), step = tokenValue(token("space.2"));
+  const bodyTop = step + markInkOf(count) + step;
+  const attributionBlock = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
+  const under = attributionPlacement === "inside" ? Math.max(attributionBlock + step + tokenValue(token(treatment === "speech-bubble" ? "space.1" : "space.3")), inset) : inset;
+  return { bodyTop, under, attributionBlock };
+}
 
 function gridFrames(frame, count, placement, arrangement, needs = []) {
   const gap = tokenValue(token("space.4"));
@@ -226,9 +258,23 @@ function columnsOf(frame, count, treatment, attributionPlacement, avatar, avatar
   // Keep the entire caption frame outside the lower-right snip, even for long names.
   const snipInset = treatment === "speech-bubble" && !outside ? frame.width * 0.12 : 0;
   const mark = markFrameOf(count);
-  const bodyX = frame.x + inset + mark.width + tokenValue(token("space.2"));
+  // A quotation framed between an opening and a closing mark is indented from both. A speech bubble sets only the
+  // opening mark, over the quotation, so the quotation starts on the mark's left edge as the attribution does: indented
+  // by the mark's width as well, it opened a blank gutter down the bubble's left side.
+  const bodyX = frame.x + inset + (treatment === "speech-bubble" ? 0 : mark.width + tokenValue(token("space.2")));
   const bodyRightInset = treatment === "speech-bubble" ? inset : inset + mark.width + tokenValue(token("space.2"));
   return { inset, showAvatar, contentX, contentWidth: frame.x + frame.width - inset - snipInset - contentX, bodyX, bodyWidth: frame.x + frame.width - bodyRightInset - bodyX };
+}
+
+/**
+ * A speaker's portrait in its circle: a photograph like any other on the page (a `{ path, alt, credit }` the build reads
+ * in, PNG or JPEG), filled into the circle and cropped evenly from its long sides, so a head-and-shoulders shot taller
+ * than it is wide keeps the face in the middle.
+ */
+function portraitNode(id, frame, portrait, data) {
+  if (!markDrawable(portrait)) throw new Error(`A quote's portrait is a picture the build reads in - { path, alt, credit } - and "${portrait?.alt ?? "this one"}" has no file`);
+  const node = mediaNode({ id, role: "quote-avatar", frame, props: portrait, fit: "cover" });
+  return { ...node, data: { ...data, ...node.data, circular: true } };
 }
 
 /** A quotation's byline and source line set in the attribution's column. */
@@ -244,26 +290,23 @@ function attributionSets(item, count, width) {
  */
 function quoteNeed(frameWidth, item, ctx, body) {
   const { count, treatment, attributionPlacement, avatar, avatarSize, attribution } = ctx;
-  const inset = tokenValue(token("space.4")), mark = markFrameOf(count);
-  const bodyTop = tokenValue(token("space.2")) + mark.height - tokenValue(token("space.1"));
-  const attributionBlock = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
-  const under = attributionPlacement === "inside" ? Math.max(attributionBlock + tokenValue(token("space.2")) + tokenValue(token(treatment === "speech-bubble" ? "space.1" : "space.3")), inset) : inset;
+  const { bodyTop, under } = quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution);
   const surface = bodyTop + body.height + under;
   return surface + (treatment === "callout" ? outsideAttributionHeight(count, attribution) : avatar ? Math.max(attributionHeight(count, attribution), avatarSize) + tokenValue(token("space.4")) : 0);
 }
 
-function attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align, avatar, avatarSize: size, attribution, data }) {
+function attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align, avatar, avatarSize: size, attribution, data, drop = 0 }) {
   const outside = attributionPlacement !== "inside";
   const height = Math.max(attributionHeight(count, attribution), avatar ? size : 0);
   const caret = treatment === "callout" ? (count === 1 ? tokenValue(token("space.5")) : tokenValue(token("space.3"))) : tokenValue(token("space.2"));
   const surfaceBottom = frame.y + surfaceHeight(frame, treatment, count, avatar, size, attribution);
-  const y = outside ? surfaceBottom + caret + tokenValue(token("space.1")) : surfaceBottom - height - tokenValue(token("space.2"));
+  const y = outside ? surfaceBottom + caret + tokenValue(token("space.1")) : surfaceBottom - drop - height - tokenValue(token("space.2"));
   const columns = columnsOf(frame, count, treatment, attributionPlacement, avatar, size, item);
   const avatarSize = columns.showAvatar ? size : 0;
   const nodes = [];
   if (columns.showAvatar) {
     const avatarFrame = { x: frame.x + columns.inset, y, width: avatarSize, height: avatarSize };
-    nodes.push(item.portrait ? portraitPrimitive({ id: stableId(id, "avatar"), frame: avatarFrame, portrait: item.portrait, data }) : ellipsePrimitive({ id: stableId(id, "avatar"), role: "quote-avatar", frame: avatarFrame, style: { fill: MUTED, stroke: RULE, lineWidth: HAIRLINE, radius: ROUND }, data }));
+    nodes.push(item.portrait ? portraitNode(stableId(id, "avatar"), avatarFrame, item.portrait, data) : ellipsePrimitive({ id: stableId(id, "avatar"), role: "quote-avatar", frame: avatarFrame, style: { fill: MUTED, stroke: RULE, lineWidth: HAIRLINE, radius: ROUND }, data }));
     if (item.avatarText && !item.portrait) {
       const initials = setText("mark", item.avatarText, avatarSize, { size: avatarSize >= 40 ? "type.body" : "type.label" });
       nodes.push(drawText(stableId(id, "avatar-label"), "quote-avatar-label", { x: avatarFrame.x, y: avatarFrame.y + (avatarSize - initials.height) / 2, width: avatarSize }, initials, { color: INK, align: "center", data }));
@@ -271,8 +314,10 @@ function attributionNodes({ id, frame, item, count, treatment, attributionPlacem
   }
   const sets = attributionSets(item, count, columns.contentWidth);
   const column = { x: columns.contentX, width: columns.contentWidth };
-  nodes.push(drawText(stableId(id, "attribution"), "quote-attribution", { ...column, y }, sets.name, { color: INK, align, data }));
-  if (sets.detail) nodes.push(drawText(stableId(id, "detail"), "quote-detail", { ...column, y: y + sets.name.height }, sets.detail, { color: SECONDARY, align, data }));
+  // Beside a portrait the name and role stand on its middle, as a caption beside a face does, not along its top.
+  const top = y + Math.max(0, (avatarSize - sets.height) / 2);
+  nodes.push(drawText(stableId(id, "attribution"), "quote-attribution", { ...column, y: top }, sets.name, { color: INK, align, data }));
+  if (sets.detail) nodes.push(drawText(stableId(id, "detail"), "quote-detail", { ...column, y: top + sets.name.height }, sets.detail, { color: SECONDARY, align, data }));
   return nodes;
 }
 
@@ -283,28 +328,33 @@ function quoteItemNodes({ id, frame, item, index, count, treatment, placement, a
   const markColor = item.tone ? QUOTE_TONES[item.tone] : PRIMARY;
   if (item.tone) nodes.push(rectPrimitive({ id: stableId(id, "tone"), role: "quote-tone", frame: { x: frame.x, y: frame.y, width: 4, height: surfaceBottom - frame.y }, style: { fill: markColor, stroke: "none", lineWidth: HAIRLINE }, data }));
   const inset = tokenValue(token("space.4"));
-  const markFrame = markFrameOf(count), markY = frame.y + tokenValue(token("space.2"));
+  const rhythm = quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution);
+  // A box taller than its quotation needs (stretched to its neighbour's height) keeps the mark, the quotation and the
+  // attribution together and centres them in it.
+  const drop = Math.max(0, (surfaceBottom - frame.y - (rhythm.bodyTop + body.height + rhythm.under)) / 2);
+  const markFrame = markFrameOf(count), markY = frame.y + drop + tokenValue(token("space.2"));
   const mark = (glyph) => setText("mark", glyph, markFrame.width, { size: markSizeOf(count), face: "font.display" });
   const open = mark("“");
   nodes.push(drawText(stableId(id, "mark-open"), "quote-mark", { x: frame.x + inset, y: markY, width: markFrame.width }, open, { color: markColor, data }));
   const attributionBlockHeight = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
   const caret = count === 1 ? tokenValue(token("space.5")) : tokenValue(token("space.3"));
-  const attributionTop = attributionPlacement === "inside" ? surfaceBottom - attributionBlockHeight - tokenValue(token("space.2")) : surfaceBottom + caret + tokenValue(token("space.1"));
-  const closeY = attributionPlacement !== "inside" ? surfaceBottom - inset - markFrame.height : attributionTop - tokenValue(token("space.2")) - markFrame.height;
+  const attributionTop = attributionPlacement === "inside" ? surfaceBottom - drop - attributionBlockHeight - tokenValue(token("space.2")) : surfaceBottom + caret + tokenValue(token("space.1"));
+  const closeY = attributionPlacement !== "inside" ? surfaceBottom - drop - inset - markFrame.height : attributionTop - tokenValue(token("space.2")) - markFrame.height;
   const columns = columnsOf(frame, count, treatment, attributionPlacement, avatar, avatarSize, item);
-  const bodyTop = markY + markFrame.height - tokenValue(token("space.1"));
+  const bodyTop = frame.y + drop + rhythm.bodyTop;
   nodes.push(drawText(stableId(id, "body"), "quote-body", { x: columns.bodyX, y: bodyTop, width: columns.bodyWidth }, body, { color: INK, data }));
   if (treatment !== "speech-bubble") {
     const close = mark("”");
     nodes.push(drawText(stableId(id, "mark-close"), "quote-mark", { x: frame.x + frame.width - inset - markFrame.width, y: closeY + markFrame.height - close.height, width: markFrame.width }, close, { color: markColor, align: "right", data }));
   }
-  nodes.push(...attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align: attributionAlign, avatar, avatarSize, attribution, data }));
+  nodes.push(...attributionNodes({ id, frame, item, count, treatment, attributionPlacement, align: attributionAlign, avatar, avatarSize, attribution, data, drop }));
   return nodes;
 }
 
 const opening = (quote) => { const words = quote.split(/\s+/); return words.length > 8 ? `${words.slice(0, 8).join(" ")}...` : quote; };
 
-export function quoteClusterNodes({ id, frame, props }) {
+/** Each quotation measured at its box's width: the settings, the bodies set and the height each box needs. */
+function measuredQuotes(frame, props) {
   const quoteItems = items(props);
   const resolved = settings({ ...props, quotes: quoteItems });
   if (quoteItems.length > 3 && resolved.placement === "section") throw new Error("Four-up and five-up quote clusters require full-field placement");
@@ -322,6 +372,23 @@ export function quoteClusterNodes({ id, frame, props }) {
     catch (error) { throw new Error(`Quote ${index + 1} ("${opening(item.quote)}"): ${error.message}`); }
   });
   const needs = quoteItems.map((item, index) => quoteNeed(widths[index], item, ctx, bodies[index]));
+  return { quoteItems, resolved, count, ctx, bodies, needs };
+}
+
+/**
+ * How tall a cluster is when its words size it: its boxes at what their quotations need, stacked as its arrangement
+ * stacks them. Sized by its sample instead, a twenty-word quotation in a panel beside a chart claimed 370px.
+ */
+function quoteClusterHeight({ frame, props }) {
+  const { count, resolved, needs } = measuredQuotes(frame, props);
+  const gap = tokenValue(token("space.4")), box = Math.max(...needs);
+  const rows = count === 1 || (count <= 3 && resolved.arrangement !== "staggered" && !(count === 2 && resolved.placement === "section")) ? 1
+    : count === 3 ? 3 : 2;
+  return { height: rows * box + (rows - 1) * gap };
+}
+
+export function quoteClusterNodes({ id, frame, props }) {
+  const { quoteItems, resolved, count, ctx, bodies, needs } = measuredQuotes(frame, props);
   const frames = gridFrames(frame, count, resolved.placement, resolved.arrangement, needs);
   const over = frames.findIndex((box, index) => needs[index] > box.height + 0.5);
   if (over >= 0) throw new Error(`Quote ${over + 1} ("${opening(quoteItems[over].quote)}") needs a box ${Math.ceil(needs[over])}px tall at ${Math.floor(frames[over].width)}px wide and has ${Math.floor(frames[over].height)}px - over by ${Math.ceil(needs[over] - frames[over].height)}px; shorten the quotation, use fewer quotes, or give the cluster more height`);
@@ -341,7 +408,8 @@ export function registerQuoteCluster(registry) {
       why: "a shared quote grammar keeps evidence comparable while count, placement and enclosure adapt to the source material",
       actionTitle: "state the pattern, contrast or decision consequence established across the quoted voices"
     },
-    render: input => ({ nodes: quoteClusterNodes(input) })
+    render: input => ({ nodes: quoteClusterNodes(input) }),
+    measureContent: quoteClusterHeight
   });
   return registry;
 }

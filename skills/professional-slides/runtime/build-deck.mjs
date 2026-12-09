@@ -134,8 +134,8 @@ export async function buildDeck(specPath, outputDirectory, { preflight = false, 
   const stem = deckStem(spec);
   const baseDir = source?.baseDir ?? path.dirname(path.resolve(specPath));
   // A deck.json stands for its pages as they were when it was compiled. One whose pages file or parts changed since is
-  // refused, not built: on the BA retest the last `--check --render` wrote no deck.json, and the build read one ten
-  // minutes older and reported five blockers the pages had already fixed.
+  // refused, not built: a last `--check --render` wrote no deck.json, and the build read one ten minutes older and
+  // reported five blockers the pages had already fixed.
   const stale = source ? null : staleCompile(spec, baseDir);
   if (stale) throw refuse("DECK_OLDER_THAN_PAGES", staleMessage(stale, path.basename(specPath)));
   // A deck.json compiled from a new argument's pages is built only while their storyline stands approved; the public

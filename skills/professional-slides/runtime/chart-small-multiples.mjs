@@ -105,8 +105,8 @@ function normalized(props = {}) {
   }
   const parts = stacked ? stackedParts(items, categories) : donut ? categories : null;
   // A rank is a place, 1 the top (measures.mjs isRankMeasure, set by bind.mjs): its line runs with 1 at the top of every
-  // panel, as chart.line draws it, and a column's or bar's length would draw the worst place as the largest. pr07 drew
-  // BA's fall from 13th to 23rd as a rise.
+  // panel, as chart.line draws it, and a column's or bar's length would draw the worst place as the largest: a fall
+  // from 13th to 23rd was drawn as a rise.
   const ranked = items.filter((item) => item?.rank === true);
   if (ranked.length && ranked.length !== items.length) throw new Error(`${ranked.map((item) => item.label).join(", ")} ${ranked.length === 1 ? "is a rank" : "are ranks"} and the other panels quantities: a trellis is one measure on one scale`);
   if (ranked.length && mark !== "line") throw new Error(`RANK_FILLED: the panels are ranks, places with 1 at the top, and a ${mark}'s length would draw the worst place as the largest - draw the trellis as "line"`);
@@ -278,7 +278,7 @@ function donutNodes({ layout, panel, key, props, highlighted }) {
 
 /**
  * Where a line panel sets period `i`: where its date falls when the periods are dates at uneven gaps (time-axis.mjs
- * timePositions), as a line chart does, else one even step apart. Set one step apart, the BA deck's multiples drew 2019
+ * timePositions), as a line chart does, else one even step apart. Set one step apart, a set of multiples drew 2019
  * beside 2023 and joined them across the Covid years.
  */
 function lineX(plot, categories, i) {
@@ -294,7 +294,7 @@ function panelNodes({ id, layout, panel, highlighted, peers, props }) {
   const key = (...parts) => stableId(id, "panel", panel.at, ...parts);
   if (layout.donut) return donutNodes({ layout, panel, key, props, highlighted });
   // The rest in the lead series, as a single-series chart is drawn, and the panel the page is about in the subject's colour
-  // (chart-axes.mjs SUBJECT). In the house's primary, every panel of the BA deck's small multiples was near-black and its
+  // (chart-axes.mjs SUBJECT). In the house's primary, every panel of a deck's small multiples was near-black and its
   // subject the lighter of the two.
   const subject = SUBJECT, color = highlighted ? subject : peers ? PEER : SERIES[0];
   const n = categories.length;

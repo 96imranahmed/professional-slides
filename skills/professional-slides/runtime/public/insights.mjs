@@ -4,8 +4,8 @@
 // { "sources": { key: { name, short, url, status } }, "insights": [ ... ] }. The log already reads parts - `include` in
 // <deck>.insights.json, each part's sources registry in a `.sources.json` beside it (measures.mjs readInsightLog,
 // sources-registry.mjs logSources) - so a batch is filed as one: its measures checked, any measure name the log refuses
-// renamed and reported, its sources set beside it, and the part added to `include`. The A350F run merged five batches by a
-// script of its own, after the compile refused measures named `777F` and `747-400F/ERF`.
+// renamed and reported, its sources set beside it, and the part added to `include`. Without it a run merged five batches
+// by a script of its own, after the compile refused measures named `300F` and `300-400F/ERF`.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { readJson, writeJsonWhole } from "../cli.mjs";
@@ -15,7 +15,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9._-]*$/;
 const SOURCE_FIELDS = ["name", "short", "url", "status", "missing", "reason"];
 const SHAPE = "a batch is { \"sources\": { key: { name, short, url, status } }, \"insights\": [{ id, finding, measures, cite }] }";
 
-/** A measure name the log accepts, from the one the batch wrote: `777F` is `m777F`, `747-400F/ERF` is `m747-400F-ERF`. */
+/** A measure name the log accepts, from the one the batch wrote: `300F` is `m300F`, `300-400F/ERF` is `m300-400F-ERF`. */
 const measureName = (name, taken) => {
   let next = String(name).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "measure";
   if (!/^[A-Za-z]/.test(next)) next = `m${next}`;
@@ -26,7 +26,12 @@ const measureName = (name, taken) => {
 };
 
 export async function addInsights(work, file, results) {
-  const batch = await readJson(path.resolve(file));
+  // The batch is named from the shell's directory, or from the deck's own folder, where research batches are written.
+  const tried = [...new Set([path.resolve(file), path.resolve(work.root, file)])];
+  const found = await Promise.all(tried.map((at) => fs.access(at).then(() => at, () => null)));
+  const at = found.find(Boolean);
+  if (!at) return results.blocked("INSIGHTS_BATCH_MISSING", `${file}: no such file; looked in ${tried.join(" and ")}`);
+  const batch = await readJson(at);
   if (!batch || typeof batch !== "object" || Array.isArray(batch) || !Array.isArray(batch.insights)) return results.blocked("INSIGHTS_BATCH_INVALID", `${file}: ${SHAPE}`);
   const renamed = [];
   const insights = batch.insights.map((item) => {

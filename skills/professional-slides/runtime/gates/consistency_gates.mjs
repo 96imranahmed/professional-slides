@@ -338,8 +338,8 @@ const SCALES_OF = { k: 1e3, m: 1e6, bn: 1e9 };
  * The printed format of what a bound chart labels, by the rule the chart labels
  * by (value-format.mjs chartDecimals and bridgeDecimals, over the figures the
  * page quotes): each value a labelled chart draws is given the `decimals` and
- * `shown` it prints at. The BA retest's sh04 lollipop printed a rate as 1.6
- * that pr11 printed as 1.58, and no check read a chart's labels.
+ * `shown` it prints at. A lollipop chart printed a rate as 1.6 that
+ * another page printed as 1.58, and no check read a chart's labels.
  */
 function labelled(page, entries) {
   const exhibits = exhibitsOf(page);
@@ -366,9 +366,9 @@ function labelled(page, entries) {
  * The numbers a page's words round from a recorded tie the other way from the
  * runtime - "174" for 174.5, which the runtime prints as 175 at no places -
  * read as prints of that value where the page also prints it by token or
- * figure: the BA retest's hb02 said "rose to 174" over a callout of 174.5 a
- * flight and a bar the chart rounded to 175. A typed number of the page's own
- * measures that is no tie is traced by the typed reading, above.
+ * figure: a page said "rose to 174" over a callout of 174.5 and a bar the
+ * chart rounded to 175. A typed number of the page's own measures that is no
+ * tie is traced by the typed reading, above.
  */
 function tiesOf(page) {
   const named = new Set(page.byMeasure.filter((entry) => entry.how === "token" || entry.how === "figure").map((entry) => cellOf(entry.ref, entry.label)));
@@ -390,14 +390,13 @@ const formatAt = (decimals) => (decimals ? `0.${"0".repeat(decimals)}` : "0");
 /**
  * What is said to add up and does not, as printed (BRIDGE_UNRECONCILED): each
  * `{ pages, repair, measured }`. Every number is read as the page prints it,
- * since a reader adds what is printed: the BA retest's unit-spread bridge
- * printed 0.63, +0.0, -0.1, +0.2 and 0.71, which add to 0.73; its connections
- * page said connecting passengers lost 5.3 million where the deck printed the
- * two ends as 27.1m and 21.7m, 5.4 apart; and its order-book page printed 217
- * and 234 firm orders beside three lines that rose by 19, the line that fell by
- * two left out. Structure says what adds: a bridge's totals, an analysis's
- * inputs and its from and to, a typed number that is the sum of a measure's
- * members.
+ * since a reader adds what is printed: a bridge printed 0.63, +0.0, -0.1,
+ * +0.2 and 0.71, which add to 0.73; a page said a count fell by 5.3 million
+ * where the deck printed the two ends as 27.1m and 21.7m, 5.4 apart; and a
+ * page printed 217 and 234 beside three lines that rose by 19, the line that
+ * fell by two left out. Structure says what adds: a bridge's totals, an
+ * analysis's inputs and its from and to, a typed number that is the sum of a
+ * measure's members.
  */
 function unreconciled(pages, stating, registry, plan, involves) {
   const out = [];

@@ -3,7 +3,7 @@ import { resolvePalette, heatScaleTokens, groundTokens, GROUNDS } from "./palett
 import { contrastRatio, relativeLuminance } from "./color.mjs";
 import { activeDesignTokens, withDesignTokens } from "./design-context.mjs";
 import { resolveTypography } from "./typography.mjs";
-import { lineBox, accentRuns } from "./text-layout.mjs";
+import { lineBox, accentRuns, RUN_FLAGS } from "./text-layout.mjs";
 import { timePositions } from "./time-axis.mjs";
 import { citationRoomOf } from "./derive-content.mjs";
 import { readFileSync } from "node:fs";
@@ -439,7 +439,7 @@ export function primitive({ type, id, role, frame, style = {}, text = null, data
 
 export function textPrimitive({ id, role = "text", frame, text, runs, style = {}, data = {}, tokens = [] }) {
   const value = String(text ?? "");
-  if (runs !== undefined && (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || (run.accent !== undefined && typeof run.accent !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', 'accent'].includes(key))) || runs.map(run => run.text).join('') !== value)) throw new Error('Measured text runs must reconstruct the exact text and may vary only bold and accent');
+  if (runs !== undefined && (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || RUN_FLAGS.some(flag => run[flag] !== undefined && typeof run[flag] !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', ...RUN_FLAGS].includes(key))) || runs.map(run => run.text).join('') !== value)) throw new Error('Measured text runs must reconstruct the exact text and may vary only bold, accent and muted');
   const node = primitive({ type: "text", id, role, frame, text: value, style, data, tokens });
   return runs === undefined ? node : { ...node, runs: runs.map(run => ({ ...run })) };
 }
@@ -450,14 +450,6 @@ export function rectPrimitive({ id, role = "surface", frame, style = {}, data = 
 
 export function ellipsePrimitive({ id, role = "marker", frame, style = {}, data = {}, tokens = [] }) {
   return primitive({ type: "ellipse", id, role, frame, style, data, tokens });
-}
-
-export function portraitPrimitive({ id, frame, portrait, data = {} }) {
-  if (!portrait || typeof portrait.dataUri !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(portrait.dataUri)) throw new Error("Portrait requires an embedded PNG data URI");
-  if (typeof portrait.alt !== "string" || !portrait.alt.trim() || typeof portrait.authorization !== "string" || !portrait.authorization.trim()) throw new Error("Portrait requires alt text and an asset authorization record");
-  const bytes = Buffer.from(portrait.dataUri.split(",")[1], "base64");
-  if (bytes.length < 24 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || bytes.readUInt32BE(16) < 1 || bytes.readUInt32BE(16) !== bytes.readUInt32BE(20)) throw new Error("Portrait PNG must be square; crop the authorized source before embedding");
-  return primitive({ type: "image", id, role: "quote-avatar", frame, data: { ...data, ...portrait, circular: true } });
 }
 
 export function linePrimitive({ id, role = "rule", x1, y1, x2, y2, style = {}, data = {}, tokens = [] }) {
@@ -480,7 +472,7 @@ export function shapePrimitive({ id, role = "shape", geometry = "rect", frame, s
   return primitive({ type: "shape", id, role, frame, style, data: { ...data, geometry }, tokens });
 }
 
-export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "center", "end", "spread"]);
+export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "center", "end", "spread", "spread-center"]);
 
 /**
  * `leftover` names what happens to main-axis space no child claimed. Every child
@@ -492,7 +484,8 @@ export const FLOW_LEFTOVER_POLICIES = Object.freeze(["start", "distribute", "cen
  * rather than a stack over an empty foot. "spread" is what a column of a page's
  * grid takes: the gaps open evenly as far as the page's loosest (`space.loose`)
  * and what is still left sits above and below the group, so a list is neither
- * left tight in a tall column nor stretched edge to edge. "distribute" pins the
+ * left tight in a tall column nor stretched edge to edge. "spread-center" opens the gaps the same way and centres the
+ * group on what is left, as a column of points read against the exhibit beside it takes. "distribute" pins the
  * first and last blocks to the two ends and shares everything between them.
  */
 export function flow({ id, direction = "row", gap = token("space.4"), padding = 0, size = {}, cell = null, frame = null, children = [], leftover = "start" }) {
@@ -851,6 +844,12 @@ function anchorsTop(node, registry) {
 /** Whether a node chooses its own arrangement: a flow left to (`direction: "best"`), or a section around one. */
 const arrangesItself = (node) => node.direction === "best" || (node.nodeType === "section" && Boolean(node.composition) && arrangesItself(node.composition));
 
+/** The frame a flow is arranged in, as a choice records it ("1160x508"): a choice judged in one frame says nothing of another. */
+const choiceFrame = (width, height) => `${Math.round(width)}x${height === null || height === undefined ? "auto" : Math.round(height)}`;
+/** A recorded choice read either way it is written: a candidate's label, or `{ label, frame }` with the frame it was judged in. */
+export const choiceOf = (recorded) => (typeof recorded === "string" ? { label: recorded, frame: null }
+  : recorded && typeof recorded === "object" && typeof recorded.label === "string" ? { label: recorded.label, frame: typeof recorded.frame === "string" ? recorded.frame : null } : null);
+
 /**
  * A judge's choices (`{ <flow id>: <candidate label> }`, a page's `choices`) written onto the flows they name, so a
  * flow is arranged one way wherever it is asked about - measured inside another, or placed. `refused` is the
@@ -858,7 +857,12 @@ const arrangesItself = (node) => node.direction === "best" || (node.nodeType ===
  * an arrangement; `recent`, how the deck's earlier pages last set each kind of content, for the page to differ from.
  */
 function hold(node, choices, refused, taste, recent) {
-  if (node.direction === "best") Object.assign(node, { held: choices[node.id], refused: refused[node.id], taste, recent });
+  if (node.direction === "best") {
+    // A choice recorded with its frame (`{ label, frame }`) holds only while the flow is arranged in that frame; a label
+    // alone holds wherever it can be drawn.
+    const choice = choiceOf(choices[node.id]);
+    Object.assign(node, { held: choice?.label, heldFrame: choice?.frame, refused: refused[node.id], taste, recent });
+  }
   for (const inside of [...(node.children || []), ...(node.composition ? [node.composition] : []), ...(node.options || []).map((option) => option.node)]) hold(inside, choices, refused, taste, recent);
 }
 
@@ -871,7 +875,7 @@ function fillsNode(node, registry) {
 }
 
 /** Whether a section is as tall as its own blocks, set as one group in the frame it is given: a column of blocks whose free height is spread, none of them drawn to its frame. */
-const standsAsGroup = (node, registry) => node.composition?.nodeType === "flow" && node.composition.leftover === "spread" && node.composition.direction !== "row" && !fillsNode(node, registry);
+const standsAsGroup = (node, registry) => node.composition?.nodeType === "flow" && ["spread", "spread-center"].includes(node.composition.leftover) && node.composition.direction !== "row" && !fillsNode(node, registry);
 
 /** How much of `available` such a section takes: its blocks at their own heights, the gaps between them opened evenly as far as the page's loosest (`space.loose`). */
 function groupHeight(node, registry, width, available) {
@@ -1022,13 +1026,19 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
       // A block is its node, whether it fills, and the widths it reads at: its component's own (`reads`), or what its composer said of it (`hints`). A choice is its options, each a block.
       // A block that arranges itself reads at any width: its own blocks carry what a width costs them.
       const blockOf = (child) => ({ id: child.id, node: child, ...(fillsNode(child, registry) ? { sizing: "fill" } : {}), ...(child.nodeType === "section" ? { major: true } : {}), ...(child.nodeType === "component" ? registry.get(child.component).reads : arrangesItself(child) ? { maxWidth: Infinity } : null), ...(child.hints || {}) });
-      const at = read(m), blocks = m.arrange.children.map((child) => (child.nodeType === "choice" ? { id: child.id, ...(child.kind ? { kind: child.kind } : {}), options: child.options.map((option) => ({ ...blockOf(option.node), label: option.label, ...(option.family ? { family: option.family } : {}) })) } : blockOf(child)));
-      const best = arrange({ id: m.arrange.id, blocks, ...(m.arrange.rhythm ? {} : { gap: m.gap }) }, { width: at.width - m.padding.left - m.padding.right, height: m.tall && !(fitted && m === top) ? at.height - m.padding.top - m.padding.bottom : null },
+      // A choice judged in another frame - the page has changed around it since (a tracker took a line, a point was added) -
+      // no longer holds: a summary kept a narrow table judged before its tracker, and the table could not
+      // be set. The engine chooses again, and judge asks again (public/judge.mjs reports it as no longer honoured).
+      const at = read(m), area = { width: at.width - m.padding.left - m.padding.right, height: m.tall && !(fitted && m === top) ? at.height - m.padding.top - m.padding.bottom : null };
+      const frameKey = choiceFrame(area.width, area.height);
+      const heldHere = m.arrange.held && (!m.arrange.heldFrame || m.arrange.heldFrame === frameKey) ? m.arrange.held : null;
+      const blocks = m.arrange.children.map((child) => (child.nodeType === "choice" ? { id: child.id, ...(child.kind ? { kind: child.kind } : {}), options: child.options.map((option) => ({ ...blockOf(option.node), label: option.label, ...(option.family ? { family: option.family } : {}) })) } : blockOf(child)));
+      const best = arrange({ id: m.arrange.id, blocks, ...(m.arrange.rhythm ? {} : { gap: m.gap }) }, area,
         // A block that cannot be measured at a width (its component refuses it) rules out the arrangements that set it there, not the page.
-        (block, width) => { try { return naturalHeight(block.node, registry, width); } catch { return NaN; } }, tastePresets(m.arrange.taste), { extent: (block, width) => inkWidth(block.node, registry, width), emphasis: (block, width) => emphasisOf(block.node, registry, width), setting: (block, width, height) => settingOf(block.node, registry, width, height ?? null), recent: m.arrange.recent, ...(m.arrange.held ? { choices: { [m.arrange.id]: m.arrange.held } } : {}), ...(m.arrange.refused ? { refused: { [m.arrange.id]: m.arrange.refused } } : {}) });
+        (block, width) => { try { return naturalHeight(block.node, registry, width); } catch { return NaN; } }, tastePresets(m.arrange.taste), { extent: (block, width) => inkWidth(block.node, registry, width), emphasis: (block, width) => emphasisOf(block.node, registry, width), setting: (block, width, height) => settingOf(block.node, registry, width, height ?? null), recent: m.arrange.recent, ...(heldHere ? { choices: { [m.arrange.id]: heldHere } } : {}), ...(m.arrange.refused ? { refused: { [m.arrange.id]: m.arrange.refused } } : {}) });
       // What was chosen and what it was chosen over, for whoever judges the page (`decisions`): the candidates a judge could have instead, best first.
       const open = best.scores.filter((entry) => Number.isFinite(entry.total));
-      if (decisions && (open.length > 1 || m.arrange.held)) decisions.push({ id: m.arrange.id, chosen: best.label, ...(m.arrange.held === best.label ? { held: true } : {}), ...(Object.keys(best.families).length ? { families: best.families } : {}),
+      if (decisions && (open.length > 1 || m.arrange.held)) decisions.push({ id: m.arrange.id, chosen: best.label, frame: frameKey, ...(heldHere === best.label ? { held: true } : {}), ...(Object.keys(best.families).length ? { families: best.families } : {}),
         candidates: open.slice(0, 6).map(({ label, total, kind: _kind, shares: _shares, columns: _columns, share: _share, picks: _picks, ...measures }) => ({ label, score: px(total), ...Object.fromEntries(Object.entries(measures).map(([name, value]) => [name, px(value)])) })) });
       const taken = { ...m.arrange, gap: best.gap, children: m.arrange.children.map((child) => (child.nodeType === "choice" ? child.options.find((option) => option.label === best.picks[child.id]).node : child)) };
       arranged.set(m.arrange, arrangedFlow(taken, best, registry));
@@ -1115,13 +1125,17 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
         const pinned = [...(m.held ?? [])].some((index) => anchorsTop(m.children[index].node, registry));
         const slack = (policy === "distribute" || pinned) && m.held?.size && !lengths.some((_, index) => fraction(m.specs[index]) > 0 && !m.held.has(index)) ? leftover : 0;
         // `spread`: the gaps open evenly as far as the page's loosest (`space.loose`), so points that divide the height
-        // neatly run its length; what is left past that sits above and below the group, which stays one group.
+        // neatly run its length; what is left past that falls to the foot, so the group starts level with what stands
+        // beside it. `spread-center` opens the gaps the same way and splits what is left above and below, which is how a
+        // column of points beside an exhibit is set by default (compose-arrangements.mjs besideAlign): a short column
+        // hung from the top of a full-height chart left the eye an empty lower half.
         const free = Math.max(0, leftover - slack), between = lengths.length - 1;
-        const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
+        const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" || policy === "spread-center" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
         // A near miss reads as a mistake: an exhibit that stops at its ceiling less than a major gap short of the top
-        // starts at the top, as a section's group does (`placeSection`). Blocks centred in a small cell are aligned, not missed.
-        const middle = policy === "center" ? free / 2 : policy === "spread" ? (free - extraGap * between) / 2 : 0;
-        const lead = policy === "end" ? leftover : m.held?.size && middle <= tokenValue(token("space.major")) ? 0 : middle;
+        // starts at the top (`centredLead`). Blocks centred in a small cell are aligned, not missed. A section beside an
+        // exhibit is judged by its leftover instead (`placeSection`).
+        const middle = policy === "center" ? free / 2 : policy === "spread-center" ? Math.max(0, free - extraGap * between) / 2 : 0;
+        const lead = policy === "end" ? leftover : m.held?.size ? centredLead(middle) : middle;
         const box = layout && layoutBox(layout, parent, { kind, id: item.id, frame: placedAt, area, padding,
           tracks: lengths.map(px), template: m.specs.map(trackTemplate), gap: px(m.gap + extraGap), baseGap: px(m.gap),
           content: lead && policy !== "end" ? "center" : policy === "end" ? "end" : "start", ...(policy === "distribute" ? { spread: true } : {}) });
@@ -1396,7 +1410,7 @@ export function nativeChartSpec(componentId, props = {}, frame, renderedNodes) {
   const labelDecimals = drawnLabels.length ? Math.max(...places) : null;
   // So does its thousands separator. `valueFormat: { decimals: 0 }` draws 5035 (a declared format groups only when it says
   // `grouping`), the native chart grouped every chart past a thousand and printed 5,035, and the text plan, read off the
-  // drawn label, lost 5035 from the saved page (TEXT_EXPORT_LOST, the BA deck's slot ranking). Said only where a label is
+  // drawn label, lost 5035 from the saved page (TEXT_EXPORT_LOST, on a ranking). Said only where a label is
   // drawn four figures with no separator, which is the one case the emitter's own rule (any value past a thousand) misreads.
   const ungrouped = drawnLabels.some(node => /\d{4}/.test(node.text.replace(/\.\d+/g, "")));
   const ticks = (renderedNodes || []).filter(node => node.role === "axis-label" && Number.isFinite(node.data?.value)).map(node => node.data.value).sort((a,b)=>a-b);
@@ -1708,7 +1722,13 @@ function drawSlide(slideSpec, slideIndex, { registry, designTokens, ground = "li
   // A derived citation the footer set in a shorter form is kept whole in the
   // speaker notes, so no source a page rests on is lost to the fit.
   const fullCitation = nodes.find((node) => node.data?.fullCitation)?.data.fullCitation;
-  const compiled = { id: slideId, notes: [slideSpec.notes, fullCitation].filter(Boolean).join("\n\n"), nodes, componentInstances, tokens: slideTokens, density, ...(slideSpec.template ? { template: structuredClone(slideSpec.template) } : {}), palette: palette.id, pageTemplate: resolvedPageTemplate, contentFrame: slideSpec.frame || contentFrame, layout: page, ...(decisions.length ? { decisions } : {}), ...(ground !== "light" ? { ground } : {}) };
+  // Every photograph on the page is credited in its notes as its credit reads, whether or not its licence also asks for
+  // the credits page (compose-pictures.mjs pictureCredits, CC BY only): a deck's two supplied photographs,
+  // each with a credit, were credited nowhere. A player's mark (a logo, a portrait standing for the player) is not one.
+  const pictured = [...new Map(nodes.filter((node) => node.type === "image" && node.role === "image" && !node.data?.mark && !node.data?.player
+    && typeof node.data?.authorization === "string" && node.data.authorization.trim()).map((node) => [`${node.data.alt}|${node.data.authorization}`, node])).values()];
+  const pictureLine = pictured.length ? `Picture credits: ${pictured.map((node) => `${node.data.alt} - ${node.data.authorization.trim()}`).join("; ")}` : null;
+  const compiled = { id: slideId, notes: [slideSpec.notes, fullCitation, pictureLine].filter(Boolean).join("\n\n"), nodes, componentInstances, tokens: slideTokens, density, ...(slideSpec.template ? { template: structuredClone(slideSpec.template) } : {}), palette: palette.id, pageTemplate: resolvedPageTemplate, contentFrame: slideSpec.frame || contentFrame, layout: page, ...(decisions.length ? { decisions } : {}), ...(ground !== "light" ? { ground } : {}) };
   if (slideSpec.sourceSlideId) compiled.sourceSlideId = slideSpec.sourceSlideId;
   slideCache?.set(cacheKey,structuredClone(compiled));
   return compiled;
@@ -1746,16 +1766,32 @@ function renderSlideChrome({ slideSpec, slideIndex, slideId, registry, pageTempl
   return rendered;
 }
 
+/**
+ * How far a centred group drops from the top of its frame. A drop no deeper
+ * than a major gap reads as a near miss of the top line, not as a placement,
+ * so it is taken back to the top; past that the group sits in the middle.
+ * The flow solver judges a held block by it; `placeSection` judges a section
+ * beside an exhibit by its leftover, and says why.
+ */
+function centredLead(offset) {
+  return offset <= tokenValue(token("space.major")) ? 0 : offset;
+}
+
 /** A section placement: the section drawn with its shared header band, and its children's placements added to the slide's. */
 function placeSection({ slideId, registry, slideTokens, nodes, componentInstances, placements, headerBandHeight, instanceBoxes, decisions }, { node, frame: given, ancestors, inRowPlacement, box }) {
   // A heading belongs to what it heads. Where the section's blocks open to the page's loosest gap and still leave height
-  // (`leftover: "spread"`), the section is as tall as that group and sits in the middle of the frame it was given,
-  // heading and ground with it: a heading left at the top over centred points is a label over a band of air.
+  // (`leftover: "spread"`), the section is as tall as that group and starts at the top of the frame it was given,
+  // heading and ground with it, level with what stands beside it; the height it leaves is a margin at the foot.
   let frame = given;
   if (standsAsGroup(node, registry)) {
-    const tall = groupHeight(node, registry, frame.width, frame.height), lead = (frame.height - tall) / 2;
-    // A near miss reads as a mistake: where the group would start less than a major gap down, it starts at the top, level with what stands beside it.
-    if (lead > tokenValue(token("space.major"))) { frame = { ...frame, y: frame.y + lead, height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame), ...(box.area ? { area: { ...box.area, self: "center" } } : {}) }); }
+    const tall = groupHeight(node, registry, frame.width, frame.height);
+    // A group centred on what stands beside it (`spread-center`) takes the middle of its frame, heading and ground with it.
+    // The leftover, not the drop, is what is judged here: a section beside an exhibit is read against the exhibit's
+    // whole height, and with more than a major gap to spare it sits in the middle even where half of that is less
+    // than one - snapped to the top, a column of points beside a map starts above the map's land and leaves its foot
+    // short. A held block in a flow cell is another matter (`centredLead`): there a shallow drop is a near miss.
+    const centred = node.composition.leftover === "spread-center";
+    if (frame.height - tall > tokenValue(token("space.major"))) { frame = { ...frame, y: frame.y + (centred ? (frame.height - tall) / 2 : 0), height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame) }); }
   }
   const sectionDefinition = registry.get("section");
   if (!sectionDefinition) throw new Error("The component registry must define section");
