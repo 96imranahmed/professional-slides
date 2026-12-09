@@ -100,7 +100,7 @@ class DonutFocusTests(unittest.TestCase):
     PROBE = """
 import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
 import { focusFromTitle } from './skills/professional-slides/runtime/compose-charts.mjs';
-const props = (variant) => ({ labels: ['Retell agents', 'Specialists', 'Vendors'], values: [40, 45, 15], focus: ['Retell agents'], variant });
+const props = (variant) => ({ labels: ['Our agents', 'Specialists', 'Vendors'], values: [40, 45, 15], focus: ['Our agents'], variant });
 const draw = (variant) => REGISTRY.get('chart.donut').render({ id: 'd', frame: { x: 0, y: 0, width: 600, height: 420 }, props: props(variant) }).nodes;
 const fill = (n) => n.style?.fill?.tokenId ?? n.style?.fill;
 const refused = (ex) => { try { focusFromTitle(ex, 't'); return null; } catch (error) { return error.message; } };
@@ -116,8 +116,8 @@ console.log(JSON.stringify({
     def test_a_focused_part_is_the_subject_and_its_key_matches(self):
         result = run_node(self.PROBE)
         slices = {label: (color, marked) for label, color, marked in result["slices"]}
-        self.assertEqual(slices["Retell agents"], ("color.chartSubject", True))
-        self.assertEqual({color for label, (color, _) in slices.items() if label != "Retell agents"}, {"color.chartComparator"})
+        self.assertEqual(slices["Our agents"], ("color.chartSubject", True))
+        self.assertEqual({color for label, (color, _) in slices.items() if label != "Our agents"}, {"color.chartComparator"})
         swatches = dict(result["swatches"])
         for label, (color, _) in slices.items():
             key = next((k for k in swatches if k.startswith(label)), None)

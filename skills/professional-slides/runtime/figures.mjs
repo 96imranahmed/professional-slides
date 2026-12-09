@@ -71,7 +71,7 @@ const listCeiling = (layout, rowsOf = (L) => L.rows.length) => (frame, props) =>
 // Each figure and its sentence are one group, and the rows are the groups: the figures are set right-aligned in a
 // column as wide as the widest of them, so every figure ends the same small step (`space.4`) before its sentence and
 // the step inside a row stays under the gap between rows (`space.5` at least). Left-aligned in a column sized to the
-// widest, a short figure floated: the Retell deck's "30+" and "22" stood 88px and 116px off their sentences while
+// widest, a short figure floated: a sales deck's "30+" and "22" stood 88px and 116px off their sentences while
 // "4,000+" stood 24px off its own, and on a page with a picture to the left the short figures read as belonging to
 // the picture (FIGURE_ADRIFT, gates/scene_gates.py).
 function normalizeStats(props) {

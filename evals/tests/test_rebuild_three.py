@@ -126,7 +126,7 @@ console.log(JSON.stringify({ led: [...seen].sort(), plain: [...plain].sort(), as
         result = run_node("""
 import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
 const out = REGISTRY.get('table').render({ id: 't', frame: { x: 60, y: 150, width: 1150, height: 380 }, props: {
-  columns: ['', 'Asbury', 'Sunrun', { label: 'What it shows', implication: true }],
+  columns: ['', 'Firm A', 'Firm B', { label: 'What it shows', implication: true }],
   rows: [['Who built', 'Own engineers', 'Own engineers', 'Your engineers can build'], ['Volume', '60,000 a month', '100K minutes', 'Production, not pilots']] } });
 const cells = out.nodes.filter((n) => n.role === 'table-header-cell');
 const rules = out.nodes.filter((n) => String(n.id).includes(':header-rule:'));

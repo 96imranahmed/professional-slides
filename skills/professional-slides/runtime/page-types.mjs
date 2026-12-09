@@ -1426,8 +1426,8 @@ export function markPlayerCells(slide, players) {
     return { ...(typeof column === "string" ? { label: column } : column), logo: markOf(player) };
   });
   if (!names.size) return;
-  // A row-label column that lists the players themselves (Customer: Lenovo,
-  // Canon, ...) is a column of organisations, and the reader knows them by
+  // A row-label column that lists the players themselves (Customer: Northwind,
+  // Eastfield, ...) is a column of organisations, and the reader knows them by
   // their marks: each label becomes its player's mark, the name beside it
   // where the mark does not spell it (tables.mjs drops the name beside a
   // wordmark). It takes two such rows and no label that is not a player, so a

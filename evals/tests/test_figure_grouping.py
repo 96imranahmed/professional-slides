@@ -2,7 +2,7 @@
 
 A reader groups by proximity, so the air inside a figure-and-sentence group
 has to be clearly less than the air between groups and between the group and
-its neighbours. The Retell deck's "vs-vertical" page set "30+", "22", "55" and
+its neighbours. A sales deck's "vs-vertical" page set "30+", "22", "55" and
 "4,000+" left-aligned in a value column as wide as "4,000+": "30+" stood 88px
 and "22" 116px off their sentences, the rows 48px apart, so the short figures
 read as a column of their own (and, on a page with a picture beside them, as
@@ -32,7 +32,7 @@ def text(role, words, x, y, width, height, ink, *, text_role, line, align="left"
 
 # The vs-vertical rows as built: (figure, its ink width, sentence), 92px apart.
 ROWS = [("30+", 74.6, "distinct use cases live across 2,559 sampled customer organizations"),
-        ("22", 46.6, "agents built by Sunrun's own team, each fitted to a different workflow"),
+        ("22", 46.6, "agents built by one customer's own team, each fitted to a different workflow"),
         ("55", 46.6, "languages, so one platform fits every market you serve"),
         ("4,000+", 138.6, "businesses in production, each configured to its own operation")]
 
@@ -100,7 +100,7 @@ class StatListGroupingTests(unittest.TestCase):
         result = run_node("""
 import { statListNodes } from './skills/professional-slides/runtime/figures.mjs';
 const items = [{ value: '30+', text: 'distinct use cases live across 2,559 sampled customer organizations' },
-  { value: '22', text: "agents built by Sunrun's own team, each fitted to a different workflow" },
+  { value: '22', text: "agents built by one customer's own team, each fitted to a different workflow" },
   { value: '55', text: 'languages, so one platform fits every market you serve' },
   { value: '4,000+', text: 'businesses in production, each configured to its own operation' }];
 const nodes = statListNodes({ id: 's', frame: { x: 60, y: 200, width: 752, height: 400 }, props: { items } });

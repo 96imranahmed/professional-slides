@@ -734,7 +734,7 @@ function rowLabelling(chart) {
   let { props } = chart;
   // Columns over dates at uneven gaps keep one slot each and break the axis with a "//" after every long gap (time-axis.mjs
   // gapBreaks), as a consulting deck draws 2013, 2014, 2015 and 2025: the BA retest set 2019, 2024 and a 2027 plan one slot
-  // apart with nothing to say five years and three were not one step each, and the Retell deck drew them where the dates
+  // apart with nothing to say five years and three were not one step each, and a sales deck drew them where the dates
   // fall, which left most of the plot empty and the early columns a sliver wide. The break says outright that the axis
   // skips, so every column keeps a full lane. A data table under the columns and an axis the author broke at some gaps are
   // broken at every long gap the same way. `timeSpaced: true` sets the columns where the dates fall instead, each lane as
