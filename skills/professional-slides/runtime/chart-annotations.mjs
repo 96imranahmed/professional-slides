@@ -10,7 +10,7 @@ import {
   tokenValue,
   onFill
 } from "./core.mjs";
-import { measureText } from "./text-layout.mjs";
+import { balancedWrap, measureText } from "./text-layout.mjs";
 import { SCALAR_FIGURE } from "./value-format.mjs";
 import { textStyle as baseTextStyle } from "./text-style.mjs";
 import { contrastRatio } from "./color.mjs";
@@ -301,11 +301,21 @@ function runsDownOwnMark(x1, y1, x2, y2, target, obstacles) {
 }
 
 function measureEvidenceText(annotation) {
-  return measureText(annotation.text, EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, {
-    fontFamily: tokenValue(token("font.bodySemibold")),
-    fontSize: tokenValue(ANNOTATION),
-    bold: true
-  });
+  return evidenceLines(annotation.text, EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X);
+}
+
+/**
+ * A callout's lines at most `cap` wide. A note whose last line is a stub - under a third of its widest, "Lead of 8.2
+ * points, the widest of" over "the decade" - is set at the narrowest width that keeps its line count, so its lines
+ * even out and the box closes on them; `balanced` tells the export to keep those breaks.
+ */
+function evidenceLines(text, cap) {
+  const face = { fontFamily: tokenValue(token("font.bodySemibold")), fontSize: tokenValue(ANNOTATION), bold: true };
+  const at = (width) => measureText(text, width, face);
+  const full = at(cap);
+  if (full.lines.length < 2 || measureText(full.lines.at(-1), 100000, face).width >= full.width / 3) return full;
+  const wrap = balancedWrap(at, cap);
+  return wrap.width < cap ? { ...wrap.layout, balanced: true } : full;
 }
 
 /**
@@ -966,7 +976,7 @@ function speechNodes(id, placement, data) {
 }
 
 function evidenceTextNode(id, index, frame, text, data) {
-  const measured = measureText(text, Math.min(EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, Math.max(frame.width - 16, 1)), { fontFamily: tokenValue(token("font.bodySemibold")), fontSize: tokenValue(ANNOTATION), bold: true });
+  const measured = evidenceLines(text, Math.min(EVIDENCE_BOX_WIDTH - EVIDENCE_PAD_X, Math.max(frame.width - 16, 1)));
   const width = Math.max(frame.width - 16, Math.ceil(measured.width) + 2);
   return textPrimitive({
     id: stableId(id, "annotation-text", index),
@@ -974,7 +984,7 @@ function evidenceTextNode(id, index, frame, text, data) {
     frame: { x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - measured.height) / 2, width, height: measured.height },
     text: measured.text,
     style: { ...textStyle(ANNOTATION, INK, true), lineHeight: measured.lineHeight, wrap: false },
-    data: { ...data, textLayout: measured }
+    data: { ...data, textLayout: measured, ...(measured.balanced ? { balanced: true } : {}) }
   });
 }
 

@@ -312,5 +312,24 @@ console.log(JSON.stringify({ bad: codes(bad), good: codes(good), held: ['ANCHOR_
         self.assertTrue(result["held"])
 
 
+
+class CalloutStubTests(unittest.TestCase):
+    def test_a_callout_does_not_end_on_a_stub(self):
+        # Wrapped at the box's cap, a note ended "Lead of 8.2 points, the widest of" over "the decade": a stub on the last
+        # line of a box reads as an afterthought. Its lines even out and the box closes on them.
+        result = run_node(r"""
+import { REGISTRY } from './skills/professional-slides/runtime/registry.mjs';
+const props = { categories: ['2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'],
+  series: [{ name: 'Return', values: [13.1, 15.7, 16.6, 14.7, -22.5, -16.4, 4.6, 14.8, 17.3, 18.5] }],
+  annotations: [{ category: '2025', text: 'Lead of 8.2 points, the widest of the decade' }] };
+const nodes = REGISTRY.get('chart.column').render({ id: 'c', frame: { x: 60, y: 160, width: 900, height: 420 }, props }).nodes;
+const text = nodes.find((n) => n.role === 'annotation-text');
+console.log(JSON.stringify({ lines: text.data.textLayout.lines }));
+""")
+        lines = result["lines"]
+        self.assertEqual(len(lines), 2)
+        self.assertGreater(len(lines[-1]), len(lines[0]) / 2, lines)
+
+
 if __name__ == "__main__":
     unittest.main()

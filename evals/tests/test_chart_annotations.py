@@ -161,13 +161,15 @@ const props={heading:'Share of Ramp businesses purchasing each vendor',unit:'% o
   yMin:0,yMax:50,endLabels:true,dataLabels:false,
   annotations:[{category:'May 26',series:'Anthropic',text:'First monthly crossover in May, after a climb from 16.2%'},{category:'Jan 26',series:'OpenAI',text:'OpenAI holds near 40% of panel firms all year'}]};
 const nodes=REGISTRY.get('chart.line').render({id:'c',frame:{x:60,y:182,width:1160,height:486},props}).nodes;
-const boxes=nodes.filter(n=>n.role==='annotation-surface').map(n=>n.frame);
-const leaders=nodes.filter(n=>n.role==='annotation-leader').map(n=>n.data);
-const may=nodes.find(n=>n.role==='chart-marker'&&n.data?.series==='Anthropic'&&n.data?.category==='May 26')?.frame;
-console.log(JSON.stringify({tops:boxes.map(b=>b.y),leaders,may}));
+const surfaces=nodes.filter(n=>n.role==='annotation-surface');
+const banded=surfaces.filter(n=>n.data.evidencePlacement==='band').map(n=>n.frame.y);
+const boxes=surfaces.map(n=>n.frame), apart=(a,b)=>a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y;
+console.log(JSON.stringify({count:boxes.length,bandTops:[...new Set(banded)],apart:apart(boxes[0],boxes[1])}));
 """)
-        self.assertEqual(len(set(result["tops"])), 1, "both callouts in one band")
-        self.assertEqual(len(result["tops"]), 2)
+        # Two callouts that meet nowhere never stack in two bands: they share one, or take free space in the plot.
+        self.assertEqual(result["count"], 2)
+        self.assertLessEqual(len(result["bandTops"]), 1, "never two stacked bands")
+        self.assertTrue(result["apart"])
 
 
 class CalloutPlacementTests(unittest.TestCase):
