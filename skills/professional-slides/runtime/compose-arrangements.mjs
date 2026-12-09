@@ -172,7 +172,13 @@ const extent = ex => ["chart.stacked-column", "chart.stacked-bar"].includes(ex.t
 function shareValueScales(charts) {
   const byUnit = new Map();
   for (const ex of charts) { const key = `${ex.unit}|${horizontalChart(ex.type) ? "across" : "up"}`; byUnit.set(key, [...(byUnit.get(key) || []), ex]); }
-  for (const group of byUnit.values()) {
+  for (const all of byUnit.values()) {
+    // A line that never goes below zero does not take a floor below zero from a peer. A line is read by its position
+    // against its own axis, so a borrowed floor is empty plot under it: a line of passenger counts beside a column of
+    // one hub's lead over the other ran on an axis down to -20. Columns stand on zero and are read by their length,
+    // so they keep sharing, a line's negative floor included.
+    const signed = all.some((ex) => extent(ex).some((v) => v < 0));
+    const group = signed ? all.filter((ex) => ex.type !== "chart.line" || extent(ex).some((v) => v < 0)) : all;
     if (group.length < 2 || group.some((ex) => ex.yMax !== undefined) || !oneMagnitude(group.map(extent))) continue;
     // Every mark the scale has to hold, from every panel: reference lines and
     // targets too, each with the 15% the chart itself gives a line near the
