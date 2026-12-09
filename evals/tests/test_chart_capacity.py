@@ -27,7 +27,11 @@ import {REGISTRY} from './skills/professional-slides/runtime/registry.mjs';
 const props={categories:['One month','Two months','Three months'],series:[{name:'Cost',values:[9045,13090,17135]}],valueFormat:{decimals:1},referenceLines:[{value:14000,label:'Reserve: 14000'}]};
 const nodes=REGISTRY.get('chart.bar').render({id:'reserve',frame:{x:60,y:160,width:680,height:400},props}).nodes;
 const guides=nodes.filter(n=>n.role==='chart-reference-line');
-assert.ok(guides.length>1,'a nearby label interrupts the guide');
+// A value near the threshold is moved clear of the guide (chart-categorical.mjs keepBarLabelsOffReferenceRules), or the
+// guide breaks around it where it cannot move; either way no value stands on the guide.
+assert.ok(guides.length>=1,'the guide is drawn');
+const near=nodes.filter(n=>n.role==='data-label').filter(n=>n.frame.x<=guides[0].frame.x+6&&n.frame.x+n.frame.width>=guides[0].frame.x-6);
+assert.ok(guides.length>1||near.length===0,'a label left by the guide interrupts it');
 assert.ok(guides.every(n=>Math.abs(n.frame.x-guides[0].frame.x)<.001),'all segments retain the exact threshold');
 for(const label of nodes.filter(n=>n.role==='data-label')) for(const line of guides) {
  const a=line.frame,b=label.frame;

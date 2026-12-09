@@ -15,6 +15,12 @@ export const OVERLAP_CODES = Object.freeze({
   TEXT_ON_TEXT: "two labels whose ink overlaps",
   TEXT_OFF_GROUND: "text set in its own component's filled panel, tile or cell that runs past the fill's foot or its side",
   MAP_LABEL_ASTRAY: "a map marker's label set nearer another marker than its own, with no leader to its own",
+  ANCHOR_OFF_MARK: "a callout's dot on no mark and no series line",
+  ANCHOR_PAST_LABEL: "a callout's dot set past the value label of a mark too thin to reach",
+  EVENT_ON_MARK: "an event rule through a bar, column or marker",
+  RULE_ON_CALLOUT: "a reference or event rule within 4px of a callout's box",
+  MARK_ON_AXIS: "a point's marker across an axis line",
+  MARK_HIDDEN: "a marker drawn over another's centre with no outline to part them",
 });
 
 const LABEL_ROLES = new Set(["flow-arrow-label", "data-label", "chart-reference-label", "annotation-text", "axis-title", "category-label", "legend-label", "chart-threshold-label", "insight-caption", "exhibit-link-label", "chart-event-label"]);
@@ -220,7 +226,76 @@ export function sceneChartFindings(slide) {
     const coloured = new Set(mine.filter((n) => n.role === "chart-marker").map((n) => n.style?.fill?.tokenId ?? n.style?.fill)).size > 1;
     if (series.size > 1 && coloured && !named) findings.push({ code: "SCATTER_UNKEYED", slide: slide.id, instance, series: [...series] });
   }
-  return [...findings, ...mapLabelsAstray(slide)];
+  return [...findings, ...mapLabelsAstray(slide), ...markGeometry(slide)];
+}
+
+/**
+ * Where a chart's annotations and marks stand against each other, read off the scene, per chart:
+ * - ANCHOR_OFF_MARK: a callout's dot on no mark - not inside a bar, column, segment or marker, and not on a series' line.
+ *   A dot set above a column's value label, or floating over another series' point, points at nothing. A dot the chart
+ *   set past the value label of a mark too thin to reach (ANCHOR_PAST_LABEL) is the engine's last resort, and advisory.
+ * - EVENT_ON_MARK: an event rule through a bar or a marker; an event on a category axis stands between categories.
+ * - RULE_ON_CALLOUT: a reference or event rule within RULE_CLEAR px of a callout's box, or through it.
+ * - MARK_ON_AXIS: a point's marker across an axis line - the domain ended at the point.
+ * - MARK_HIDDEN: a marker drawn over another of the same chart's centre, with no outline to part the two.
+ */
+const RULE_CLEAR = 4;
+function markGeometry(slide) {
+  const nodes = slide.nodes || [], findings = [];
+  const charts = new Map();
+  for (const node of nodes) {
+    if (!node.frame || !/^(chart-|annotation-)/.test(node.role ?? "")) continue;
+    const key = node.data?.componentInstance ?? "";
+    if (!charts.has(key)) charts.set(key, []);
+    charts.get(key).push(node);
+  }
+  const inside = (p, f, pad = 0) => p.x >= f.x - pad && p.x <= f.x + f.width + pad && p.y >= f.y - pad && p.y <= f.y + f.height + pad;
+  const inEllipse = (p, f, pad = 0) => { const rx = f.width / 2 + pad, ry = f.height / 2 + pad; return rx > 0 && ry > 0 && ((p.x - f.x - f.width / 2) / rx) ** 2 + ((p.y - f.y - f.height / 2) / ry) ** 2 <= 1; };
+  const toSegment = (p, d) => { const dx = d.x2 - d.x1, dy = d.y2 - d.y1, l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((p.x - d.x1) * dx + (p.y - d.y1) * dy) / l)) : 0; return Math.hypot(p.x - d.x1 - t * dx, p.y - d.y1 - t * dy); };
+  const segment = (n) => { const d = n.data ?? {}; return [d.x1, d.y1, d.x2, d.y2].every(Number.isFinite) ? d : null; };
+  // How far a segment passes from a box (0 where it enters it), sampled along its length.
+  const reach = (d, f) => { let best = Infinity; const steps = Math.max(2, Math.ceil(Math.hypot(d.x2 - d.x1, d.y2 - d.y1) / 2));
+    for (let i = 0; i <= steps; i += 1) { const x = d.x1 + (d.x2 - d.x1) * i / steps, y = d.y1 + (d.y2 - d.y1) * i / steps;
+      best = Math.min(best, Math.hypot(Math.max(0, f.x - x, x - f.x - f.width), Math.max(0, f.y - y, y - f.y - f.height))); }
+    return best; };
+  const shrink = (f, by) => ({ x: f.x + by, y: f.y + by, width: Math.max(0, f.width - 2 * by), height: Math.max(0, f.height - 2 * by) });
+  for (const chart of charts.values()) {
+    const marks = chart.filter((n) => ["chart-mark", "chart-marker", "chart-segment"].includes(n.role));
+    const lines = chart.filter((n) => n.role === "chart-line" && segment(n));
+    const markers = chart.filter((n) => n.role === "chart-marker" && n.type === "ellipse");
+    for (const dot of chart.filter((n) => n.role === "annotation-endpoint")) {
+      if (!marks.length && !lines.length) continue;
+      const c = { x: dot.frame.x + dot.frame.width / 2, y: dot.frame.y + dot.frame.height / 2 };
+      const onMark = marks.some((m) => m.type === "ellipse" ? inEllipse(c, m.frame, 1) : m.role === "chart-segment" ? inside(c, m.frame) : inside(c, m.frame, 1));
+      const onLine = lines.some((l) => toSegment(c, segment(l)) <= 3);
+      if (!onMark && !onLine) findings.push({ code: dot.data?.anchor === "past-label" ? "ANCHOR_PAST_LABEL" : "ANCHOR_OFF_MARK", slide: slide.id, endpoint: dot.id, at: [Math.round(c.x), Math.round(c.y)] });
+    }
+    for (const rule of chart.filter((n) => n.role === "chart-event-line" && segment(n))) {
+      const hit = marks.find((m) => m.role !== "chart-segment" && reach(segment(rule), shrink(m.frame, 1)) === 0);
+      if (hit) findings.push({ code: "EVENT_ON_MARK", slide: slide.id, rule: rule.id, mark: hit.id });
+    }
+    for (const rule of chart.filter((n) => ["chart-event-line", "chart-reference-line"].includes(n.role) && segment(n))) {
+      const box = chart.find((n) => n.role === "annotation-surface" && reach(segment(rule), n.frame) < RULE_CLEAR);
+      if (box) findings.push({ code: "RULE_ON_CALLOUT", slide: slide.id, rule: rule.id, box: box.id, gap: Math.round(reach(segment(rule), box.frame) * 10) / 10 });
+    }
+    for (const axis of chart.filter((n) => n.role === "chart-axis" && segment(n))) {
+      const hit = markers.find((m) => toSegment({ x: m.frame.x + m.frame.width / 2, y: m.frame.y + m.frame.height / 2 }, segment(axis)) < m.frame.width / 2);
+      if (hit) findings.push({ code: "MARK_ON_AXIS", slide: slide.id, mark: hit.id, axis: axis.id });
+    }
+    const order = new Map(nodes.map((n, i) => [n, i]));
+    markers.forEach((under) => {
+      const ru = under.frame.width / 2, cu = { x: under.frame.x + ru, y: under.frame.y + under.frame.height / 2 };
+      const over = markers.find((m) => {
+        if (m === under || order.get(m) < order.get(under)) return false;
+        const rm = m.frame.width / 2, d = Math.hypot(m.frame.x + rm - cu.x, m.frame.y + m.frame.height / 2 - cu.y);
+        const parted = m.style?.stroke && JSON.stringify(m.style.stroke) !== JSON.stringify(m.style.fill);
+        // Drawn over the other's centre, with nothing to tell the two apart.
+        return !parted && d < rm;
+      });
+      if (over) findings.push({ code: "MARK_HIDDEN", slide: slide.id, mark: under.id, by: over.id });
+    });
+  }
+  return findings;
 }
 
 /**
@@ -256,7 +331,8 @@ function mapLabelsAstray(slide) {
  * reader needs to tell its colours apart. A label within 2px of a neighbouring
  * box is cramped but legible - a spacing question, read beside the page.
  */
-export const OVERLAP_SEVERITY = Object.freeze({ TEXT_ON_LINE: "blocker", DESCENDER_ON_RULE: "blocker", SCATTER_UNKEYED: "blocker", TEXT_ON_TEXT: "blocker", TEXT_OFF_GROUND: "blocker", TEXT_ON_EDGE: "advisory", MAP_LABEL_ASTRAY: "blocker" });
+export const OVERLAP_SEVERITY = Object.freeze({ TEXT_ON_LINE: "blocker", DESCENDER_ON_RULE: "blocker", SCATTER_UNKEYED: "blocker", TEXT_ON_TEXT: "blocker", TEXT_OFF_GROUND: "blocker", TEXT_ON_EDGE: "advisory", MAP_LABEL_ASTRAY: "blocker",
+  ANCHOR_OFF_MARK: "blocker", ANCHOR_PAST_LABEL: "advisory", EVENT_ON_MARK: "blocker", RULE_ON_CALLOUT: "advisory", MARK_ON_AXIS: "advisory", MARK_HIDDEN: "advisory" });
 
 const OVERLAP_REPAIR = Object.freeze({
   TEXT_ON_LINE: "Move the label off the line: set a reference label at the end of its line clear of the series, a flow label above its arrow, a value label on the side of its point the line leaves open - or shorten it so it fits between the marks.",
@@ -265,6 +341,12 @@ const OVERLAP_REPAIR = Object.freeze({
   SCATTER_UNKEYED: "Keep the scatter's legend, or connect each series (connect: true) so its name sits at its end.",
   TEXT_ON_TEXT: "Set one label clear of the other: fewer or shorter callouts on that part of the chart, a callout moved to the category its point leaves open, a shorter category name, or a wider slot.",
   TEXT_OFF_GROUND: "Fit the text to the fill it is printed on: shorten it to the lines its panel, tile or cell holds, or give that block more height - fewer rows or items on the page; where its lines run past the fill's side, give the block more width or shorten the text.",
+  ANCHOR_OFF_MARK: "Point the callout at the mark it explains (its category and series), or let the chart place it: the dot stands on the mark's value end.",
+  ANCHOR_PAST_LABEL: "Give the marks more room - fewer rows, a taller exhibit - so the callout's dot can stand on its mark, or move the note to the commentary.",
+  EVENT_ON_MARK: "Set the event on a category boundary or a date between points, or name it in a callout on its mark instead of a rule.",
+  RULE_ON_CALLOUT: "Move the callout clear of the rule - another mark, the band above the plot - or set the note in the commentary.",
+  MARK_ON_AXIS: "Leave the axis open at that end (no xMin/yMin set at the point's value) so the domain clears the point, or set the bound a step beyond it.",
+  MARK_HIDDEN: "Part the two points: outline them, draw the smaller over the larger, or spread the axis so both are seen.",
   MAP_LABEL_ASTRAY: "Set each marker's name beside its own marker: fewer markers in the cluster, a wider `crop` or a region map that spreads them, shorter names - or move the cluster's values into a ranked bar or a callout list beside the map.",
 });
 

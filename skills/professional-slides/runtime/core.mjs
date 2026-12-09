@@ -1641,7 +1641,7 @@ function drawSlide(slideSpec, slideIndex, { registry, designTokens, ground = "li
   if (slideSpec.chrome) {
     const rendered = renderSlideChrome({ slideSpec, slideIndex, slideId, registry, pageTemplate, designTokens, nodes, componentInstances, templatePlacements, chromeOwners });
     chromeBoxes.push({ kind: "component", id: "chrome", instance: stableId(slideId, "chrome"), component: "slide-chrome", frame: { x: 0, y: 0, width: SLIDE.width, height: SLIDE.height } });
-    contentFrame = rendered.contentFrame;
+    contentFrame = clearOfFooter(rendered.contentFrame, rendered.nodes);
     resolvedPageTemplate = rendered.pageTemplate;
   }
   // The page's layout tree (`layoutBox`): the chrome over the whole page, then the body as it resolved.
@@ -1733,6 +1733,26 @@ function drawSlide(slideSpec, slideIndex, { registry, designTokens, ground = "li
   slideCache?.set(cacheKey,structuredClone(compiled));
   return compiled;
   });
+}
+
+// The page's footer as drawn: the source, the note, the footer labels, the page number and the footer rule.
+const FOOTER_ROLES = new Set(["source-text", "footnote-text", "footer-left", "footer-right", "page-number", "footer-rule"]);
+
+// The least height between the body and the footer as drawn.
+const FOOTER_CLEARANCE = "space.4";
+
+/**
+ * The body's frame, stopped short of the footer by `FOOTER_CLEARANCE`. The page template measures the body's foot
+ * `space.4` above the footer's datum, but before it lifts the footer off the page edge, so the lift came out of that
+ * clearance: content that ran to its foot ended 10px over a note or a wrapped source. Measured here from the footer
+ * as drawn, whatever the template, the lift and the source's lines; a body that already stops higher keeps its frame.
+ */
+function clearOfFooter(frame, chromeNodes) {
+  const tops = chromeNodes.filter((node) => FOOTER_ROLES.has(node.role) && node.frame && node.frame.y > frame.y).map((node) => node.frame.y);
+  if (!tops.length) return frame;
+  const bottom = Math.min(...tops) - tokenValue(token(FOOTER_CLEARANCE));
+  // A pixel of rounding is no crowding: a body within one of the clearance keeps the frame the template gave it.
+  return bottom < frame.y + frame.height - 1 ? { ...frame, height: Math.max(0, bottom - frame.y) } : frame;
 }
 
 /** The slide chrome rendered over the whole slide, its nodes and instance recorded; returns it, with the content frame and page template it resolves. */

@@ -24,7 +24,7 @@ from ink import CANVAS_W, SURFACE_LUMINANCE
 from render_gates import VOID_TOP, column_bands, scene_column_rows, void_bands
 # The same measure estimated from the scene, so it runs at authoring, and the
 # scene's colours read the one way both scene measures read them.
-from scene_ink import GLYPH_BAND, SHAPE_TYPES, canvas_of, color_of, grey_of, ground_at
+from scene_ink import GLYPH_BAND, SHAPE_TYPES, canvas_of, color_of, delta_e, grey_of, ground_at
 from text_stats import word_count
 # What a title counts is read, not matched (judgements.py).
 
@@ -667,3 +667,51 @@ def gate_stray_word(slide_no, slide, findings):
         findings.append(finding(slide_no, "STRAY_WORD", f"\"{lines[-1].strip()}\" alone on line {len(lines)}", "two words or more on a last line",
                                 f"\"{text}\" leaves \"{lines[-1].strip()}\" alone on its last line. Cut a word or two so it sets on "
                                 f"{len(lines) - 1} line{'s' if len(lines) > 2 else ''}, or recast it so the last line carries a phrase."))
+
+
+# What each ground in a table is for. A stripe and a label column organise the rows; a highlighted row, column or cell, a
+# pill and a scale's cell mean something. Two grounds with different jobs read as one when their colours are as close as a
+# stripe is to the page (TABLE_GROUNDS_ALIKE).
+TABLE_GROUNDS = {"table-zebra-band": "stripe", "table-label-column": "label column", "table-column-band": "highlighted column",
+                 "table-status-pill": "pill"}
+GROUNDS_APART = 5.0
+
+
+def _table_ground(node):
+    role, data = node.get("role"), node.get("data") or {}
+    if role in TABLE_GROUNDS:
+        return TABLE_GROUNDS[role]
+    if role == "table-row-band":
+        return {"total": "total row", "group": "group row"}.get(str(data.get("rowStyle")), "highlighted row")
+    if role == "table-cell":
+        return "scale cell" if data.get("cellType") in ("heatmap", "heat") else "highlighted cell"
+    return None
+
+
+def gate_table_grounds_alike(slide_no, slide, findings):
+    """TABLE_GROUNDS_ALIKE. In one table, grounds that do different jobs look different: a stripe the colour of the label
+    column runs into it, so every second row reads as highlighted; a pale pill the colour of the highlighted row reads as
+    a highlight of its own. Each pair of jobs must sit at least as far apart (CIE76) as a stripe sits from the page."""
+    canvas = canvas_of(slide)
+    tables = {}
+    for node in slide.get("nodes") or []:
+        job = _table_ground(node)
+        fill = color_of((node.get("style") or {}).get("fill"))
+        table = (node.get("data") or {}).get("componentInstance")
+        if not job or not fill or not table or (canvas and delta_e(fill, canvas) < GROUNDS_APART):
+            continue
+        tables.setdefault(table, {}).setdefault(job, set()).add(fill.upper())
+    for table, jobs in tables.items():
+        names = sorted(jobs)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                if {a, b} == {"scale cell"}:
+                    continue
+                gap, ca, cb = min((delta_e(x, y), x, y) for x in jobs[a] for y in jobs[b])
+                if gap >= GROUNDS_APART:
+                    continue
+                findings.append(finding(slide_no, "TABLE_GROUNDS_ALIKE", f"{a} {ca} and {b} {cb}: {gap:.1f} apart", f"at least {GROUNDS_APART:.0f} apart",
+                                        f"In table {table.split(':')[-1]}, the {a} ({ca}) and the {b} ({cb}) are {gap:.1f} apart, so the one reads as the other. "
+                                        "Keep the grounds that organise rows (stripe, label column) neutral and the ones that mean something "
+                                        "(highlight, pill, scale) in the palette's hue - leave `color.surfaceMuted` and `color.surfaceTint` to the "
+                                        "palette, or set them apart from `color.accentTint` and `color.componentPrimaryTint` - or drop the stripe (`zebra: false`)."))

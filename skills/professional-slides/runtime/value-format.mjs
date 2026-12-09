@@ -28,7 +28,35 @@ export function decimalsFor(props, value) {
   // lollipop printed one peer's 1.58% as "1.6" beside the subject's quoted "1.60", higher-looking yet lower, and a bridge
   // printed its quoted ends to two places and its steps to one, so the steps did not add up to the ends.
   if (Number.isInteger(props?.labelDecimals)) return props.labelDecimals;
-  return all.length > 1 ? chartDecimals(all, props?.quotedFigures) : Math.max(Number.isInteger(value) ? 0 : Math.abs(value) >= 10 ? 0 : 1, quotedDecimals(props, value));
+  return all.length > 1 ? chartDecimals(all, props?.quotedFigures, measurePlaces(props, value)) : Math.max(Number.isInteger(value) ? 0 : Math.abs(value) >= 10 ? 0 : 1, quotedDecimals(props, value));
+}
+
+/**
+ * The places a value's own measure is recorded to, where the chart plots more than one: the most any value of the series
+ * holding it carries (recordedPlaces), or the places the copy quotes the value itself to, if more. Precision belongs to
+ * a measure. A line chart whose copy quoted one series' 251.95 printed its other series' ends, recorded in whole
+ * numbers, as "105.00" and "15.00": digits no record had. Infinity - no bound - for a chart of one series, and for a
+ * value no series holds (a stack's total), which keep the chart's one precision.
+ */
+export function measurePlaces(props, value) {
+  const series = (Array.isArray(props?.series) ? props.series : [])
+    .map((item) => [...(Array.isArray(item?.values) ? item.values : []), ...(Array.isArray(item?.points) ? item.points.map((point) => point?.y) : [])].filter((entry) => Number.isFinite(entry)));
+  if (series.filter((values) => values.length).length < 2) return Infinity;
+  const holding = series.filter((values) => values.some((entry) => entry === value));
+  if (!holding.length) return Infinity;
+  return Math.max(...holding.flatMap((values) => values.map(recordedPlaces)), quotedDecimals(props, value));
+}
+
+/**
+ * The decimal places a recorded number carries, as written: 251.95 two, 105 none. Read to twelve significant figures,
+ * so a sum's binary residue (0.1 + 0.2 = 0.30000000000000004) is the one place it was written to, not seventeen.
+ */
+export function recordedPlaces(value) {
+  if (!Number.isFinite(value) || Number.isInteger(value)) return 0;
+  const written = String(Number(value.toPrecision(12)));
+  const exponent = /e-(\d+)$/.exec(written);
+  if (exponent) return Math.min(12, Number(exponent[1]) + ((written.split("e")[0].split(".")[1] || "").length));
+  return (written.split(".")[1] || "").length;
 }
 
 /**
@@ -39,10 +67,12 @@ export function decimalsFor(props, value) {
  * (gates/consistency_gates.mjs), so what it holds to one rounding is what the
  * chart prints.
  */
-export function chartDecimals(values, quoted = []) {
+export function chartDecimals(values, quoted = [], own = Infinity) {
   const all = values.filter((entry) => Number.isFinite(entry));
   const chart = Math.max(...all.map((entry) => Math.abs(entry))) >= 100 ? 0 : all.some((entry) => !Number.isInteger(entry)) ? 1 : 0;
-  return Math.max(chart, ...all.map((entry) => quotedDecimals({ quotedFigures: quoted }, entry)));
+  // The copy's places raise a value only as far as its own measure is recorded (`own`, measurePlaces): the chart's
+  // one precision is never lowered, and a series kept in whole numbers is not padded to another series' quoted places.
+  return Math.max(chart, Math.min(own, Math.max(0, ...all.map((entry) => quotedDecimals({ quotedFigures: quoted }, entry)))));
 }
 
 /**
@@ -150,9 +180,12 @@ export function formatValue(value, props) {
   if (format.sign !== undefined && !["auto", "always"].includes(format.sign)) throw new Error("valueFormat.sign must be auto or always");
   const units = {k: 1000, m: 1000000, bn: 1000000000};
   if (format.compactUnit !== undefined && !Object.hasOwn(units, format.compactUnit)) throw new Error("valueFormat.compactUnit must be k, m or bn");
-  const divisor = units[format.compactUnit] || 1;
-  const decimals = format.decimals ?? (format.compactUnit ? 1 : 0);
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) throw new Error("valueFormat.decimals must be an integer from zero to six");
+  const declared = format.decimals ?? (format.compactUnit ? 1 : 0);
+  if (!Number.isInteger(declared) || declared < 0 || declared > 6) throw new Error("valueFormat.decimals must be an integer from zero to six");
+  // A value under one of its unit is written in the unit below, at the same resolution: 40,000 at two places of a
+  // million is "40k", not "0.04m" - a figure a reader has to count the zeros of.
+  const { unit: compactUnit, decimals } = smallerUnit(value, format.compactUnit, declared);
+  const divisor = units[compactUnit] || 1;
   if (format.grouping !== undefined && typeof format.grouping !== "boolean") throw new Error("valueFormat.grouping must be boolean");
   // Round half away from zero on the decimal value, as PowerPoint and Excel
   // do. toFixed rounds the binary value, so 3.55 (stored as 3.5499...) would
@@ -161,7 +194,45 @@ export function formatValue(value, props) {
   const raw = (Math.sign(value / divisor) * Math.round(scaled + 1e-9) / 10 ** decimals).toFixed(decimals);
   const number = format.grouping ? raw.split(".").map((part, index) => index === 0 ? group(part) : part).join(".") : raw;
   const sign = format.sign === "always" && Number(raw) > 0 ? "+" : "";
-  return `${format.prefix || ""}${sign}${number}${format.compactUnit || ""}${format.suffix || ""}`;
+  return `${format.prefix || ""}${sign}${number}${compactUnit || ""}${format.suffix || ""}`;
+}
+
+// The scales a figure is written in, largest first, each a thousand times the next; "" is whole units.
+const SCALE_STEPS = ["tn", "bn", "m", "k", ""];
+const SCALE_FACTOR = { tn: 1e12, bn: 1e9, b: 1e9, mn: 1e6, m: 1e6, k: 1e3, "": 1 };
+/**
+ * The unit and places a value takes when it is under one of `unit`: the scale below, its places three fewer (the same
+ * resolution: 0.04m to two places is 40k to none), until the figure is one or more of its scale or is in whole units.
+ * Zero, and a value of one or more, keep the unit they were given.
+ */
+function smallerUnit(value, unit, decimals) {
+  let at = SCALE_STEPS.indexOf(unit === "b" ? "bn" : unit === "mn" ? "m" : unit ?? "");
+  if (at < 0 || !unit || !Number.isFinite(value) || value === 0) return { unit, decimals };
+  let places = decimals;
+  while (at < SCALE_STEPS.length - 1 && Math.abs(value) < SCALE_FACTOR[SCALE_STEPS[at]]) {
+    at += 1;
+    places = Math.max(0, places - 3);
+  }
+  return { unit: SCALE_STEPS[at], decimals: places };
+}
+
+/**
+ * A lone figure written under one of its scale ("0.04m", "£0.5bn", "-0.25m"), written in the scale below at the same
+ * resolution ("40k", "£500m", "-250k"); any other text as it stands. A statistic or a KPI is read at a glance, and
+ * "0.04m" has to be counted out before it reads as forty thousand.
+ */
+export function inSmallerScale(text) {
+  const source = String(text ?? "");
+  const match = /^(\s*[~≈]?\s*[+\-−–]?\s*(?:[A-Z]{0,3}[$£€¥₹]|[A-Z]{3}\s)?\s*[+\-−–]?)(\d+)\.(\d+)(tn|bn|mn|m|k|b)(\+?\s*)$/.exec(source);
+  if (!match) return source;
+  const [, lead, whole, fraction, unit, tail] = match;
+  const value = Number(`${whole}.${fraction}`);
+  if (!(value > 0 && value < 1)) return source;
+  const { unit: smaller, decimals } = smallerUnit(value * SCALE_FACTOR[unit], unit, fraction.length);
+  if (smaller === unit) return source;
+  const scaled = roundHalfAway(value * SCALE_FACTOR[unit] / SCALE_FACTOR[smaller], decimals).toFixed(decimals);
+  const [digits, places] = scaled.split(".");
+  return `${lead}${digits.length > 3 ? groupThousands(digits) : digits}${places ? `.${places}` : ""}${smaller}${tail}`;
 }
 
 /**

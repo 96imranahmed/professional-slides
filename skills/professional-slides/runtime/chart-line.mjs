@@ -1,15 +1,15 @@
 // Charts that draw a line across their categories: line and area
 // (`lineChart`, which hands a long sparse series to `sparseLineChart`) and the
 // combo chart, columns with a line over them.
-import { ellipsePrimitive, linePrimitive, stableId, textPrimitive, token, tokenValue, shapePrimitive, rectPrimitive } from "./core.mjs";
+import { ellipsePrimitive, linePrimitive, stableId, textPrimitive, token, tokenValue, shapePrimitive, rectPrimitive, isTokenReference } from "./core.mjs";
 import { formatValue } from "./value-format.mjs";
-import { contrastRatio } from "./color.mjs";
+import { contrastRatio, channels } from "./color.mjs";
 import { ENGINE_RESERVE, measureText } from "./text-layout.mjs";
 import { timePositions, spacedLabelIndices, monthlyLabelStep, irregularRun } from "./time-axis.mjs";
 import { categoryBreakNodes, datedRun, slotBreaks, unjoined } from "./axis-breaks.mjs";
 import { assertComparison } from "./chart-sense.mjs";
 import { placeLabels, spreadApart } from "./label-placement.mjs";
-import { FONT, INK, SECONDARY, CHART_LABEL, AXIS_LABEL, SERIES, SUBJECT, CONTEXT_LINE, VALUE_HEADROOM, chartFrame, labelBold, textStyle, lineStyle, fillStyle, topLegend,
+import { FONT, INK, SECONDARY, CHART_LABEL, AXIS_LABEL, SERIES, SUBJECT, CONTEXT_LINE, VALUE_HEADROOM, MIN_PLOT_HEIGHT, chartFrame, labelBold, textStyle, lineStyle, fillStyle, topLegend,
   assertGridlineOption, numericBounds, axisLabelWidth, axes, labelBand, markWeight, tableSpan, resolveValueAxis, normalizedCategoricalData,
   periodsNamed } from "./chart-axes.mjs";
 import { withReferenceValues, withDecorations, periodBandHeight, measureDataLabel, growthColumns, seriesState, stateLabel, statesSeries, markerGutter } from "./chart-decorations.mjs";
@@ -17,6 +17,43 @@ import { normalizeIntervals, intervalValues, intervalLabelWidth, intervalNodes }
 
 // An area's values that move under this share of their height above zero draw flat from a zero baseline: a line instead.
 const AREA_FLAT_SHARE = 0.25;
+
+// Two lines a reader must tell apart where they cross, drawn in colours closer than this distance in CIE L*a*b* (CIE76),
+// cannot be: every context line took the one context grey, and two of a palette's greys a few levels apart drew two
+// series as one. The later line then takes the palette's colour nearest its own that stands this far from every line
+// drawn before it - the subject's first - so a context line stays a grey, a step lighter or darker. A colour, not a dash:
+// a dashed line says the series is assumed (chart-decorations.mjs SERIES_STATES). Every colour is one of the palette's
+// tokens (core.mjs assertStyleProvenance), so the steps are the palette's own: its rules, its greys and its series.
+const LINE_APART = 12;
+const SHADES = Object.freeze(["color.rule", "color.chartComparator", "color.chartPeer", "color.chartSeries1", "color.chartSeries2", "color.chartSeries3",
+  "color.chartSeries4", "color.chartSeries5", "color.chartSeries6", "color.textSecondary"]);
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+const hexOf = (color) => (isTokenReference(color) ? tokenValue(color) : color);
+function lab(hex) {
+  const [r, g, b] = channels(hex).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const colorDistance = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+/** The palette's colour tokens in `ids` that pass `keep`, nearest `hex` first. */
+const nearestTokens = (ids, hex, keep) => ids.map((id) => token(id)).filter((t) => HEX.test(String(tokenValue(t))) && keep(tokenValue(t)))
+  .sort((a, b) => colorDistance(tokenValue(a), hex) - colorDistance(tokenValue(b), hex));
+
+/** The colour each line is drawn in: its palette colour, or the nearest of the palette's that stands apart from the lines drawn before it. */
+function distinctLineColors(colors, subject = -1) {
+  const hexes = colors.map(hexOf);
+  if (!hexes.every((hex) => HEX.test(String(hex)))) return colors;
+  const order = [...new Set([...(subject >= 0 ? [subject] : []), ...colors.keys()])];
+  const drawn = [], out = [...colors];
+  for (const index of order) {
+    const apart = (hex) => drawn.every((other) => colorDistance(hex, other) >= LINE_APART);
+    const shade = apart(hexes[index]) ? null : nearestTokens(SHADES, hexes[index], apart)[0];
+    if (shade) out[index] = shade;
+    drawn.push(shade ? tokenValue(shade) : hexes[index]);
+  }
+  return out;
+}
 
 // Explicit sparse observations use numeric positions; no category slot or invented value.
 function sparseLineChart({ id, frame, props }) {
@@ -162,6 +199,7 @@ export function lineChart({ id, frame, props, area = false }) {
   const chart = { id, frame, props, area };
   Object.assign(chart, lineOptions(chart));
   Object.assign(chart, linePlot(chart));
+  assertReadablePlot(chart);
   Object.assign(chart, lineAxes(chart));
   drawIntervals(chart);
   Object.assign(chart, drawLines(chart));
@@ -185,9 +223,12 @@ function lineOptions(chart) {
   // `focusSeries`: one line in the subject's colour, the others the context grey, so the subject reads first among its peers
   // (chart-axes.mjs SUBJECT, CONTEXT_LINE); the legend keys each line in the colour it is drawn in.
   if (props.focusSeries !== undefined && !series.some((item) => item.name === props.focusSeries)) throw new Error("focusSeries must name an exact chart series");
-  const lineColor = (seriesIndex) => props.focusSeries !== undefined
+  const paletteColor = (seriesIndex) => props.focusSeries !== undefined
     ? (series[seriesIndex].name === props.focusSeries ? SUBJECT : CONTEXT_LINE)
     : SERIES[props.colorIndices?.[seriesIndex] ?? seriesIndex % SERIES.length];
+  // Lines that would draw in colours too close to tell apart take shades of their own colour (distinctLineColors).
+  const colors = distinctLineColors(series.map((_, index) => paletteColor(index)), series.findIndex((item) => item.name === props.focusSeries));
+  const lineColor = (seriesIndex) => colors[seriesIndex];
   // A line joins periods: with one there is nothing to join (chart-sense.mjs NO_COMPARISON).
   assertComparison({ id, categories, series, span: 1, props, dated: false, line: true });
   // A rank is a place, 1 the top (measures.mjs isRankMeasure): its line runs on an axis with 1 at the top, so a climb from
@@ -206,6 +247,8 @@ function lineOptions(chart) {
     if (lo > 0 && (hi - lo) / hi < AREA_FLAT_SHARE) throw new Error(`AREA_BASELINE: an area fills from zero, and these values (${formatValue(lo, props)} to ${formatValue(hi, props)}) move under ${Math.round(AREA_FLAT_SHARE * 100)}% of their height above it, so the fill would draw them flat - draw the series as chart.line, which reads the change off its own scale`);
   }
   const endLabels = props.directLabels === "end" || props.endLabels === true;
+  // Each line's name and latest value, set past its last point: measured before the plot is laid out, which gives up width for them.
+  const endTexts = endLabels ? series.map((item) => `${stateLabel(item, categories)} ${formatValue(item.values.filter(Number.isFinite).at(-1), props)}`) : [];
   const showLegend = !endLabels && props.legend !== false && series.length > 1;
   const values = series.flatMap((item) => item.values).filter(Number.isFinite);
   // `seriesGrowth: { from, to, label? }`: each line's growth in a column beside
@@ -247,8 +290,20 @@ function lineOptions(chart) {
   const labelHeightAt = (slot) => Math.max(...categories.map((c) => { try { return measureText(String(c), slot, { fontFamily: tokenValue(FONT), fontSize: tokenValue(AXIS_LABEL), wrapWidthRatio: ENGINE_RESERVE }).height; } catch { return 28; } }));
   // A period the run leaves out breaks every line there (axis-breaks.mjs unjoined).
   const breaks = unjoined(categories);
-  return { categories, series, lineColor, endLabels, showLegend, seriesGrowth, spacing, labelAt, showDataLabels, showValueAxis, bounds,
+  return { categories, series, lineColor, endLabels, endTexts, showLegend, seriesGrowth, spacing, labelAt, showDataLabels, showValueAxis, bounds,
     labelWidth, labelHeightAt, intervals, rank, breaks };
+}
+
+// A line's change is read off its slope, and a plot many times wider than it is tall draws every change flat: a full-width
+// line under a band of text was set in a strip 110px tall and 900px wide, where a 70% rise climbed 40px. A plot under
+// MIN_PLOT_HEIGHT (chart-axes.mjs), or flatter than this many times its height across, is refused: where the page's
+// arrangement was the engine's choice it is ruled out and the page drawn the next best way (core.mjs
+// compileSlideAsWritten), and where it was the author's the message says what to give the chart.
+const LINE_FLATTEST = 6;
+function assertReadablePlot({ id, frame, plot }) {
+  const least = Math.max(MIN_PLOT_HEIGHT, Math.ceil(plot.width / LINE_FLATTEST));
+  if (plot.height >= least - 0.5) return;
+  throw new Error(`LINE_PLOT_FLAT: ${id} has insufficient plot height for a line - its plot is ${Math.round(plot.width)}px wide and ${Math.max(0, Math.round(plot.height))}px tall, under the ${least}px a line needs to show its change (${MIN_PLOT_HEIGHT}px at least, and no flatter than ${LINE_FLATTEST}:1); give the chart ${Math.ceil(least - plot.height)}px more height, or a narrower frame (${Math.round(frame.width)}px now)`);
 }
 
 /** How far a line's first period stands in from a drawn value axis: clear of its rule by a marker and a little air. */
@@ -262,11 +317,15 @@ function linePlot(chart) {
   // floor; the band keeps their measured height and no more, estimated at the
   // narrowest slot a label gets and settled once the plot is laid out.
   const labelSlotAt = (width) => Math.min(120, Math.max(76, width / Math.max(1, categories.length) * 0.82));
+  // The end labels' gutter: past the last marker and its gap, the longest name's width, up to END_LABEL_SHARE of the frame.
+  const endOffset = markWeight().marker / 2 + END_LABEL_GAP;
+  const endWidth = endLabels ? Math.min(Math.max(END_LABEL_WIDTH, frame.width * END_LABEL_SHARE), Math.max(...chart.endTexts.map(endLabelWidth))) : 0;
+  const endGutter = endLabels ? Math.max(186, Math.ceil(endOffset + endWidth + 1)) : 0;
   const plot = chartFrame(frame, {
     topInset: props.plotTopInset,
     leftInset: showValueAxis ? Math.max(labelWidth + 8, showDataLabels ? 68 : 0) : showDataLabels ? 68 : 54,
     // An interval's label sits past the last value label, at the line's right end.
-    valueLabelInset: seriesGrowth ? 186 + 96 + (seriesGrowth.length - 1) * 80 : (showDataLabels ? 68 : 0) + (intervals.some((interval) => interval.label) ? intervalLabelWidth(props) + (showDataLabels ? 4 : 10) : 0) + markerGutter(props),
+    valueLabelInset: seriesGrowth ? endGutter + 96 + (seriesGrowth.length - 1) * 80 : Math.max(endGutter, (showDataLabels ? 68 : 0) + (intervals.some((interval) => interval.label) ? intervalLabelWidth(props) + (showDataLabels ? 4 : 10) : 0) + markerGutter(props)),
     topLegend: showLegend,
     annotations: props.annotations,
     changeAnnotations: props.changeAnnotations,
@@ -285,7 +344,7 @@ function linePlot(chart) {
   const edge = chart.showValueAxis && !chart.area && categories.length > 1 ? AXIS_EDGE_INSET : 0;
   const span = plot.width - edge;
   const xScale = (index) => plot.x + (categories.length === 1 ? plot.width / 2 : edge + (spacing ? span * spacing[index] : span * index / (categories.length - 1)));
-  return { plot, labelSlot, labelHeight, yScale, xScale };
+  return { plot, labelSlot, labelHeight, yScale, xScale, endOffset, endWidth };
 }
 
 /** The legend, the axes and the period labels - every nth when they are dense, the ones clear of their neighbours on a time axis. */
@@ -411,8 +470,12 @@ function drawLines(chart) {
         const last = point.category === categories.at(-1);
         const above = { frame: { x: point.x - 30, y: point.y - 22 - radius, width: 60, height: 24 }, align: "center" };
         const below = { frame: { x: point.x - 30, y: point.y + radius, width: 60, height: 24 }, align: "center" };
-        const side = first ? [{ frame: { x: point.x - 68, y: point.y - 12, width: 60, height: 24 }, align: "right" }]
-          : last ? [{ frame: { x: point.x + 8, y: point.y - 12, width: 60, height: 24 }, align: "left" }] : [];
+        // Beside an end point, clear of its marker by the gap an end label keeps (END_LABEL_GAP): set 8px from the point's
+        // centre, a value touched its 12px marker.
+        // The slot keeps its outer edge 68px from the point, where the plot's gutter for it ends.
+        const beside = radius + END_LABEL_GAP;
+        const side = first ? [{ frame: { x: point.x - 68, y: point.y - 12, width: 68 - beside, height: 24 }, align: "right" }]
+          : last ? [{ frame: { x: point.x + beside, y: point.y - 12, width: 68 - beside, height: 24 }, align: "left" }] : [];
         // Each label offers its frames in order - beside an end point, else the side its line leaves open - and the chart's
         // labels are placed together (label-placement.mjs), the subject's first.
         pointLabels.push({ text: formatValue(point.value, props), subject: props.focusSeries === item.name,
@@ -422,8 +485,8 @@ function drawLines(chart) {
     });
     if (endLabels) {
       const point = points.filter((p) => !p.gap).at(-1);
-      // The label starts clear of the 10px marker, not on it.
-      pendingEndLabels.push({ id: stableId(id, "end-label", item.name), x: point.x + 9, y: point.y - 12, text: `${stateLabel(item, categories)} ${formatValue(point.value, props)}`, data: { series: item.name, category: point.category, value: point.value, labelKind: "series-end" }, color: endLabelColor(lineColor(seriesIndex)) });
+      // The label starts clear of its marker by END_LABEL_GAP, not on it.
+      pendingEndLabels.push({ id: stableId(id, "end-label", item.name), x: point.x + chart.endOffset, end: point.y, text: chart.endTexts[seriesIndex], data: { series: item.name, category: point.category, value: point.value, labelKind: "series-end" }, color: endLabelColor(lineColor(seriesIndex), series.map((_, other) => lineColor(other)).filter((_, other) => other !== seriesIndex)) });
     }
   });
   // The value labels, placed together clear of each other, the markers and every line, above the period labels.
@@ -439,34 +502,61 @@ function drawLines(chart) {
 }
 
 // An end label is set in its line's colour, so it reads as that line's name, where that colour reads as type on the
-// page; a pale comparator line (the subject's peers in \`color.chartComparator\`) names itself in the ink instead.
-// gates/scene_gates.py GROUND_CONTRAST holds type at 2.5:1.
-const END_LABEL_CONTRAST = 2.5;
-const endLabelColor = (color) => {
-  const hex = tokenValue(color), ground = tokenValue(token("color.surface"));
-  return /^#[0-9A-Fa-f]{6}$/.test(String(hex)) && /^#[0-9A-Fa-f]{6}$/.test(String(ground)) && contrastRatio(hex, ground) < END_LABEL_CONTRAST ? INK : color;
+// page (gates/scene_gates.py GROUND_CONTRAST holds type at 2.5:1). A pale line names itself in the palette's colour
+// nearest its own that reads at END_LABEL_SHADE and is no other line's - a pale context grey in a darker grey: set in
+// the ink, a context line's label read as the name of whichever dot sat at its end, the subject's drawn over it where
+// the two lines ended together. The ink is left for a line no colour of the palette can name.
+const END_LABEL_CONTRAST = 2.5, END_LABEL_SHADE = 3;
+const endLabelColor = (color, others = []) => {
+  const hex = hexOf(color), ground = tokenValue(token("color.surface"));
+  if (![hex, ground].every((value) => HEX.test(String(value))) || contrastRatio(hex, ground) >= END_LABEL_CONTRAST) return color;
+  const theirs = others.map(hexOf).filter((other) => HEX.test(String(other)) && colorDistance(other, hex) >= 1);
+  return nearestTokens(["color.chartUnit", ...SHADES], hex, (shade) => contrastRatio(shade, ground) >= END_LABEL_SHADE
+    && theirs.every((other) => colorDistance(shade, other) >= LINE_APART))[0] ?? INK;
 };
+
+// An end label starts this far past its marker's edge: at the 9px a 10px marker once left, a 12px marker's label touched it.
+const END_LABEL_GAP = 6;
+// End labels take the width their longest name needs beside the plot, up to this share of the chart's frame (and never
+// under the 176px they always had); a name longer than that wraps. Held to a fixed 176px, a long series name ran past
+// the chart's frame to the page's edge.
+const END_LABEL_SHARE = 0.3, END_LABEL_WIDTH = 176;
+const endLabelFont = () => ({ fontFamily: tokenValue(FONT), fontSize: tokenValue(CHART_LABEL), bold: true, wrapWidthRatio: ENGINE_RESERVE });
+/** The width an end label's text takes on one line, with the font engine's clearance (chart-decorations.mjs measureDataLabel). */
+const endLabelWidth = (text) => measureDataLabel(text).width;
 
 /** The series' end labels, pushed apart, and the growth column beside them. */
 function placeEndLabels(chart) {
-  const { id, seriesGrowth, plot, nodes, pendingEndLabels } = chart;
-  // End labels of lines that finish close together push apart (22px minimum) inside the plot, so no series name sits on
-  // another (label-placement.mjs spreadApart).
-  if (pendingEndLabels.length) {
-    const tops = spreadApart(pendingEndLabels.map((label) => label.y), 22, plot.y - 24, plot.y + plot.height - 2);
-    pendingEndLabels.forEach((label, k) => { label.y = tops[k]; });
-    for (const label of pendingEndLabels) nodes.push(textPrimitive({ id: label.id, role: "data-label", frame: { x: label.x, y: label.y, width: 176, height: 24 }, text: label.text, data: label.data, style: textStyle(CHART_LABEL, label.color, true, "left") }));
-    // The columns start a gap after the longest end label, so the rates read
-    // as that label's next words rather than a column across the page; a column a period.
-    const longest = Math.max(...pendingEndLabels.map((label) => measureDataLabel(label.text).width));
-    for (const [k, growth] of (seriesGrowth || []).entries()) {
-      const x = plot.x + plot.width + 9 + Math.min(176, longest) + 16 + k * 80, width = 76;
-      const key = (...parts) => (k ? stableId(id, ...parts, k) : stableId(id, ...parts));
-      nodes.push(textPrimitive({ id: key("growth-heading"), role: "chart-delta-label", frame: { x, y: Math.min(...pendingEndLabels.map((label) => label.y)) - 22, width, height: 20 }, text: growth.label, style: textStyle(token("type.compact"), SECONDARY, false, "left"), data: { growthHeading: true } }));
-      for (const label of pendingEndLabels) {
-        const row = growth.rows.find((entry) => entry.name === label.data.series);
-        nodes.push(textPrimitive({ id: key("growth", row.name), role: "chart-delta-label", frame: { x, y: label.y, width, height: 24 }, text: row.text, style: textStyle(CHART_LABEL, INK, true, "left"), data: { series: row.name, growth: row.text } }));
-      }
+  const { id, frame, seriesGrowth, plot, nodes, pendingEndLabels, endWidth } = chart;
+  if (!pendingEndLabels.length) return;
+  // Each label set in the gutter the plot gave up (linePlot): on one line where it fits, wrapped where its name is longer
+  // than the gutter, and never past the chart's frame.
+  const room = Math.max(1, Math.min(endWidth, frame.x + frame.width - pendingEndLabels[0].x));
+  for (const label of pendingEndLabels) {
+    const one = endLabelWidth(label.text);
+    const measured = one <= room ? null : measureText(label.text, room, endLabelFont());
+    label.layout = measured;
+    label.width = measured ? room : Math.min(one, room);
+    label.height = measured ? Math.max(24, Math.ceil(measured.height) + 8) : 24;
+    label.y = label.end - label.height / 2;
+  }
+  // End labels of lines that finish close together move apart (22px between one-line labels) inside the plot, about the
+  // middle of their ends, so each stays nearer its own line's end than another's (label-placement.mjs spreadApart).
+  const tops = spreadApart(pendingEndLabels.map((label) => label.y), pendingEndLabels.map((label) => label.height - 2), plot.y - 24, plot.y + plot.height - 2);
+  pendingEndLabels.forEach((label, k) => { label.y = tops[k]; });
+  for (const label of pendingEndLabels) nodes.push(textPrimitive({ id: label.id, role: "data-label", frame: { x: label.x, y: label.y, width: label.layout ? room : Math.max(label.width, Math.min(END_LABEL_WIDTH, room)), height: label.height },
+    text: label.layout ? label.layout.text : label.text, data: { ...label.data, ...(label.layout ? { textLayout: label.layout } : {}) },
+    style: { ...textStyle(CHART_LABEL, label.color, true, "left"), ...(label.layout ? { lineHeight: label.layout.lineHeight, wrap: false } : {}) } }));
+  // The columns start a gap after the longest end label, so the rates read
+  // as that label's next words rather than a column across the page; a column a period.
+  const longest = Math.max(...pendingEndLabels.map((label) => label.width));
+  for (const [k, growth] of (seriesGrowth || []).entries()) {
+    const x = plot.x + plot.width + chart.endOffset + longest + 16 + k * 80, width = 76;
+    const key = (...parts) => (k ? stableId(id, ...parts, k) : stableId(id, ...parts));
+    nodes.push(textPrimitive({ id: key("growth-heading"), role: "chart-delta-label", frame: { x, y: Math.min(...pendingEndLabels.map((label) => label.y)) - 22, width, height: 20 }, text: growth.label, style: textStyle(token("type.compact"), SECONDARY, false, "left"), data: { growthHeading: true } }));
+    for (const label of pendingEndLabels) {
+      const row = growth.rows.find((entry) => entry.name === label.data.series);
+      nodes.push(textPrimitive({ id: key("growth", row.name), role: "chart-delta-label", frame: { x, y: label.y + (label.height - 24) / 2, width, height: 24 }, text: row.text, style: textStyle(CHART_LABEL, INK, true, "left"), data: { series: row.name, growth: row.text } }));
     }
   }
 }

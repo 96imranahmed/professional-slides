@@ -95,7 +95,7 @@ console.log(JSON.stringify({bar:b.props.plotTopInset??0,column:c.props.plotTopIn
 
 
 class BesideTests(unittest.TestCase):
-    def test_points_beside_a_photograph_or_a_stack_centre_on_it(self):
+    def test_points_centre_beside_a_photograph_and_start_level_with_a_stack(self):
         result = run_node(r"""
 import {composeSlide} from './evals/support/compose.mjs';
 import {MEDIA_SAMPLE} from './skills/professional-slides/runtime/media.mjs';
@@ -111,7 +111,7 @@ console.log(JSON.stringify({picture:side(picture),top:side(top),stack:side(stack
 """)
         self.assertEqual(result["picture"], "spread-center")
         self.assertNotEqual(result["top"], "spread-center")
-        self.assertEqual(result["stack"], "spread-center")
+        self.assertEqual(result["stack"], "spread", "beside a stack of exhibits the column starts on their top line")
 
 
 class TwoLineFigureTests(unittest.TestCase):

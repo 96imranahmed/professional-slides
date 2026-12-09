@@ -257,3 +257,23 @@ class PictureFrameTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@needs_emitter
+class HyphenedLineTests(unittest.TestCase):
+    def test_a_hyphened_word_keeps_the_engines_line_breaks(self):
+        # The engine breaks a line only at a space; re-wrapped by PowerPoint, whose metrics are narrower, a callout
+        # broke after the hyphen of "long-haul", leaving "long-" at a line's end.
+        lines = ['Fares on the long-haul routes', 'rose fastest']
+        node = {'id': 't', 'type': 'text', 'role': 'body', 'text': ' '.join(lines), 'frame': {'x': 0, 'y': 0, 'width': 200, 'height': 60},
+                'style': {'fontSize': 12}, 'data': {'textLayout': {'lines': lines, 'source': ' '.join(lines)}}}
+        prs = Presentation()
+        box = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(0, 0, 100, 100)
+        Emitter(scene_fixture()).fill_text_frame(box.text_frame, node)
+        self.assertTrue(box.text_frame.word_wrap)   # still wraps: the readback refuses frozen text
+        self.assertEqual(box.text_frame.text, '\x0b'.join(lines))
+        # Text with no hyphened word is one run, left to the renderer to break.
+        plain = dict(node, text='Fares on the routes rose fastest', data={'textLayout': {'lines': ['Fares on the routes', 'rose fastest'], 'source': 'Fares on the routes rose fastest'}})
+        other = prs.slides[0].shapes.add_textbox(0, 0, 100, 100)
+        Emitter(scene_fixture()).fill_text_frame(other.text_frame, plain)
+        self.assertNotIn('\x0b', other.text_frame.text)

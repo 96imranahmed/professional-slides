@@ -14,6 +14,8 @@ import { measureAt, fillRect, measuredLabel } from "./draw.mjs";
 import { mediaNode } from "./media.mjs";
 import { setText, drawText, settingOfAll, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
 import { quoted } from "./text-contract.mjs";
+import { ENGINE_RESERVE } from "./text-layout.mjs";
+import { inSmallerScale } from "./value-format.mjs";
 
 const PRIMARY = token("color.componentPrimary"), ACCENT = token("color.accent"), INK = token("color.ink"), MID = token("color.chartSeries1");
 const WHITE = token("color.onPrimary"), SECONDARY = token("color.textSecondary"), RULE = token("color.rule");
@@ -79,7 +81,8 @@ function normalizeStats(props) {
     if (!clean(item?.value)) throw new Error(`Stat ${i + 1} needs a value`);
     if (!clean(item?.text)) throw new Error(`Stat ${i + 1} needs the line that says what it counts`);
     if (String(item.value).length > 9) throw new Error(`Stat ${i + 1}: "${item.value}" is a sentence, not a statistic; keep the value to nine characters`);
-    return { value: clean(item.value), text: clean(item.text), icon: item.icon ?? null };
+    // A figure under one of its scale is set in the scale below (value-format.mjs inSmallerScale): "40k", not "0.04m".
+    return { value: inSmallerScale(clean(item.value)), text: clean(item.text), icon: item.icon ?? null };
   });
 }
 
@@ -92,7 +95,10 @@ export function statListLayout(frame, props) {
   const inset = props.tone === "dark" ? v("space.3") : 0;
   const colWidth = (frame.width - 2 * inset - colGap * (columns - 1)) / columns;
   const values = items.map((item) => set("figure", item.value, colWidth, { size: "type.metric" }));
-  const valueWidth = Math.min(colWidth * 0.42, Math.max(...values.map((m) => m.width)));
+  // The figures' column keeps the font engine's reserve (text-layout.mjs ENGINE_RESERVE): boxed exactly as wide as
+  // "10.9%" measured, the figure was set a hair wider by the renderer, which broke the "%" onto a line of its own. A
+  // number and its unit or sign are one word, and its box holds the word whole.
+  const valueWidth = Math.min(colWidth * 0.42, Math.max(...values.map((m) => m.width)) / ENGINE_RESERVE);
   const textWidth = colWidth - valueWidth - v("space.4");
   if (textWidth < 120) throw new Error("A stat list is too narrow for its sentences; widen it or shorten the values");
   const texts = items.map((item) => set("body", item.text, textWidth));
@@ -1173,7 +1179,7 @@ function normalizeFacts(props) {
     // A gauge draws a share the figure does not state - 32.5m passengers in a terminal built for 45m. Under a figure
     // that is itself the share or the score (47%, 4.8/5, 9 out of 10) it draws the same number twice, as a bar.
     if (gauge !== null && statesShare(item.value)) throw new Error(`Fact ${i + 1}: "${item.value}" already states its share, so a gauge under it draws the figure again - drop \`gauge\`, or keep it where the figure is a count and the gauge its share of a capacity`);
-    return { value: clean(item.value), label: clean(item.label), text: clean(item.text), icon: item.icon ?? null, gauge };
+    return { value: inSmallerScale(clean(item.value)), label: clean(item.label), text: clean(item.text), icon: item.icon ?? null, gauge };
   });
 }
 

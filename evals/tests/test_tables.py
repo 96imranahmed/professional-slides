@@ -395,21 +395,19 @@ const render=rows=>REGISTRY.get('table').render({id:'t',frame:{x:0,y:0,width:900
   .filter(n=>n.role==='table-implication');
 const dashed=nodes=>nodes.filter(n=>n.type==='line'&&n.style.dash==='dash');
 const span=rules=>[Math.min(...rules.map(r=>r.frame.y)),Math.max(...rules.map(r=>r.frame.y+r.frame.height))];
-// With no row emphasised there is nothing for the disc to be about: centred,
-// it came to rest between two rows it was not about, and a reader meeting it
-// on a quarter of the deck reads it as furniture. The dashed rule carries the
-// boundary on its own.
-const plain=render(body), rules=dashed(plain);
-assert.equal(plain.filter(n=>n.type==='ellipse').length,1,'explicit table inference has one centred disc');
-assert.equal(rules.length,2,'the rule runs above and below the disc');
+// The disc is about the whole table, so it sits in the header's gutter cell,
+// where it reads as the column's heading. Set beside the body it came to rest
+// between two rows it was not about. The dashed rule runs unbroken down the rows.
+const plain=render(body), rules=dashed(plain), disc=plain.find(n=>n.type==='ellipse');
+assert.equal(plain.filter(n=>n.type==='ellipse').length,1,'explicit table inference has one disc');
+assert.equal(rules.length,1,'the rule runs unbroken down the rows');
 const [top,foot]=span(rules);
-// Emphasise a row and the disc sits on it, with the rule broken around it.
+assert.ok(disc.frame.y+disc.frame.height<=top+0.5,`the disc (${disc.frame.y}) sits above the rule (${top}), in the header`);
+// Emphasise a row and the disc stays in the header: emphasis is a row's, the disc the table's.
 const marked=[...body]; marked[1]={cells:body[1],style:'accented'};
-const withMark=render(marked), disc=withMark.find(n=>n.type==='ellipse');
-assert.equal(withMark.filter(n=>n.type==='ellipse').length,1,'one disc, on the marked row');
-assert.equal(dashed(withMark).length,2,'the rule runs above and below it');
-const centre=disc.frame.y+disc.frame.height/2;
-assert.ok(Math.abs(centre-(top+foot)/2)<0.01,'row emphasis does not move the table-wide disc');
+const withMark=render(marked), markedDisc=withMark.find(n=>n.type==='ellipse');
+assert.equal(withMark.filter(n=>n.type==='ellipse').length,1,'one disc');
+assert.ok(Math.abs(markedDisc.frame.y-disc.frame.y)<0.01,'row emphasis does not move the table-wide disc');
 // Add a total and the span shortens: a total is the same rows added up.
 const withTotal=render([...body,{cells:['Total',blank,'26'],style:'total'}]);
 const [,footWithTotal]=span(dashed(withTotal));
@@ -417,12 +415,13 @@ assert.ok(Math.abs(footWithTotal-foot)<1,'the total row is outside the rule');
 console.log('{}');
 ''')
 
-    def test_the_disc_sits_between_two_rows_not_on_one(self):
-        """BA retest: halfway down nine rows the disc sat level with Asia Pacific's line alone, a mark against one row."""
+    def test_without_a_header_the_disc_sits_between_two_rows_not_on_one(self):
+        """Halfway down nine rows the disc sat level with one row's line alone, a mark against one row."""
         run_node('''
 import assert from 'node:assert/strict';
 import {REGISTRY} from './skills/professional-slides/runtime/registry.mjs';
-const columns=['Market',{label:'',type:'implication',width:{px:52},divider:true},'What it means'];
+// A table with no header has no gutter cell to hold the disc: there it keeps to a rule between rows.
+const columns=['',{label:'',type:'implication',width:{px:52},divider:true},''];
 const blank={type:'implication',relation:'implies',draw:false};
 const rows=Array.from({length:5},(_,i)=>[`Market ${i+1}`,blank,'Priced up']);
 const nodes=REGISTRY.get('table').render({id:'t',frame:{x:0,y:0,width:900,height:400},props:{columns,rows}}).nodes;

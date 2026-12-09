@@ -716,7 +716,8 @@ for(const invalid of [
 ]) assert.throws(()=>REGISTRY.get(invalid.component).render({id:'invalid',frame,props:invalid.props}));
 const bubble=REGISTRY.get('chart.bubble').render({id:'bubble',frame,props:{points:[{name:'Small',x:10,y:10,size:1},{name:'Large',x:90,y:90,size:10000}],xMin:0,xMax:100,yMin:0,yMax:100}}).nodes;
 const bubbles=bubble.filter(node=>node.role==='chart-marker');
-assert.deepEqual(bubbles.map(node=>node.frame.width),[18,72]);
+// Bubbles are drawn largest first, so a smaller one over a larger stays in sight; the sizes are what is held here.
+assert.deepEqual(bubbles.map(node=>node.frame.width).sort((a,b)=>a-b),[18,72]);
 assert.ok(bubbles.every(node=>node.style.fill.tokenId==='color.chartSeries1'));
 assert.throws(()=>REGISTRY.get('chart.scatter').render({id:'mixed',frame,props:{points:[{name:'A',x:1,y:1,series:'One'},{name:'B',x:2,y:2}]}}),/all declare a series/);
 console.log(JSON.stringify({accepted:true}));

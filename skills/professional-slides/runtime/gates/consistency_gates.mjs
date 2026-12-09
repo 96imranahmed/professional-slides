@@ -91,7 +91,7 @@ import { registered } from "../errors.mjs";
 import { readJsonSync } from "../cli.mjs";
 import { carriedStated, printsWords } from "../revision.mjs";
 import { pagePool, pageTexts, refsOf, statedCells, typedNumbers } from "../page-numbers.mjs";
-import { bridgeDecimals, chartDecimals, figuresWithDecimals, roundHalfAway } from "../value-format.mjs";
+import { bridgeDecimals, chartDecimals, figuresWithDecimals, measurePlaces, roundHalfAway } from "../value-format.mjs";
 
 export const CONSISTENCY_CODES = Object.freeze({
   NUMBERS_DISAGREE: "two pages state different values for one measure at one period or member; as an advisory, for what reads as one quantity under two measures, or under one pair of names in two exhibits",
@@ -354,11 +354,18 @@ function labelled(page, entries) {
     const declared = ex.valueFormat && typeof ex.valueFormat === "object" ? ex.valueFormat : null;
     const own = chartDecimals(values, quoted);
     const decimals = declared ? (declared.decimals ?? (declared.compactUnit ? 1 : 0)) : Array.isArray(ex.totals) && Array.isArray(ex.values) ? bridgeDecimals(ex.values, ex.totals, own) ?? own : own;
-    formats.set(whatOf(ex, i, page), { decimals, factor: declared?.compactUnit ? 1 / (SCALES_OF[declared.compactUnit] ?? 1) : 1, path: paths[i] });
+    // A chart of several series prints each value to its own measure's places (value-format.mjs measurePlaces), as the
+    // chart does: read the labels by that rule, or a series kept in whole numbers is expected at another's decimals.
+    const perValue = !declared && !(Array.isArray(ex.totals) && Array.isArray(ex.values))
+      ? (value) => chartDecimals(values, quoted, measurePlaces({ series: ex.series, quotedFigures: quoted }, value)) : null;
+    formats.set(whatOf(ex, i, page), { decimals, perValue, factor: declared?.compactUnit ? 1 / (SCALES_OF[declared.compactUnit] ?? 1) : 1, path: paths[i] });
   });
   return entries.map((entry) => {
-    const format = entry.how === "exhibit" ? formats.get(entry.field) : null;
-    return format && Number.isFinite(entry.value) ? { ...entry, ...format, shown: roundHalfAway(Math.abs(entry.value) * format.factor, format.decimals).toFixed(format.decimals) } : entry;
+    const found = entry.how === "exhibit" ? formats.get(entry.field) : null;
+    if (!found || !Number.isFinite(entry.value)) return entry;
+    const { perValue, ...format } = found;
+    if (perValue) format.decimals = perValue(entry.value);
+    return { ...entry, ...format, shown: roundHalfAway(Math.abs(entry.value) * format.factor, format.decimals).toFixed(format.decimals) };
   });
 }
 

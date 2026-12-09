@@ -194,12 +194,44 @@ function scatterScales(chart) {
   const reach = (values, min, max) => { if (!(ringed || bubble) || values.length < 2) return []; const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo) * 0.1;
     return [...(min === undefined ? [lo >= 0 ? Math.max(0, lo - pad) : lo - pad] : []), ...(max === undefined ? [hi + pad] : [])]; };
   const xMin = props.xMin ?? props.xScale?.min, xMax = props.xMax ?? props.xScale?.max, yMin = props.yMin ?? props.yScale?.min, yMax = props.yMax ?? props.yScale?.max;
-  const xBounds = numericBounds([...props.points.map(point => point.x), ...bandXValues(props), ...reach(props.points.map(point => point.x), xMin, xMax)], { min: xMin, max: xMax, axis: "x" });
-  const yBounds = numericBounds(withReferenceValues([...props.points.map(point => point.y), ...reach(props.points.map(point => point.y), yMin, yMax)], props), { min: yMin, max: yMax, axis: "y" });
+  const radii = pointDiameters(props, bubble).map((size) => size / 2);
+  const xBounds = clearOfEnds(props.points.map(point => point.x), radii, [...bandXValues(props), ...reach(props.points.map(point => point.x), xMin, xMax)], { min: xMin, max: xMax, axis: "x" }, plot.width, (values) => values);
+  const yBounds = clearOfEnds(props.points.map(point => point.y), radii, reach(props.points.map(point => point.y), yMin, yMax), { min: yMin, max: yMax, axis: "y" }, plot.height, (values) => withReferenceValues(values, props));
   const xScale = (value) => plot.x + (value - xBounds.min) / xBounds.span * plot.width;
   const yScale = (value) => plot.y + plot.height - (value - yBounds.min) / yBounds.span * plot.height;
   const quadrants = normalizedQuadrants(props.quadrants, xBounds, yBounds);
   return { xBounds, yBounds, xScale, yScale, quadrants };
+}
+
+/**
+ * A value axis's domain whose open ends leave every point's mark clear of them by POINT_CLEAR px: a point a value above
+ * the floor tick was drawn on the axis line, its marker's lower half below the plot. An end the author set is kept as set,
+ * and a measure that is never negative is not padded below zero (a point at zero stands on its axis, as it reads).
+ */
+const POINT_CLEAR = 2;
+function clearOfEnds(values, radii, extra, options, extent, withValues) {
+  const pads = [];
+  const nonNegative = values.every((value) => value >= 0);
+  let bounds = numericBounds(withValues([...values, ...extra]), options);
+  for (let step = 0; step < 3; step += 1) {
+    const perValue = bounds.span / extent;
+    const lows = options.min === undefined ? values.map((value, i) => value - (radii[i] + POINT_CLEAR) * perValue).filter((low) => low < bounds.min) : [];
+    const highs = options.max === undefined ? values.map((value, i) => value + (radii[i] + POINT_CLEAR) * perValue).filter((high) => high > bounds.max) : [];
+    const low = lows.length ? Math.min(...lows) : null, high = highs.length ? Math.max(...highs) : null;
+    const floor = low === null ? null : nonNegative ? Math.max(0, low) : low;
+    if ((floor === null || floor >= bounds.min) && high === null) break;
+    if (floor !== null && floor < bounds.min) pads.push(floor);
+    if (high !== null) pads.push(high);
+    bounds = numericBounds(withValues([...values, ...extra, ...pads]), options);
+  }
+  return bounds;
+}
+
+/** Each point's mark across: a plain point a line's marker and a little more, a bubble by the area its size gives it. */
+function pointDiameters(props, bubble) {
+  if (!bubble) return props.points.map(() => markWeight().marker + 2);
+  const sizes = props.points.map(point => point.size), min = Math.min(...sizes), max = Math.max(...sizes);
+  return sizes.map((value) => min === max ? 34 : 18 + (Math.sqrt(value) - Math.sqrt(min)) / (Math.sqrt(max) - Math.sqrt(min)) * 54);
 }
 
 /** The quadrants, the axes with their ticks and titles, the threshold label and the legend. */
@@ -284,34 +316,41 @@ function drawScatterPoints(chart) {
   const { id, props, bubble, focus, focused, seriesNames, xScale, yScale, nodes } = chart;
   const pointMap = new Map();
   const categoryMap = new Map();
-  const bubbleSizes = bubble ? props.points.map(point => point.size) : [];
-  const minBubble = bubble ? Math.min(...bubbleSizes) : 0;
-  const maxBubble = bubble ? Math.max(...bubbleSizes) : 0;
-  const bubbleDiameter = value => {
-    // A plain point is a line's marker and a little more, so it grows with
-    // the mark weight: 14px under the reference weight, 12px light.
-    if (!bubble) return markWeight().marker + 2;
-    if (minBubble === maxBubble) return 34;
-    const areaScale = (Math.sqrt(value) - Math.sqrt(minBubble)) / (Math.sqrt(maxBubble) - Math.sqrt(minBubble));
-    return 18 + areaScale * 54;
-  };
-  props.points.forEach((point, index) => {
-    const size = bubbleDiameter(point.size);
-    const x = xScale(point.x);
-    const y = yScale(point.y);
+  // A plain point is a line's marker and a little more, so it grows with the mark weight: 14px under the reference
+  // weight, 12px light. A bubble's area follows its size (pointDiameters).
+  const diameters = pointDiameters(props, bubble);
+  // Marks that overlap stay apart to the eye: the larger drawn first and the smaller over it - in the data's order a
+  // later bubble hid an earlier one's edge - and each outlined in the page's surface colour where it meets another.
+  // Every name is drawn after every mark, so no mark covers a name.
+  const centres = props.points.map((point) => ({ x: xScale(point.x), y: yScale(point.y) }));
+  const overlaps = centres.map((a, i) => centres.some((b, j) => j !== i && Math.hypot(a.x - b.x, a.y - b.y) < (diameters[i] + diameters[j]) / 2));
+  const order = props.points.map((_, index) => index).sort((a, b) => diameters[b] - diameters[a] || a - b);
+  const names = [];
+  order.forEach((index) => {
+    const point = props.points[index];
+    const size = diameters[index];
+    const { x, y } = centres[index];
     const seriesIndex = seriesNames.length ? seriesNames.indexOf(point.series) : 0;
     const marked = focused.has(point.name);
     const pointColor = focus.length
       ? (marked ? SUBJECT : CONTEXT_FILL)
       : SERIES[props.colorIndices?.[seriesIndex] ?? seriesIndex % SERIES.length];
-    nodes.push(ellipsePrimitive({ id: stableId(id, "point", point.name), role: "chart-marker", frame: { x: x - size / 2, y: y - size / 2, width: size, height: size }, style: fillStyle(pointColor), data: { series: point.series ?? null, sizeValue: bubble ? point.size : null, ...(marked ? { highlighted: true } : {}) } }));
-    if (point.showLabel !== false && props.dataLabels !== false) nodes.push(textPrimitive({ id: stableId(id, "label", point.name), role: "data-label", frame: { x: x + size / 2 + 4, y: y - 12, width: 96, height: 24 }, text: point.name, style: textStyle(CHART_LABEL, marked ? token("color.accent") : INK, marked, "left") }));
+    nodes.push(ellipsePrimitive({ id: stableId(id, "point", point.name), role: "chart-marker", frame: { x: x - size / 2, y: y - size / 2, width: size, height: size },
+      style: overlaps[index] ? fillStyle(pointColor, token("color.surface"), token("line.standard")) : fillStyle(pointColor),
+      data: { series: point.series ?? null, sizeValue: bubble ? point.size : null, ...(overlaps[index] ? { overlapsMark: true } : {}), ...(marked ? { highlighted: true } : {}) } }));
+  });
+  props.points.forEach((point, index) => {
+    const size = diameters[index];
+    const { x, y } = centres[index];
+    const marked = focused.has(point.name);
+    if (point.showLabel !== false && props.dataLabels !== false) names.push(textPrimitive({ id: stableId(id, "label", point.name), role: "data-label", frame: { x: x + size / 2 + 4, y: y - 12, width: 96, height: 24 }, text: point.name, style: textStyle(CHART_LABEL, marked ? token("color.accent") : INK, marked, "left") }));
     const mappedPoint = { x, y, changeX: x, changeY: y - 16 };
     pointMap.set(`value:${point.name}`, mappedPoint);
     pointMap.set(`${point.series || "value"}:${point.name}`, mappedPoint);
     pointMap.set(`category:${point.name}`, mappedPoint);
     categoryMap.set(point.name, { x: x - size, y: y - size, width: size * 2, height: size * 2 });
   });
+  nodes.push(...names);
   return { pointMap, categoryMap };
 }
 
@@ -651,6 +690,7 @@ function drawPiePercentages(pie) {
   });
 }
 
+const NAME_REACH = 24;
 /** The outside-labels variant: each slice's name at the rim, stacked clear of its neighbours. */
 function drawOutsideNames(pie) {
   const { id, props, outside, labelWidth, percentText, plotBounds, size, circle, keyed, nodes, labelAngles, cx, cy } = pie;
@@ -664,14 +704,19 @@ function drawOutsideNames(pie) {
       for (let i = 1; i < group.length; i++) group[i].y = Math.max(group[i].y, group[i - 1].y + 28);
       for (let i = group.length - 1; i >= 0; i--) group[i].y = Math.max(plotBounds.y, Math.min(group[i].y, (i === group.length - 1 ? plotBounds.y + plotBounds.height : group[i + 1].y) - 28));
     }
+    // Each name stands just off the ring at its own height - the ring's width there, not its widest - so a slice at the
+    // top or foot is named beside itself: set in a column past the ring's widest point, the name of a slice near the top
+    // stood a hundred pixels from it. A name still more than NAME_REACH from its slice's rim point - moved down the
+    // stack, or a slice at the very top - takes a leader from the rim to the name's near edge.
+    const R = size / 2, gap = 16;
+    const rimAt = (top) => { const dy = top <= cy && top + 28 >= cy ? 0 : Math.min(Math.abs(top - cy), Math.abs(top + 28 - cy)); return dy >= R ? 0 : Math.sqrt(R * R - dy * dy); };
     for (const { index, right, y } of rows) {
       const name = keyed.has(index) ? `${props.labels[index]} ${percentText(index)}` : props.labels[index];
-      const natural = cy + Math.sin(labelAngles[index]) * size * 0.48 - 14;
-      const x = right ? circle.x + size + 16 : circle.x - labelWidth - 16;
-      if (Math.abs(natural - y) > 6) {
-        const r = size / 2 + 3;
-        nodes.push(linePrimitive({ id: stableId(id, "outside-leader", index), role: "data-label-leader", x1: cx + Math.cos(labelAngles[index]) * r, y1: cy + Math.sin(labelAngles[index]) * r, x2: right ? x - 4 : x + labelWidth + 4, y2: y + 14, style: lineStyle(SECONDARY, token("line.hairline")), data: { categoryKey: props.labels[index] } }));
-      }
+      const x = right ? cx + rimAt(y) + gap : cx - rimAt(y) - gap - labelWidth;
+      const mid = labelAngles[index], rim = { x: cx + Math.cos(mid) * (R + 3), y: cy + Math.sin(mid) * (R + 3) };
+      const near = { x: right ? x - 4 : x + labelWidth + 4, y: y + 14 };
+      if (Math.hypot(near.x - rim.x, near.y - rim.y) > NAME_REACH)
+        nodes.push(linePrimitive({ id: stableId(id, "outside-leader", index), role: "data-label-leader", x1: rim.x, y1: rim.y, x2: near.x, y2: near.y, style: lineStyle(SECONDARY, token("line.hairline")), data: { categoryKey: props.labels[index] } }));
       nodes.push(textPrimitive({ id: stableId(id, "outside-label", index), role: "category-label", frame: { x, y, width: labelWidth, height: 28 }, text: name, style: { ...textStyle(CHART_ANNOTATION, INK, false, right ? "left" : "right"), ...chartAnnotationStyle(), wrap: false }, data: { directAnnotation: true, textLayout: { lines: [name] }, ...(keyed.has(index) ? { keyedPercentage: percentText(index) } : {}) } }));
     }
   }

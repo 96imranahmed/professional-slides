@@ -131,8 +131,16 @@ function periodAndEventNodes({ id, plot, props, categoryMap, categories, obstacl
       underlay.push(linePrimitive({ id: stableId(id, "period-divider", index), role: "chart-period-divider", x1: divider, y1: periodsTop + 4, x2: divider, y2: plot.y + plot.height, style: lineStyle(GRID, token("line.hairline"), "dash") }));
     }
   });
+  // An event stands on the boundary its category opens - midway between that category and the one before - not on the
+  // category itself: at the centre it ran between a group's two bars, through a line's marker and the value label over
+  // it. A first category with no room before it inside the plot keeps its centre, the rule giving way to its labels.
+  const boundary = (i) => {
+    if (i > 0) return (centre(i - 1) + centre(i)) / 2;
+    const before = frames.length > 1 ? centre(0) - (centre(1) - centre(0)) / 2 : -Infinity;
+    return before >= plot.x + 4 ? before : centre(0);
+  };
   events.forEach((event, index) => {
-    const x = centre(event.index);
+    const x = boundary(event.index);
     const row = index % 2, labelTop = eventsTop + (row ? rows[0] + EVENT_ROW_GAP : 0);
     const label = eventLabel(event.label);
     if (label.lines.length > 2) throw new Error(`event label "${event.label}" exceeds two lines; shorten it`);
@@ -146,6 +154,7 @@ function periodAndEventNodes({ id, plot, props, categoryMap, categories, obstacl
   return { underlay, overlay };
 }
 
+const CALLOUT_CLEAR = 6;
 function decorations({ id, plot, props, pointMap = new Map(), categoryMap = new Map(), yScale = null, xScale = null, scatterX = null, obstacles = [], allowBarHighlight = false, allowAnnotationRail = true, arrowOnly = false, allowOutsideReferenceLabels = false, markerOffset = 0, allowMarkers = false }) {
   const underlay = [];
   const overlay = [];
@@ -171,14 +180,21 @@ function decorations({ id, plot, props, pointMap = new Map(), categoryMap = new 
   // A rule up the plot - an event's, or a reference value across a bar chart's rows - breaks at a callout set across it as
   // it does at a value label: a callout beside its mark is placed after the rule and may stand across it (two charts' rules
   // ran through their callouts' words, and a range chart's walk-away callout through its £440m bid line).
-  const callouts = evidenceAnnotations.nodes.filter((node) => ["annotation-surface", "annotation-text"].includes(node.role) && node.frame).map((node) => node.frame);
+  // The rule keeps CALLOUT_CLEAR px from the box on every side, along it and across: stopped flush with a box's edge, or
+  // run three pixels past its side, it read as touching the note.
+  const callouts = evidenceAnnotations.nodes.filter((node) => ["annotation-surface", "annotation-text"].includes(node.role) && node.frame)
+    .map(({ frame }) => ({ x: frame.x - CALLOUT_CLEAR, y: frame.y - CALLOUT_CLEAR, width: frame.width + 2 * CALLOUT_CLEAR, height: frame.height + 2 * CALLOUT_CLEAR }));
   if (callouts.length) for (let i = underlay.length - 1; i >= 0; i -= 1) {
     const rule = underlay[i], at = rule.data ?? {};
-    if (!["chart-event-line", "chart-reference-line"].includes(rule.role) || ![at.x1, at.x2, at.y1, at.y2].every(Number.isFinite) || Math.abs(at.x1 - at.x2) > 0.5
-      || !callouts.some((frame) => at.x1 >= frame.x - 2 && at.x1 <= frame.x + frame.width + 2)) continue;
-    const runs = ruleAround({ x1: at.x1, y1: Math.min(at.y1, at.y2), x2: at.x1, y2: Math.max(at.y1, at.y2) }, [], { boxes: callouts });
+    if (!["chart-event-line", "chart-reference-line"].includes(rule.role) || ![at.x1, at.x2, at.y1, at.y2].every(Number.isFinite)) continue;
+    const upright = Math.abs(at.x1 - at.x2) <= 0.5, level = Math.abs(at.y1 - at.y2) <= 0.5;
+    if (!(upright && callouts.some((frame) => at.x1 > frame.x && at.x1 < frame.x + frame.width && Math.max(at.y1, at.y2) > frame.y && Math.min(at.y1, at.y2) < frame.y + frame.height))
+      && !(level && callouts.some((frame) => at.y1 > frame.y && at.y1 < frame.y + frame.height && Math.max(at.x1, at.x2) > frame.x && Math.min(at.x1, at.x2) < frame.x + frame.width))) continue;
+    const runs = upright
+      ? ruleAround({ x1: at.x1, y1: Math.min(at.y1, at.y2), x2: at.x1, y2: Math.max(at.y1, at.y2) }, [], { boxes: callouts, gap: 0 })
+      : ruleAround({ x1: Math.min(at.x1, at.x2), y1: at.y1, x2: Math.max(at.x1, at.x2), y2: at.y1 }, [], { boxes: callouts, gap: 0 });
     // A stub of rule left past the callout, shorter than a dash, says nothing and is left out.
-    underlay.splice(i, 1, ...runs.filter((run) => Math.abs(run.y2 - run.y1) >= 6).map((run, segment) => linePrimitive({ id: `${rule.id}-${segment}`, role: rule.role, ...run, style: rule.style, data: { ...at, ...run } })));
+    underlay.splice(i, 1, ...runs.filter((run) => Math.hypot(run.x2 - run.x1, run.y2 - run.y1) >= 6).map((run, segment) => linePrimitive({ id: `${rule.id}-${segment}`, role: rule.role, ...run, style: rule.style, data: { ...at, ...run } })));
   }
   const overlaps = (a, b, padding = 4) => !(
     a.x + a.width + padding <= b.x

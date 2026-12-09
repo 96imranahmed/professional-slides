@@ -119,6 +119,7 @@ GATE_CODES = {
     "PARALLEL_LEADS_UNEVEN": "the leads of a row of parallel columns set on different numbers of lines",
     "PARALLEL_BODIES_UNEVEN": "the words of a row of parallel columns or cards end on different lines",
     "STRAY_WORD": "a title or a column's lead that leaves one word alone on its last line",
+    "TABLE_GROUNDS_ALIKE": "two grounds of a table that do different jobs - a stripe, a label column, a highlight, a pill - in colours too close to tell apart",
     "TYPE_RANGE": "type set outside the approved range for its role",
     "GROUND_CONTRAST": "type, or every mark of an exhibit, the scene sets where it cannot be read on its ground",
     "RENDER_CONTRAST": "type the scene sets legibly that the render shows lost on its ground",

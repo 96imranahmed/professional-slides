@@ -120,7 +120,7 @@ export const IDENTITY_KEYS = Object.freeze({
   rule: "its hairline colour: rules and gridlines",
 });
 
-const FAMILY_LEVELS = Object.freeze({ tint: 30, rule: 40, step: 18 }), MUTED_SHARE = 0.35;
+const FAMILY_LEVELS = Object.freeze({ tint: 30, rule: 40, step: 18, stripe: 15 }), MUTED_SHARE = 0.35;
 const luma = (color) => channels(color).reduce((total, channel, i) => total + channel * [0.299, 0.587, 0.114][i], 0);
 /** A colour laid over the canvas just far enough to sit `levels` grey levels (luma, 0-255) from it. */
 const laid = (color, canvas, levels) => { const gap = Math.abs(luma(canvas) - luma(color)); return gap <= levels ? color : mix(color, canvas, 1 - levels / gap); };
@@ -172,16 +172,28 @@ export function identityColors(identity, canvas = "#FFFFFF", ink = "#1F1F1F") {
   const base = mix("#3A3A3A", identity.primary, 0.08);
   const derived = brandFamilies({ emphasis: accent, primary, ink, canvas });
   const tint = identity.tint ?? derived.tint, rule = identity.rule ?? derived.rule, muted = identity.muted ?? derived.muted(tint);
-  // Two weights of ground, never one. The quiet ground (a zebra band, a label column) is the brand's tint; the ground that
-  // marks something out (a highlighted row, a callout, a figure's panel) is the accent laid a clear step deeper. Set to one
-  // colour, a highlighted row beside a zebra band read as two highlighted rows.
-  const marked = laid(accent, canvas, Math.abs(luma(canvas) - luma(tint)) + FAMILY_LEVELS.step);
+  // A ground either organises the page or means something on it, and the two never share a colour. The grounds that
+  // organise - a zebra stripe, a table's label column - are the page's own ink laid lightly over it, neutral as every
+  // palette's are (palettes.mjs surfaceMuted, surfaceTint), the stripe the lighter of the two so a label column over it
+  // still reads as a column. The grounds that mean something carry the brand: a highlighted row or column, a callout and a
+  // figure's panel take the accent laid a clear step deeper than its tint, and a category's light mark takes the primary's
+  // own tint, so a pale pill is not the highlighted row's colour. With every ground one brand blue, a table's stripes ran
+  // into its label column and its pale pills read as highlights.
+  const step = Math.abs(luma(canvas) - luma(tint)) + FAMILY_LEVELS.step;
+  const marked = laid(accent, canvas, step);
+  // The stripe is the lighter of the two: half the label column's step where the brand names a paler tint than the level.
+  const quiet = identity.tint ?? laid(ink, canvas, FAMILY_LEVELS.tint);
+  const stripe = laid(ink, canvas, Math.min(FAMILY_LEVELS.stripe, Math.abs(luma(canvas) - luma(quiet)) / 2));
   return {
-    "color.componentPrimary": primary, "color.componentPrimaryTint": marked,
-    "color.accent": accent, "color.accentTint": marked, "color.surfaceTint": tint, "color.surfaceMuted": tint, "color.calloutTint": marked,
+    // A brand of one colour has its accent in its primary: there the pill takes the primary's lighter tint, or the pale
+    // pill and the highlighted row are one colour.
+    "color.componentPrimary": primary, "color.componentPrimaryTint": laid(primary, canvas, identity.accent ? step : FAMILY_LEVELS.tint),
+    "color.accent": accent, "color.accentTint": marked, "color.surfaceTint": quiet, "color.surfaceMuted": stripe, "color.calloutTint": marked,
     "color.textSecondary": muted, "color.chartUnit": muted, "color.rule": rule, "color.chartGrid": rule,
     "color.chartSeries1": rawAccent, "color.chartSeries2": mix(base, "#FFFFFF", 0.45), "color.chartSeries3": mix(identity.primary, "#FFFFFF", 0.7),
-    "color.chartSeries4": "#C9C9C9", "color.chartSeries5": "#8A8A8A", "color.chartSeries6": base
+    // The neutrals step through the lightness range so no two series are one grey: a fixed mid grey fifth beside a
+    // brand-warmed mid grey second drew two series of one stacked bar in greys a reader could not tell apart.
+    "color.chartSeries4": mix(base, "#FFFFFF", 0.78), "color.chartSeries5": mix(base, "#FFFFFF", 0.2), "color.chartSeries6": base
   };
 }
 

@@ -87,9 +87,10 @@ const mark=nodes.find(n=>n.role==='chart-mark'&&n.data.category==='2026');
 const leader=nodes.find(n=>n.role==='annotation-leader').data;
 // The leader lands on the column's top-centre. It used to land on the right
 // edge (`leaderX`), which on a row of columns pointed at the gap between two
-// bars; with no value label on the column the dot sits on the top itself.
+// bars; with no value label on the column the dot sits at the top's centre,
+// stepped in by its radius so the whole dot is on the column.
 assert.ok(Math.abs(leader.x2-mark.frame.x-mark.frame.width/2)<.001);
-assert.ok(Math.abs(leader.y2-mark.frame.y)<.001);
+assert.ok(leader.y2>mark.frame.y&&leader.y2<=mark.frame.y+8);
 console.log(JSON.stringify({accepted:true}));
 """)
 
@@ -132,14 +133,18 @@ const pick=(nodes,category)=>({mark:nodes.find(n=>n.role==='chart-mark'&&n.data.
 console.log(JSON.stringify({column:pick(column,'E Asia'),bar:pick(bar,'Europe')}));
 """)
         column, bar = result['column'], result['bar']
-        # Top-centre of the column, stopping above its value label rather than
-        # striking through the number.
-        self.assertAlmostEqual(column['leader']['x2'], column['mark']['x'] + column['mark']['width'] / 2, places=3)
-        self.assertLess(column['leader']['y2'], column['label']['y'] + column['label']['height'] / 2)
-        self.assertGreater(column['leader']['y2'], column['label']['y'] - 16)
-        # End-centre of a horizontal bar.
-        self.assertAlmostEqual(bar['leader']['x2'], bar['mark']['x'] + bar['mark']['width'], places=3)
-        self.assertAlmostEqual(bar['leader']['y2'], bar['mark']['y'] + bar['mark']['height'] / 2, places=3)
+        # On the column, at its top, a fifth of its width in from a side or more: the value label centred over the top
+        # leaves the leader no way to the centre without striking through the number, and a dot set above the label
+        # read as pointing at the label.
+        col, lead = column['mark'], column['leader']
+        self.assertTrue(col['x'] + col['width'] * 0.2 - 0.5 <= lead['x2'] <= col['x'] + col['width'] * 0.8 + 0.5)
+        self.assertTrue(col['y'] < lead['y2'] <= col['y'] + 8)
+        # The end of a horizontal bar, the dot stepped in by its radius onto the bar - at its centre, or just over or
+        # under the value label printed level with that centre, where the leader comes from a box beyond the label.
+        mark, lead = bar['mark'], bar['leader']
+        self.assertTrue(mark['x'] + mark['width'] - 8 <= lead['x2'] < mark['x'] + mark['width'])
+        self.assertTrue(mark['y'] < lead['y2'] < mark['y'] + mark['height'])
+        self.assertLessEqual(abs(lead['y2'] - (mark['y'] + mark['height'] / 2)), bar['label']['height'])
 
     def test_a_leader_onto_a_crossing_point_shares_its_band(self):
         """A real deck: two callouts that met nowhere sat in two bands because a leader's corridor caught the rival's marker."""
@@ -219,7 +224,7 @@ const meet = (a, b) => !(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a
 console.log(JSON.stringify({ plain: tallest(plain), inPlot: tallest(inPlot), banded: tallest(banded), placements: boxes.map((b) => b.data.evidencePlacement),
   clear: boxes.every((b) => marks.every((m) => !meet(b.frame, m))) }));
 """)
-        self.assertEqual(result["placements"], ["beside", "beside"], "above the short columns, in the plot")
+        self.assertTrue(all(p in ("beside", "open") for p in result["placements"]), "above the short columns, in the plot")
         self.assertAlmostEqual(result["inPlot"], result["plain"], delta=0.5, msg="the plot keeps its height")
         self.assertLess(result["banded"], result["plain"] - 40, "a band would have taken it")
         self.assertTrue(result["clear"])
@@ -378,7 +383,7 @@ console.log(JSON.stringify({ step, box: box.frame, at: box.data.evidencePlacemen
         step, box, leader = result["step"], result["box"], result["leader"]
         self.assertEqual(result["at"], "open")
         self.assertGreater(box["y"], step["y"] + step["height"])
-        self.assertAlmostEqual(leader["y2"], step["y"] + step["height"], places=3)
+        self.assertTrue(step["y"] + step["height"] - 8 <= leader["y2"] < step["y"] + step["height"], "the dot on the step, at its underside")
         self.assertEqual(leader["x1"], leader["x2"], "straight down")
         self.assertTrue(step["x"] + step["width"] * 0.2 - 0.5 <= leader["x2"] <= step["x"] + step["width"] * 0.8 + 0.5, "the middle of the step, not its corner")
 

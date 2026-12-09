@@ -94,7 +94,7 @@ export function roleMeasure(name, size) {
 }
 
 // A last line under this share of its measure is a widow: a word or two the eye reads as a mistake.
-const WIDOW = 1 / 3;
+export const WIDOW = 1 / 3;
 // How much wider a short text is tried at, to see whether it was broken onto a line it did not need.
 const SLACK = 1.1;
 // A text this many lines or fewer is short enough that one line more is a visible fault.

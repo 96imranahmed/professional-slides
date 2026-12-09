@@ -84,6 +84,8 @@ NATIVE = {
 # — inside is for a stacked segment, which has no outside — so the scale stops
 # short of the plot edge and the number reads on the page, not on the ink.
 LABEL_HEADROOM = 1.12
+# A word joined by a hyphen ("long-haul", "2015-16"), where PowerPoint would break a line the engine kept whole.
+HYPHENED = re.compile(r"\w[-\u2010]\w")
 
 
 def headroom_stop(largest):
@@ -337,8 +339,13 @@ class Emitter:
         single_label = node.get("role") in LABEL_ROLES and len(layout0.get("lines") or [1]) == 1
         # A label the engine set on two lines or more keeps its breaks (below): re-wrapped by the renderer, "Winter 2015-16"
         # broke at its hyphen into "Winter 2015-" and "16".
-        set_lines = node.get("role") in LABEL_ROLES and len(layout0.get("lines") or []) > 1 and "\n" not in str(layout0.get("source") if layout0.get("source") is not None else node.get("text", ""))
+        source0 = str(layout0.get("source") if layout0.get("source") is not None else node.get("text", ""))
+        set_lines = node.get("role") in LABEL_ROLES and len(layout0.get("lines") or []) > 1 and "\n" not in source0
         tf.word_wrap = not (single_label or set_lines)
+        # Text with a word joined by a hyphen keeps the engine's breaks too, as soft breaks in a box that still wraps (as a
+        # balanced title does): the engine breaks only at spaces, PowerPoint after a hyphen as well, and its narrower
+        # metrics fitted "long-" on one line and "haul" on the next.
+        hyphened = not set_lines and len(layout0.get("lines") or []) > 1 and "\n" not in source0 and HYPHENED.search(source0) is not None
         tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE  # <a:normAutofit/>
         tf.vertical_anchor = {"top": MSO_ANCHOR.TOP, "mid": MSO_ANCHOR.MIDDLE, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}.get(style.get("valign"), MSO_ANCHOR.TOP)
         for side in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
@@ -347,7 +354,7 @@ class Emitter:
         runs = layout.get("sourceRuns") or node.get("runs")
         paragraphs = self.paragraphs_of(node)
         first = True
-        if ((node.get("data") or {}).get("balanced") or set_lines) and layout.get("lines"):
+        if ((node.get("data") or {}).get("balanced") or set_lines or hyphened) and layout.get("lines"):
             # A balanced title: the engine chose where its lines break so the
             # last is not a stranded word. A soft break (a:br) at each keeps
             # that break in PowerPoint, whose metrics differ by a few percent,

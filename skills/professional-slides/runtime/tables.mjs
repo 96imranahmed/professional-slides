@@ -276,6 +276,42 @@ function pillColumnsOfOneKind(columns, cells) {
   }
 }
 
+/**
+ * Figures in a table align one way: on the right, where their digits, decimals
+ * and units stack, as the figures beside a column's bars and in a number column
+ * already stood. A column of figures typed as text stood flush left under its
+ * header, and a total row's figure under bars - set as text, since a total drawn
+ * on its parts' scale runs off the end - stood at the bar's origin, a column's
+ * width left of the figures it adds up. So a column whose every body cell is a
+ * figure, a bar or a heat cell sets its figures, its total's among them, on the
+ * right; a column of bubbles centres them, as its figures centre in their pills.
+ * A dash or "n/a" standing in for a figure takes the column's alignment, and an
+ * alignment the author sets is kept. The first column holds the rows' labels,
+ * and a column of years is a column of labels too.
+ */
+const YEAR = /^\s*(?:19|20)\d{2}\s*$/;
+const NO_FIGURE = /^\s*(?:-|–|—|n\/?a|n\/?d|tbc|nil|none)\s*$/i;
+const plainText = (cell) => cell && !cell.blank && (cell.type === "text" || (cell.type === "highlight" && cell.surface !== "bubble")) && !cell.lead;
+const cellString = (cell) => String(cell.text ?? cell.value ?? "");
+const figureCell = (cell) => plainText(cell) && figureUnit(cellString(cell)) !== null && !YEAR.test(cellString(cell));
+const standIn = (cell) => plainText(cell) && NO_FIGURE.test(cellString(cell));
+function alignFigures(columns, rows, cells, props) {
+  const bandRow = (r) => ["total", "group"].includes(rows[r].style ?? props.rowStyle);
+  columns.forEach((column, c) => {
+    if (c === 0 || column.vertical) return;
+    const body = cells.filter((_, r) => !bandRow(r)).map((row) => row[c]).filter((cell) => cell && !cell.blank && !standIn(cell));
+    if (!body.length) return;
+    const all = (test) => body.every(test);
+    const align = all((cell) => cell.type === "bars") || all((cell) => cell.type === "heatmap") || all(figureCell) ? "right"
+      : all((cell) => cell.type === "highlight" && cell.surface === "bubble") ? "center" : null;
+    if (!align) return;
+    for (const row of cells) {
+      const cell = row[c];
+      if (cell && cell.align === undefined && (figureCell(cell) || standIn(cell))) cell.align = align;
+    }
+  });
+}
+
 function normalize(props) {
   if (
     !Array.isArray(props.columns) ||
@@ -291,7 +327,8 @@ function normalize(props) {
           label: col,
           type: "text",
           bold: i === 0,
-          align: props.columnAlignments?.[i] ?? "left",
+          // Unset, not "left": a column of figures aligns right (alignFigures).
+          ...(props.columnAlignments?.[i] !== undefined ? { align: props.columnAlignments[i] } : {}),
         }
       : { id: String(i), label: "", type: "text", ...col },
   );
@@ -432,6 +469,7 @@ function normalize(props) {
     });
   });
   pillColumnsOfOneKind(columns, cells);
+  alignFigures(columns, rows, cells, props);
   const sectionNumbers = cells
     .flat()
     .filter(Boolean)
@@ -1211,7 +1249,7 @@ export function measureTable({ frame, props }) {
       : density === "compact"
         ? "type.compact"
         : "type.body";
-  const { headerMarks, headers, units, unitHeight, groups, groupHeight, headerHeight, iconSize, iconBand } = measureHeader({ props, model, padding, widths, paddingY, textSize });
+  const { headerMarks, headers, units, unitHeight, groups, groupHeight, headerHeight, naturalHeaderHeight, iconSize, iconBand } = measureHeader({ props, model, padding, widths, paddingY, textSize });
   const { layouts, sectionMarkerSize, heights, overrun } = measureRows({ props, model, density, tableProps, used, padding, gap, widths, paddingY });
   if (overrun) {
     if (verticalLines < 2) return measureTable({ frame, props: { ...props, _verticalLines: 2 } });
@@ -1260,6 +1298,7 @@ export function measureTable({ frame, props }) {
     groups,
     groupHeight,
     headerHeight,
+    naturalHeaderHeight,
     iconSize,
     iconBand,
     layouts,
@@ -1320,7 +1359,7 @@ function measureHeader({ props, model, padding, widths, paddingY, textSize }) {
   const headerHeight = naturalHeaderHeight && !chevronInset
     ? Math.max(naturalHeaderHeight, props.headerBandHeight === undefined ? 0 : props.headerBandHeight + v("space.1"))
     : naturalHeaderHeight;
-  return { headerMarks, headers, units, unitHeight, groups, groupHeight, headerHeight, iconSize, iconBand };
+  return { headerMarks, headers, units, unitHeight, groups, groupHeight, headerHeight, naturalHeaderHeight, iconSize, iconBand };
 }
 
 /** Each cell's layout at its column's width - bar columns on a shared scale sharing one plot width - and the row heights: the minimum, the tallest cell, spans, and the heights a row-aligned peer shares. */
@@ -1601,6 +1640,42 @@ function tableGeometry({ id, frame, props }) {
   return { id, frame, props, m, nodes, xs, runStart, runEndX, ys, putText, header, bandedOpen, tint, labelTint };
 }
 
+// Cells whose content is drawn centred in its column whatever the column's alignment: a pill, lamps, a dot, a trend
+// ring, a tick.
+const CENTRED_CELLS = new Set(["rag", "tag", "lights", "dot", "trend", "check"]);
+/** Where a cell's content stands across its column, as drawn: left, center or right; null for an empty cell. */
+function drawnAlign(cell, layout) {
+  if (!cell || cell.blank) return null;
+  if (CENTRED_CELLS.has(cell.type) || (cell.type === "highlight" && cell.surface === "bubble") || cell.vertical) return "center";
+  if (cell.type === "number") return (layout?.numberDisplay ?? cell.numberDisplay ?? "circle") !== "plain" ? "center" : cell.align ?? "right";
+  if (cell.type === "heatmap") return cell.align ?? "right";
+  if (cell.type === "binary") return cell.labelDisplay === "state" ? "left" : "center";
+  if (cell.type === "logo") return layout?.mark ? "left" : "center";
+  // A bar runs from the column's left edge (its figure stands at the right, but the bar is what the column draws), and
+  // a rating disc, a track or a photograph starts there.
+  if (["bars", "harvey", "progress", "sparkline", "photo", "implication", "bullets", "quote"].includes(cell.type)) return "left";
+  return cell.align ?? "left";
+}
+
+/**
+ * The alignment each column's header label takes: the alignment its body is drawn at. A header over a column of
+ * centred pills or bubbles was set flush left, so the label stood off to one side of everything under it, and a header
+ * over right-aligned figures stood at the other edge from them. A column whose cells disagree, and a label led by a
+ * player's mark, keep the column's own alignment, flush left by default. A total or group row is not the column's body.
+ */
+function headerAligns(m, props) {
+  return m.columns.map((column, c) => {
+    if (m.headerMarks?.[c]) return "left";
+    const seen = new Set();
+    m.cells.forEach((row, r) => {
+      if (["total", "group"].includes(m.rows[r].style ?? props.rowStyle)) return;
+      const align = drawnAlign(row[c], m.layouts[r]?.[c]);
+      if (align) seen.add(align);
+    });
+    return seen.size === 1 ? [...seen][0] : column.align ?? "left";
+  });
+}
+
 /** The header: the column groups over their runs of columns, and each column's header cell. */
 function drawTableHeader(table) {
   const { id, frame, props, m, nodes, xs, runStart, runEndX, putText, header, bandedOpen } = table;
@@ -1638,9 +1713,25 @@ function drawTableHeader(table) {
   // straight across to the verdict column's header, and set the verdict apart in the body - the dashed rule and its
   // chevron down the gutter - not with a notch cut out of the header. Between open headers it stays open.
   const bandedGutter = (c) => m.columns[c]?.type === "implication" && props.headerShape !== "chevron" && banded(m.columns[c - 1]) && banded(m.columns[c + 1]);
+  const filled = m.columns.map((column, c) => Boolean(m.headerHeight) && (banded(column) || bandedGutter(c)));
+  table.headerFilled = filled;
+  // Each label takes the alignment its column's content is drawn at (headerAligns).
+  const aligns = headerAligns(m, props);
+  // A band shared with peers measured at another density, or with a taller heading beside it, is taller than its own
+  // labels. Set from the band's top they sat over an empty strip at its foot; a filled band holds them in its middle.
+  // An open header keeps them on its top line, where a peer's heading sits (registry-shared.mjs headingLayout).
+  // Centred is the labels' block - the icon band, the tallest label and the unit line under it - in the band below
+  // the column groups.
+  const slack = Math.max(0, m.headerHeight - (m.naturalHeaderHeight ?? m.headerHeight));
+  const block = m.iconBand + Math.max(0, ...m.headers.map((h) => h?.height ?? 0)) + Math.max(0, ...m.units.map((u) => u?.height ?? 0));
+  const drop = slack > 0 && filled.some(Boolean) && props.headerShape !== "chevron"
+    ? Math.max(0, (m.headerHeight - m.groupHeight - block) / 2 - m.paddingY) : 0;
+  // A filled band end to end, the implication gutter included.
+  const wholeBand = props.headerShape !== "chevron" && m.columns.length > 0 && filled.every(Boolean);
+  const hc = Number.isInteger(props.highlightColumn) && filled[props.highlightColumn] ? props.highlightColumn : -1;
   m.columns.forEach((column, c) => {
     if (!m.headerHeight) return;
-    const filledHeader = banded(column) || bandedGutter(c);
+    const filledHeader = filled[c];
     // The reversed white on the accent of the recommended column, the band's own type on the band.
     const headerType = (at) => (at === props.highlightColumn ? white : reversedType());
     if (filledHeader && props.headerShape === "chevron")
@@ -1666,10 +1757,13 @@ function drawTableHeader(table) {
           // Each cell overlaps the next by a pixel, so abutting fills render as
           // one band rather than a band with a hairline seam at every column,
           // and the last stops where the rules do.
+          // The recommended column's accent stops where its tinted band below does, a gutter short of the next
+          // column: run a gutter on, its edge and the band's stood apart. The band beside it reaches back over the
+          // gutter, so the run of fills has no gap.
           frame: {
-            x: xs[c],
+            x: c === hc + 1 && hc >= 0 ? xs[c] - m.gap : xs[c],
             y: frame.y + m.groupHeight,
-            width: m.widths[c] + (c < m.columns.length - 1 ? 1 : -m.gap),
+            width: c === hc ? m.widths[c] - m.gap : m.widths[c] + (c === hc + 1 && hc >= 0 ? m.gap : 0) + (c < m.columns.length - 1 ? 1 : -m.gap),
             height: m.headerHeight - m.groupHeight,
           },
           // The recommended column's header takes the accent so the column
@@ -1682,12 +1776,12 @@ function drawTableHeader(table) {
       const chevron = filledHeader && props.headerShape === "chevron";
       const inset = chevron ? m.headerHeight / 2 : 0;
       // Every label stands under the header's icon band, a column with no icon of its own included: one baseline.
-      const labelY = frame.y + m.paddingY + m.groupHeight + m.iconBand;
+      const labelY = frame.y + m.paddingY + m.groupHeight + m.iconBand + drop;
       if (column.headerIcon !== undefined) {
-        const align = column.align ?? "left", room = m.widths[c] - 2 * m.padding;
+        const align = aligns[c], room = m.widths[c] - 2 * m.padding;
         const x = xs[c] + m.padding + (align === "center" ? (room - m.iconSize) / 2 : align === "right" ? room - m.iconSize : 0);
         // In the white of a filled header's band, else in the house's primary.
-        nodes.push(...iconMarker({ id: stableId(id, "header-icon", c), role: "table-header-icon", x, y: frame.y + m.paddingY + m.groupHeight, size: m.iconSize, icon: column.headerIcon, tone: filledHeader ? "inverse" : "plain", data: { column: c } }));
+        nodes.push(...iconMarker({ id: stableId(id, "header-icon", c), role: "table-header-icon", x, y: frame.y + m.paddingY + m.groupHeight + drop, size: m.iconSize, icon: column.headerIcon, tone: filledHeader ? "inverse" : "plain", data: { column: c } }));
       }
       const mark = m.headerMarks?.[c];
       if (mark) {
@@ -1711,7 +1805,7 @@ function drawTableHeader(table) {
         textStyle(
           true,
           filledHeader ? headerType(c) : ink,
-          chevron ? "center" : column.align ?? "left",
+          chevron ? "center" : aligns[c],
           m.textSize,
         ),
       );
@@ -1725,7 +1819,7 @@ function drawTableHeader(table) {
             width: m.widths[c] - 2 * m.padding - 2 * inset,
           },
           m.units[c],
-          textStyle(false, filledHeader ? headerType(c) : t("color.textSecondary"), chevron ? "center" : column.align ?? "left", "type.label"),
+          textStyle(false, filledHeader ? headerType(c) : t("color.textSecondary"), chevron ? "center" : aligns[c], "type.label"),
         );
     }
     // One continuous header rule unless an open header has an implication gutter, or the header sits over a chevron or
@@ -1734,18 +1828,22 @@ function drawTableHeader(table) {
     // An open header's implication gutter splits the rule in two - evidence, verdict - and
     // no further: a rule broken at every column read as a damaged table.
     const gutterSplit = !continuousHeader && props.headerShape !== "chevron" && header !== "categories";
-    // A band filled from end to end is its own rule: a light hairline along its foot, drawn with the first cell and
-    // covered by the rest, showed only under the first as a notch cut out of the band. Its rule takes the band's ink.
-    const wholeBand = continuousHeader && m.columns.every((col, at) => banded(col) || bandedGutter(at));
-    if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c)))) {
-      const rule = line(
+    // A band filled from end to end is its own rule: a light hairline along its foot showed as a notch cut out of the
+    // band - under the first cell where one rule was covered by the cells after it, at every gutter where a category
+    // header drew a rule per column. So it is one rule, in the band's ink, across the whole band.
+    if (wholeBand) {
+      if (c === 0) {
+        const rule = line(stableId(id, "header-rule", c), xs[c], frame.y + m.headerHeight, frame.x + frame.width - m.gap, frame.y + m.headerHeight);
+        nodes.push({ ...rule, style: { ...rule.style, stroke: reversedFill(ink) } });
+      }
+    } else if (!(filledHeader && props.headerShape === "chevron") && (continuousHeader ? c === 0 : column.type !== "implication" && (!gutterSplit || runStart(c)))) {
+      nodes.push(line(
         stableId(id, "header-rule", c),
         xs[c],
         frame.y + m.headerHeight,
         continuousHeader ? frame.x + frame.width - m.gap : gutterSplit ? runEndX(c) : xs[c] + m.widths[c] - m.gap,
         frame.y + m.headerHeight,
-      );
-      nodes.push(wholeBand ? { ...rule, style: { ...rule.style, stroke: reversedFill(ink) } } : rule);
+      ));
     }
   });
 }
@@ -1811,44 +1909,56 @@ function drawRowBands(table) {
     || m.rows.some((row) => ["accented", "group"].includes(row.style ?? props.rowStyle))
     || m.columns.some((column) => column?.type === "implication");
   // The implication gutter as one device for the whole table: a dashed rule down
-  // its own column with the disc centred on it, rather than a chevron sitting on
-  // whichever row happens to be halfway down. On a twelve-market scorecard that
-  // chevron read as a mark against France. It is the same marker the gutter
-  // between an exhibit and its commentary carries, which is the point: the
-  // reader has already learned what it means.
+  // its own column and one disc, rather than a chevron sitting on whichever row
+  // happens to be halfway down. On a twelve-market scorecard that chevron read
+  // as a mark against France. It is the same marker the gutter between an
+  // exhibit and its commentary carries, which is the point: the reader has
+  // already learned what it means.
+  // The disc stands in the header, in the gutter between the evidence's labels and the verdict's: the one place that
+  // belongs to the whole table. Set level with the middle row it was a mark against that row; moved to the row
+  // boundary nearest the middle it sat on the divider attached to nothing, a dot between two rows it was not about.
+  // A table with no header keeps it on the boundary nearest the middle of the evidence, the rule broken round it.
   m.columns.forEach((column, c) => {
     if (!column || column.type !== "implication" || column.divider !== true) return;
     const centreX = xs[c] + (m.widths[c] - m.gap) / 2;
     // The rule spans the evidence, and a total is not evidence: it is the same
     // rows added up. Drawn to the foot of the table the hairline would cross
-    // the dark total band and the disc would sit one row low, not between the
-    // rows it reads from.
+    // the dark total band.
     let last = m.rows.length - 1;
     while (last > 0 && (m.rows[last].style ?? props.rowStyle) === "total") last -= 1;
     const top = frame.y + m.headerHeight + m.gap / 2;
     const bottom = ys[last] + m.heights[last] - m.gap / 2;
-    const diameter = Math.min(v("icon.medium"), m.widths[c] - m.gap);
     const data = { column: c, relation: "implies", arrowVariant: "divider-chevron" };
-    // A table-level inference spans the evidence body. Row emphasis is independent. The disc sits on the row boundary
-    // nearest the middle: halfway down an odd number of rows is the middle of a row, and a disc set
-    // there sat level with one row's line alone - the mark against one row this device was drawn to avoid.
-    const middle = (top + bottom) / 2, bounds = m.rows.slice(0, last).map((_, r) => ys[r] + m.heights[r]);
-    const centreY = bounds.length ? bounds.reduce((best, y) => (Math.abs(y - middle) < Math.abs(best - middle) ? y : best)) : middle;
-    const reach = diameter / 2 + v("space.2");
-    for (const [suffix, y1, y2] of [["top", top, centreY - reach], ["bottom", centreY + reach, bottom]]) {
+    const inHeader = m.headerHeight - m.groupHeight > 0;
+    const band = m.headerHeight - m.groupHeight;
+    const diameter = Math.min(v("icon.medium"), m.widths[c] - m.gap, inHeader ? band - 2 * v("space.1") : Infinity);
+    let centreY, rules;
+    if (inHeader) {
+      centreY = frame.y + m.groupHeight + band / 2;
+      rules = [["top", top, bottom]];
+    } else {
+      const middle = (top + bottom) / 2, bounds = m.rows.slice(0, last).map((_, r) => ys[r] + m.heights[r]);
+      centreY = bounds.length ? bounds.reduce((best, y) => (Math.abs(y - middle) < Math.abs(best - middle) ? y : best)) : middle;
+      const reach = diameter / 2 + v("space.2");
+      rules = [["top", top, centreY - reach], ["bottom", centreY + reach, bottom]];
+    }
+    for (const [suffix, y1, y2] of rules) {
       if (y2 <= y1) continue;
       nodes.push(linePrimitive({ id: stableId(id, "implication-rule", c, suffix), role: "table-implication",
         x1: centreX, y1, x2: centreX, y2,
         style: { stroke: t("color.rule"), lineWidth: t("line.hairline"), dash: "dash" }, data }));
     }
+    // On a filled band the disc is reversed - white, its chevron in the band's ink - or it is a dark disc on a dark band.
+    const onBand = inHeader && table.headerFilled?.[c];
+    const disc = onBand ? reversedType() : primary, chevron = onBand ? reversedFill(ink) : foreground(primary);
     nodes.push(ellipsePrimitive({ id: stableId(id, "implication-disc", c), role: "table-implication",
       frame: { x: centreX - diameter / 2, y: centreY - diameter / 2, width: diameter, height: diameter },
-      style: box(primary), data: { ...data, arrowPart: 0 } }));
+      style: box(disc), data: { ...data, arrowPart: 0, ...(inHeader ? { placement: "header" } : {}) } }));
     [[centreX - diameter * 0.11, centreY - diameter * 0.23, centreX + diameter * 0.12, centreY],
      [centreX + diameter * 0.12, centreY, centreX - diameter * 0.11, centreY + diameter * 0.23],
     ].forEach(([x1, y1, x2, y2], part) => nodes.push(linePrimitive({
       id: stableId(id, "implication-chevron", c, part), role: "table-implication", x1, y1, x2, y2,
-      style: { stroke: foreground(primary), lineWidth: t("line.standard") }, data: { ...data, arrowPart: part + 1 } })));
+      style: { stroke: chevron, lineWidth: t("line.standard") }, data: { ...data, arrowPart: part + 1 } })));
   });
   return { zebra, striped, quietVerdict };
 }
@@ -2504,12 +2614,12 @@ function drawCellText(table, cell, at, y) {
           data,
         }),
       );
+    // A heat cell prints a figure, and a figure aligns right (alignFigures): centred, a column whose cells took the
+    // lightest shade - no visible cell around its figures - read as aligned differently from the filled ones beside it.
     const alignment =
-      cell.type === "heatmap"
-        ? "center"
-        : cell.type === "number"
-          ? (cell.align ?? "right")
-          : (cell.align ?? "left");
+      cell.type === "heatmap" || cell.type === "number"
+        ? (cell.align ?? "right")
+        : (cell.align ?? "left");
     putText(
       stableId(id, "cell-text", r, c, k),
       "table-cell-text",

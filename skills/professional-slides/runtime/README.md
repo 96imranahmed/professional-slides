@@ -72,7 +72,7 @@ Each check is about one page or about the saved file. A blocking finding stops t
 | Group | Codes |
 | --- | --- |
 | The page cannot be drawn | `COMPILE`, `EXHIBIT_KEY_UNREAD`, `PAGE_DOES_NOT_COMPOSE`, `TITLE_LINES`, `HEADING_WRAPS`, `TOTAL_ROW_BLANK`; `PAGE_SPLITS` and `PAGE_ADJUSTED` advised |
-| Overlap and legibility | `TEXT_ON_TEXT`, `TEXT_OFF_GROUND`, `TEXT_ON_LINE`, `TEXT_ON_EDGE`, `DESCENDER_ON_RULE`, `MAP_LABEL_ASTRAY`, `GROUND_CONTRAST`, `RENDER_CONTRAST`, `TYPE_RANGE`, `SCATTER_UNKEYED` |
+| Overlap and legibility | `TEXT_ON_TEXT`, `TEXT_OFF_GROUND`, `TEXT_ON_LINE`, `TEXT_ON_EDGE`, `DESCENDER_ON_RULE`, `MAP_LABEL_ASTRAY`, `GROUND_CONTRAST`, `RENDER_CONTRAST`, `TYPE_RANGE`, `SCATTER_UNKEYED`, `ANCHOR_OFF_MARK`, `ANCHOR_PAST_LABEL`, `EVENT_ON_MARK`, `RULE_ON_CALLOUT`, `MARK_ON_AXIS`, `MARK_HIDDEN`, `TABLE_GROUNDS_ALIKE` |
 | A chart drawn wrongly | `AREA_BASELINE`, `RANK_FILLED`, `UNSCALED_FIGURE` |
 | A table drawn plainly | `TABLE_FIGURES_PLAIN` advised: a column of one figure a row with no bubble or bar (table-taste.mjs) |
 | Points over a chart or table with no placement | `COMMENTARY_UNCHOSEN` (page-types.mjs defaultCommentary) |
