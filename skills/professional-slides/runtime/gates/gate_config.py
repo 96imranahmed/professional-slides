@@ -122,6 +122,7 @@ GATE_CODES = {
     "UNSOURCED_PICTURE": "a picture frame drawn empty because its file was never cleared",
     "PICTURE_UNREADABLE": "a screenshot drawn too small for its text to be read",
     "UNSCALED_FIGURE": "a figure drawn to a scale its own printed numbers contradict",
+    "FIGURE_ADRIFT": "a figure set further from its own sentence than from the rest of the page",
     "AREA_BASELINE": "a filled area whose baseline is not zero, so its fill overstates every change",
     "MISSING_RENDER": "a page the gates could not measure because it did not render",
     "RENDER_DRIFT": "the render shows an empty band the scene does not draw: something the scene holds did not reach the page",

@@ -18,7 +18,8 @@ import re
 import sys
 from pathlib import Path
 
-from gate_config import FOOTER_TOP, THRESHOLDS, finding, font_size, layout_of, source_text, text_nodes
+from gate_config import (BODY_ROLES, CHART_FURNITURE_ROLES, FOOTER_TOP, SOURCE_ROLES, THRESHOLDS, finding, font_size, layout_of,
+                         source_text, text_nodes)
 from ink import CANVAS_W, SURFACE_LUMINANCE
 from render_gates import VOID_TOP, column_bands, scene_column_rows, void_bands
 # The same measure estimated from the scene, so it runs at authoring, and the
@@ -418,6 +419,107 @@ def gate_unscaled_figure(slide_no, slide, findings):
                 "use a chart here instead: this figure cannot draw them.",
             ))
             break
+
+
+# A figure is the number a tile, a stat or a hero shows: its text role (text-roles.mjs `figure`), or, from a component
+# that draws its value without one, the value's own role. What it is read with is prose beside it: a sentence, a lead.
+FIGURE_VALUE_ROLE = re.compile(r"^(stat|metric|fact|kpi)-value$")
+PARTNER_TEXT_ROLES = {"statement", "lead", "body", "note", "band"}
+
+
+def _is_figure(node):
+    data = node.get("data") or {}
+    return data.get("textRole") == "figure" or (not data.get("textRole") and bool(FIGURE_VALUE_ROLE.match(str(node.get("role") or ""))))
+
+
+def _is_partner(node):
+    data = node.get("data") or {}
+    role = str(node.get("role") or "")
+    if data.get("textRole"):
+        return data["textRole"] in PARTNER_TEXT_ROLES
+    return role in BODY_ROLES or (role.endswith("-text") and role not in CHART_FURNITURE_ROLES and role not in SOURCE_ROLES)
+
+
+def _same_row(a, b):
+    """Two ink boxes read on one row: the middle of either lies within the other's height."""
+    return (a[1] <= b[1] + b[3] / 2 <= a[1] + a[3]) or (b[1] <= a[1] + a[3] / 2 <= b[1] + b[3])
+
+
+def _apart(a, b):
+    """The air between two boxes, 0 where they touch or overlap."""
+    dx = max(0.0, max(a[0], b[0]) - min(a[0] + a[2], b[0] + b[2]))
+    dy = max(0.0, max(a[1], b[1]) - min(a[1] + a[3], b[1] + b[3]))
+    return math.hypot(dx, dy)
+
+
+def gate_figure_adrift(slide_no, slide, findings):
+    """FIGURE_ADRIFT. A figure further from its own sentence than from the rest of the page.
+
+    A figure and the line that says what it counts are one group, and a reader
+    groups by proximity: the air inside the group has to be clearly less than
+    the air around it. A column of statistics set "30+", "22", "55" and
+    "4,000+" left-aligned in a value column as wide as "4,000+" left "30+" 88px
+    and "22" 116px short of their sentences while "4,000+" sat 24px off
+    its own, with the rows 48px apart: the short figures read as a column of
+    their own, and on a page with a picture to their left they read as the
+    picture's. The figure is read with nothing.
+
+    Measured on ink (_text_box), not frames: from the right edge of the
+    figure's glyphs to the left edge of the first prose on its row. The gap is
+    adrift when it is wider than one line of the figure and wider than the air
+    between the figure and anything else on the page - the next row's figure,
+    the picture beside it, the heading above. A figure with its words set
+    under it, within a line, is grouped that way, and the prose on its row
+    belongs to the next block. The same fault on a KPI set beside its
+    explanation: "45%" left-aligned in two fifths of a box, 108px off "of
+    teams rank faster delivery first".
+    """
+    boxes = []
+    for node in slide.get("nodes", []):
+        if node.get("type") == "text" and node.get("frame") and word_count(source_text(node)):
+            boxes.append((node, _text_box(node)))
+        elif node.get("type") == "image" and node.get("frame"):
+            frame = node["frame"]
+            boxes.append((node, (float(frame.get("x") or 0), float(frame.get("y") or 0),
+                                 float(frame.get("width") or 0), float(frame.get("height") or 0))))
+    for node, box in boxes:
+        if node.get("type") != "text" or not _is_figure(node) or box[2] <= 0 or box[3] <= 0:
+            continue
+        right = box[0] + box[2]
+        row = [(other, ob) for other, ob in boxes if other is not node and _same_row(box, ob) and ob[0] >= right - 1]
+        if not row:
+            continue
+        partner, pbox = min(row, key=lambda item: item[1][0])
+        if partner.get("type") != "text" or not _is_partner(partner):
+            continue  # the first thing on its row is not its sentence: a picture, a chart's labels, another figure
+        inner = pbox[0] - right
+        layout = layout_of(node)
+        line = layout.get("lineHeight") if isinstance(layout.get("lineHeight"), (int, float)) else box[3]
+        if inner <= line:
+            continue
+        # A figure with its words set close under it (a tile, a hero over its label) is grouped already: the prose on its
+        # row is another block's. Words above it are a heading, not its sentence.
+        if any(other is not partner and other.get("type") == "text" and not _is_figure(other) and not _same_row(box, ob)
+               and min(box[0] + box[2], ob[0] + ob[2]) > max(box[0], ob[0]) and 0 <= ob[1] - (box[1] + box[3]) <= line / 2
+               for other, ob in boxes):
+            continue
+        # The air round the figure: to every other block it does not touch (a panel it sits on, a backdrop, is not a neighbour).
+        around = [d for d in (_apart(box, ob) for other, ob in boxes if other is not node and other is not partner) if d > 0]
+        outer = min(around) if around else math.inf
+        if inner <= outer:
+            continue
+        figure = source_text(node).strip()
+        findings.append(finding(
+            slide_no, "FIGURE_ADRIFT",
+            {"figure": figure[:24], "text": source_text(partner).strip()[:60], "gap": round(inner),
+             "line": round(line), "nearest": round(outer)},
+            "a figure nearer its sentence than anything else",
+            f"\"{figure}\" stands {round(inner)}px off its sentence, more than one line of the figure ({round(line)}px) "
+            f"and more than the {round(outer)}px between it and the nearest other block, so it reads as part of "
+            "something else. Set the figure against its sentence: right-align the figures in a column as wide as "
+            "the widest of them, a small step before the text (a stat-list does this), or put the sentence under "
+            "the figure; keep the gap inside each figure-and-sentence group smaller than the gap between groups.",
+        ))
 
 
 def gate_area_baseline(slide_no, slide, findings):

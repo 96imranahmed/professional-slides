@@ -720,9 +720,11 @@ export function templatePage(items, { id, slide, exhibits, baseDir, fill, points
       const stacked = { id: `${id}-kpi`, component: "metric", props: { ...slide.kpi, tone: "hero", variant: "display", ...(area.justify === "center" ? { align: "center" } : {}) }, size: HUG };
       if (!says || area.justify === "center") return [stacked];
       // The figure with its explanation beside it, level with its middle - open, or on a ground of its own (a box, which
-      // counts as a part of the page: `chrome`).
-      const row = (extra) => ({ id: `${id}-kpi`, layout: "grid", gridColumns: [{ fr: 2 }, { fr: 3 }], gridRows: ["hug"], size: HUG, ...extra, items: [
-        { id: `${id}-kpi-figure`, component: "metric", props: figure, size: { width: { fr: 1 }, height: "hug" }, cell: { column: 0, row: 0 }, alignSelf: "center" },
+      // counts as a part of the page: `chrome`). The figure is set against its explanation, right-aligned in its column:
+      // left-aligned there, a short figure ("45%", "2.1x") stood 110 to 160px off its sentence and nearer the next block
+      // than its own words (FIGURE_ADRIFT, gates/scene_gates.py).
+      const row = (extra) => ({ id: `${id}-kpi`, layout: "grid", gridColumns: [{ fr: 2 }, { fr: 3 }], gridRows: ["hug"], gap: "space.4", size: HUG, ...extra, items: [
+        { id: `${id}-kpi-figure`, component: "metric", props: { ...figure, align: "right" }, size: { width: { fr: 1 }, height: "hug" }, cell: { column: 0, row: 0 }, alignSelf: "center" },
         { ...paragraph(`${id}-kpi-says`, says, slide.highlight, sublabel && label ? { heading: label } : {}), cell: { column: 1, row: 0 }, alignSelf: "center" }] });
       return [{ id: `${id}-kpi`, kind: "figure", options: [{ label: "stacked", ...stacked }, { label: "stacked-smaller", family: "stacked", ...stacked, props: { ...stacked.props, ceiling: "type.figureLarge" } }, { label: "beside", ...row({}) }, { label: "boxed", family: "beside", ...row({ treatment: "tint", hints: { chrome: 1 } }) }] }];
     }
