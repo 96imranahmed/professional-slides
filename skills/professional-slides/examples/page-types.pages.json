@@ -1743,7 +1743,7 @@
      "path": "assets/harbour.jpg",
      "alt": "Illustration of a city skyline on the water",
      "label": "City: Leeds and York",
-     "text": "Commuters in the peak, shoppers and visitors between; the peak is full and the off-peak is half empty.",
+     "text": "Commuters at the peak, shoppers between; the peak is full and the off-peak half empty.",
      "credit": "An illustration drawn for this example"
     },
     {
@@ -2015,7 +2015,7 @@
       "icon": "money",
       "title": "Fare reform",
       "value": "+1.6m",
-      "text": "Part-time season tickets and off-peak day returns, launched in 2030 once the new timetable has run a year.",
+      "text": "Part-time season tickets and off-peak day returns, launched in 2030 once the new timetable has run a full year. Needs no new capital.",
       "points": [
        "Owner: Aisha Karim",
        "Capital: none",
@@ -2776,7 +2776,7 @@
    "points": [
     {
      "lead": "One owner per lever",
-     "text": "Each owner holds one lever's journeys, capital and dates, so a slip has a name against it from the first month. The board reviews milestones monthly, red rows first."
+     "text": "Each owner holds a lever's journeys, capital and dates, so a slip has a name from the first month. The board reviews them monthly, red rows first."
     },
     {
      "lead": "Money follows milestones",

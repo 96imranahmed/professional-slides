@@ -844,6 +844,11 @@ function anchorsTop(node, registry) {
 /** Whether a node chooses its own arrangement: a flow left to (`direction: "best"`), or a section around one. */
 const arrangesItself = (node) => node.direction === "best" || (node.nodeType === "section" && Boolean(node.composition) && arrangesItself(node.composition));
 
+/** Between a recorded choice's label and the frame it was judged in ("column / p002-row=3fr 1.5fr @ 1160x508"). */
+export const CHOICE_FRAME = " @ ";
+/** The frame a flow is arranged in, as a choice records it: a choice judged in one frame says nothing of another. */
+export const choiceFrame = (width, height) => `${Math.round(width)}x${height === null || height === undefined ? "auto" : Math.round(height)}`;
+
 /**
  * A judge's choices (`{ <flow id>: <candidate label> }`, a page's `choices`) written onto the flows they name, so a
  * flow is arranged one way wherever it is asked about - measured inside another, or placed. `refused` is the
@@ -851,7 +856,12 @@ const arrangesItself = (node) => node.direction === "best" || (node.nodeType ===
  * an arrangement; `recent`, how the deck's earlier pages last set each kind of content, for the page to differ from.
  */
 function hold(node, choices, refused, taste, recent) {
-  if (node.direction === "best") Object.assign(node, { held: choices[node.id], refused: refused[node.id], taste, recent });
+  if (node.direction === "best") {
+    // A choice recorded as "<label> @ <width>x<height>" was judged in that frame: it holds only while the flow is arranged
+    // in the same one (heldFrame). A recorded label alone holds wherever it can be drawn.
+    const [held, heldFrame] = typeof choices[node.id] === "string" ? choices[node.id].split(CHOICE_FRAME) : [];
+    Object.assign(node, { held, heldFrame, refused: refused[node.id], taste, recent });
+  }
   for (const inside of [...(node.children || []), ...(node.composition ? [node.composition] : []), ...(node.options || []).map((option) => option.node)]) hold(inside, choices, refused, taste, recent);
 }
 
@@ -1015,13 +1025,19 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
       // A block is its node, whether it fills, and the widths it reads at: its component's own (`reads`), or what its composer said of it (`hints`). A choice is its options, each a block.
       // A block that arranges itself reads at any width: its own blocks carry what a width costs them.
       const blockOf = (child) => ({ id: child.id, node: child, ...(fillsNode(child, registry) ? { sizing: "fill" } : {}), ...(child.nodeType === "section" ? { major: true } : {}), ...(child.nodeType === "component" ? registry.get(child.component).reads : arrangesItself(child) ? { maxWidth: Infinity } : null), ...(child.hints || {}) });
-      const at = read(m), blocks = m.arrange.children.map((child) => (child.nodeType === "choice" ? { id: child.id, ...(child.kind ? { kind: child.kind } : {}), options: child.options.map((option) => ({ ...blockOf(option.node), label: option.label, ...(option.family ? { family: option.family } : {}) })) } : blockOf(child)));
-      const best = arrange({ id: m.arrange.id, blocks, ...(m.arrange.rhythm ? {} : { gap: m.gap }) }, { width: at.width - m.padding.left - m.padding.right, height: m.tall && !(fitted && m === top) ? at.height - m.padding.top - m.padding.bottom : null },
+      // A choice judged in another frame - the page has changed around it since (a tracker took a line, a point was added) -
+      // no longer holds: the BA benchmark's summary kept a narrow table judged before its tracker, and the table could not
+      // be set. The engine chooses again, and judge asks again (public/judge.mjs reports it as no longer honoured).
+      const at = read(m), area = { width: at.width - m.padding.left - m.padding.right, height: m.tall && !(fitted && m === top) ? at.height - m.padding.top - m.padding.bottom : null };
+      const frameKey = choiceFrame(area.width, area.height);
+      const heldHere = m.arrange.held && (!m.arrange.heldFrame || m.arrange.heldFrame === frameKey) ? m.arrange.held : null;
+      const blocks = m.arrange.children.map((child) => (child.nodeType === "choice" ? { id: child.id, ...(child.kind ? { kind: child.kind } : {}), options: child.options.map((option) => ({ ...blockOf(option.node), label: option.label, ...(option.family ? { family: option.family } : {}) })) } : blockOf(child)));
+      const best = arrange({ id: m.arrange.id, blocks, ...(m.arrange.rhythm ? {} : { gap: m.gap }) }, area,
         // A block that cannot be measured at a width (its component refuses it) rules out the arrangements that set it there, not the page.
-        (block, width) => { try { return naturalHeight(block.node, registry, width); } catch { return NaN; } }, tastePresets(m.arrange.taste), { extent: (block, width) => inkWidth(block.node, registry, width), emphasis: (block, width) => emphasisOf(block.node, registry, width), setting: (block, width, height) => settingOf(block.node, registry, width, height ?? null), recent: m.arrange.recent, ...(m.arrange.held ? { choices: { [m.arrange.id]: m.arrange.held } } : {}), ...(m.arrange.refused ? { refused: { [m.arrange.id]: m.arrange.refused } } : {}) });
+        (block, width) => { try { return naturalHeight(block.node, registry, width); } catch { return NaN; } }, tastePresets(m.arrange.taste), { extent: (block, width) => inkWidth(block.node, registry, width), emphasis: (block, width) => emphasisOf(block.node, registry, width), setting: (block, width, height) => settingOf(block.node, registry, width, height ?? null), recent: m.arrange.recent, ...(heldHere ? { choices: { [m.arrange.id]: heldHere } } : {}), ...(m.arrange.refused ? { refused: { [m.arrange.id]: m.arrange.refused } } : {}) });
       // What was chosen and what it was chosen over, for whoever judges the page (`decisions`): the candidates a judge could have instead, best first.
       const open = best.scores.filter((entry) => Number.isFinite(entry.total));
-      if (decisions && (open.length > 1 || m.arrange.held)) decisions.push({ id: m.arrange.id, chosen: best.label, ...(m.arrange.held === best.label ? { held: true } : {}), ...(Object.keys(best.families).length ? { families: best.families } : {}),
+      if (decisions && (open.length > 1 || m.arrange.held)) decisions.push({ id: m.arrange.id, chosen: best.label, frame: frameKey, ...(heldHere && heldHere === best.label ? { held: true } : {}), ...(Object.keys(best.families).length ? { families: best.families } : {}),
         candidates: open.slice(0, 6).map(({ label, total, kind: _kind, shares: _shares, columns: _columns, share: _share, picks: _picks, ...measures }) => ({ label, score: px(total), ...Object.fromEntries(Object.entries(measures).map(([name, value]) => [name, px(value)])) })) });
       const taken = { ...m.arrange, gap: best.gap, children: m.arrange.children.map((child) => (child.nodeType === "choice" ? child.options.find((option) => option.label === best.picks[child.id]).node : child)) };
       arranged.set(m.arrange, arrangedFlow(taken, best, registry));

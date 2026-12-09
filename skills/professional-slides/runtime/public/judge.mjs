@@ -19,6 +19,7 @@ import { runProcess } from "../process.mjs";
 import { deckHtml } from "../emit/emit_html.mjs";
 import { renderHtml } from "../emit/render_html.mjs";
 import { compileWorkspace, complete, needed, runtime, rewritePages } from "./workspace.mjs";
+import { CHOICE_FRAME } from "../core.mjs";
 
 // How many candidates of a decision are shown, and how many choices a page takes before it is left alone.
 const SHOWN = 3, ROUNDS = 3;
@@ -67,10 +68,15 @@ export async function recordChoices(work, file) {
   if (unknown.length) throw new Error(`No page ${unknown.join(", ")} in ${work.file} or the parts it includes`);
   // A choice is written on its page in the file that holds it - the pages file, or the part the page was included from -
   // so the includes stay as written and the parts a worker owns stay theirs.
-  const owners = await rewritePages(work, Object.fromEntries(Object.entries(chosen).map(([id, choice]) => [id, (page) => ({ ...page, choices: { ...page.choices, ...choice } })])));
   // Each choice is a verdict: the candidate preferred, and the measures of every candidate it was preferred over. They are
   // what the engine's weights are checked and fitted against (evals/taste).
   const round = await readJson(path.join(work.root, "judgement", "round.json"), { optional: true }) ?? [];
+  // A choice is written with the frame it was judged in, so it stops holding when the page changes around it (core.mjs hold).
+  const framed = (id, choice) => Object.fromEntries(Object.entries(choice).map(([decision, label]) => {
+    const frame = round.find((asked) => asked.page === id && asked.decision === decision)?.frame;
+    return [decision, frame && !String(label).includes(CHOICE_FRAME) ? `${label}${CHOICE_FRAME}${frame}` : label];
+  }));
+  const owners = await rewritePages(work, Object.fromEntries(Object.entries(chosen).map(([id, choice]) => [id, (page) => ({ ...page, choices: { ...page.choices, ...framed(id, choice) } })])));
   const verdicts = round.filter((asked) => chosen[asked.page]?.[asked.decision]).map((asked) => JSON.stringify({ ...asked, chosen: chosen[asked.page][asked.decision] }));
   if (verdicts.length) await fs.appendFile(path.join(work.root, "judgement", "verdicts.jsonl"), `${verdicts.join("\n")}\n`);
   return complete({ artifacts: owners, message: `Recorded on ${Object.keys(chosen).join(", ")}. Run judge again: a choice can open another inside it. When none is open, build.` });
@@ -84,9 +90,9 @@ export async function judgeWorkspace(work, out) {
   // A recorded choice the page no longer honours - the flow it names is gone, or its candidate cannot be drawn any more -
   // is said, not kept silently: the page is drawn the engine's way meanwhile, and the choice is the author's to remove.
   const stale = pagesOf(source).flatMap((page) => Object.entries(page.choices ?? {}).filter(([id, label]) =>
-    !compiled.authored.deck.slides.some((slide) => pageOf(slide) === String(page.id) && (slide.decisions || []).some((decision) => decision.id === id && decision.held && decision.chosen === label)))
+    !compiled.authored.deck.slides.some((slide) => pageOf(slide) === String(page.id) && (slide.decisions || []).some((decision) => decision.id === id && decision.held && decision.chosen === String(label).split(CHOICE_FRAME)[0])))
     .map(([decision, label]) => ({ page: String(page.id), decision, label })));
-  const staleNote = stale.length ? { stale, staleMessage: `${stale.length} recorded choice${stale.length === 1 ? " is" : "s are"} no longer honoured (${stale.map((entry) => `${entry.page}: ${entry.decision}`).join("; ")}): the page changed under ${stale.length === 1 ? "it" : "them"}. Remove ${stale.length === 1 ? "it" : "them"} from the page's \`choices\` and judge again.` } : {};
+  const staleNote = stale.length ? { stale, staleMessage: `${stale.length} recorded choice${stale.length === 1 ? " is" : "s are"} no longer honoured (${stale.map((entry) => `${entry.page}: ${entry.decision}`).join("; ")}): the page changed under ${stale.length === 1 ? "it" : "them"} (a choice holds only in the frame it was judged in). Remove ${stale.length === 1 ? "it" : "them"} from the page's \`choices\` and judge again.` } : {};
   const asked = [];
   for (const slide of compiled.authored.deck.slides) {
     const decision = openDecision(slide);
@@ -131,7 +137,7 @@ export async function judgeWorkspace(work, out) {
   }
   // What was asked, kept beside the workspace: a recorded choice is filed with the measures it was chosen over (verdicts.jsonl).
   await fs.mkdir(path.join(work.root, "judgement"), { recursive: true });
-  await writeJsonWhole(path.join(work.root, "judgement", "round.json"), requiredInputs.map(({ page, decision, candidates }) => ({ page, decision, density: pageIn(source, page)?.density ?? source.deck?.density ?? "executive", candidates: candidates.map(({ label, score, measures }) => ({ label, score, measures })) })));
+  await writeJsonWhole(path.join(work.root, "judgement", "round.json"), requiredInputs.map(({ page, decision, candidates }) => ({ page, decision, frame: open.find((entry) => entry.page === page)?.decision.frame, density: pageIn(source, page)?.density ?? source.deck?.density ?? "executive", candidates: candidates.map(({ label, score, measures }) => ({ label, score, measures })) })));
   return needed(requiredInputs, { stage: "judge", ...staleNote, rubric: RUBRIC, artifacts: requiredInputs.map((input) => input.sheet).filter(Boolean),
     ...(render.skipped ? { message: `${render.skipped} The candidates are listed with their measures only.` } : {}),
     record: `Write { "<page id>": { "<decision id>": "<candidate label>" } } for every page judged to a file, then: judge WORK --choices FILE. Then run judge again until it reports nothing open.` });

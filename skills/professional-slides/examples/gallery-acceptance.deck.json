@@ -328,11 +328,11 @@
           "items": [
             {
               "title": "Drive self-serve mix",
-              "text": "Increase adoption and channel mix across the base."
+              "text": "Grow adoption and channel mix."
             },
             {
               "title": "Scale product",
-              "text": "Expand value and use cases in the top accounts."
+              "text": "Expand use cases in top accounts."
             },
             {
               "title": "Optimise unit cost",
@@ -674,11 +674,11 @@
       "points": [
         {
           "lead": "Hard elements",
-          "text": "Strategy, structure and systems (blue) are set by leadership"
+          "text": "Leaders set strategy, structure and systems"
         },
         {
           "lead": "Soft elements",
-          "text": "Style, staff and skills move only when the hard ones do"
+          "text": "Style, staff and skills follow the hard ones"
         },
         {
           "lead": "The audit",
@@ -1879,7 +1879,7 @@
       },
       "points": [
         "Sector medians span 17 points",
-        "Within-sector spread is twice the between-sector spread",
+        "Spread within sectors is twice that between",
         "Company choices, not sector, decide returns"
       ],
       "highlight": "17 points"

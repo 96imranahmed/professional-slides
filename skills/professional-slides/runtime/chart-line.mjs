@@ -251,6 +251,9 @@ function lineOptions(chart) {
     labelWidth, labelHeightAt, intervals, rank, breaks };
 }
 
+/** How far a line's first period stands in from a drawn value axis: clear of its rule by a marker and a little air. */
+const AXIS_EDGE_INSET = 16;
+
 /** The plot inside the frame, the period labels' slot and height at its width, and the two scales. */
 function linePlot(chart) {
   const { frame, props, categories, endLabels, showLegend, seriesGrowth, spacing, showDataLabels, showValueAxis, bounds, labelWidth,
@@ -277,7 +280,11 @@ function linePlot(chart) {
   const labelSlot = labelSlotAt(plot.width);
   const labelHeight = labelHeightAt(labelSlot);
   const yScale = (value) => (rank ? plot.y + (value - bounds.min) / bounds.span * plot.height : plot.y + plot.height - (value - bounds.min) / bounds.span * plot.height);
-  const xScale = (index) => plot.x + (categories.length === 1 ? plot.width / 2 : spacing ? plot.width * spacing[index] : plot.width * index / (categories.length - 1));
+  // A line read off a drawn value axis starts a step in from it: set on the axis, the first period's markers sat on its
+  // rule, half hidden (the BA benchmark's 2019 dots on its leverage chart). An area fills from the axis and keeps it.
+  const edge = chart.showValueAxis && !chart.area && categories.length > 1 ? AXIS_EDGE_INSET : 0;
+  const span = plot.width - edge;
+  const xScale = (index) => plot.x + (categories.length === 1 ? plot.width / 2 : edge + (spacing ? span * spacing[index] : span * index / (categories.length - 1)));
   return { plot, labelSlot, labelHeight, yScale, xScale };
 }
 

@@ -197,3 +197,56 @@ class ParallelLeadsGateTests(unittest.TestCase):
         quiet = []
         gate_parallel_leads(2, even, quiet)
         self.assertEqual(quiet, [])
+
+
+class ShortChartRepairTests(unittest.TestCase):
+    def test_a_chart_squeezed_by_points_below_is_told_to_set_them_beside(self):
+        result = run_node(r"""
+import { authorDeck } from './skills/professional-slides/runtime/author-deck.mjs';
+const long = 'Each group earns a margin set by its network, its costs and its fleet, and the gap between them has held for a decade through every shock the market has met. ';
+const points = [1, 2, 3, 4].map((n) => ({ lead: 'Reading ' + n, text: long + long }));
+const exhibit = { heading: 'Margin against growth', xLabel: 'Revenue growth, %', yLabel: 'Operating margin, %',
+  points: [{ name: 'North', x: 11.4, y: 15.8, size: 16.9 }, { name: 'South', x: 3.5, y: 15.1, size: 34.5 }, { name: 'East', x: 5.4, y: 4.9, size: 13.4 }, { name: 'West', x: 8.6, y: 7, size: 5.6 }],
+  sizeLegend: { label: 'Bubble area: share of profit, %' } };
+const page = { id: 'b', type: 'relationship', form: 'bubble', title: 'North matches South on margin while growing three times as fast', commentary: 'below', exhibit, points };
+const out = await authorDeck({ deck: { id: 'd', schema: 'professional-slides.deck/v3', assets: { fetch: 'none', reason: 't' } }, pages: [page] }, { baseDir: './skills/professional-slides/examples' });
+console.log(JSON.stringify(out.blocking.filter((f) => f.code === 'PAGE_DOES_NOT_COMPOSE').map((f) => f.repair)));
+""")
+        self.assertTrue(result, "the squeezed page is refused")
+        self.assertIn('set them beside it (`commentary: "beside"`)', result[0])
+
+
+class EvenRowGateTests(unittest.TestCase):
+    @staticmethod
+    def node(role, x, lines, width=376):
+        return {"type": "text", "role": role, "frame": {"x": x, "y": 560, "width": width, "height": 20 * len(lines)},
+                "style": {"fontSize": {"value": 12}}, "text": " ".join(lines), "data": {"textLayout": {"text": "\n".join(lines), "lines": lines, "lineHeight": 20}}}
+
+    def gates(self, nodes):
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'skills/professional-slides/runtime/gates'))
+        from scene_gates import gate_parallel_bodies, gate_stray_word
+        found = []
+        gate_parallel_bodies(1, {"nodes": nodes}, found)
+        gate_stray_word(1, {"nodes": nodes}, found)
+        return found
+
+    def test_prose_may_end_a_line_apart_but_not_two(self):
+        line = "x" * 48
+        self.assertEqual(self.gates([self.node("paragraph", 60, [line] * 3), self.node("paragraph", 452, [line] * 3), self.node("paragraph", 844, [line] * 2)]), [])
+        found = self.gates([self.node("paragraph", 60, [line] * 4), self.node("paragraph", 452, [line] * 2), self.node("paragraph", 844, [line] * 3)])
+        self.assertEqual([f["code"] for f in found], ["PARALLEL_BODIES_UNEVEN"])
+        self.assertIn("set each to 3", found[0]["repair"])
+
+    def test_cards_end_on_the_same_line(self):
+        line = "x" * 40
+        found = self.gates([self.node("card-text", 60, [line] * 2), self.node("card-text", 452, [line] * 2), self.node("card-text", 844, [line])])
+        self.assertEqual([f["code"] for f in found], ["PARALLEL_BODIES_UNEVEN"])
+        self.assertIn("lengthen", found[0]["repair"])
+
+    def test_a_lead_that_strands_one_word_is_refused_but_a_short_label_is_not(self):
+        found = self.gates([self.node("section-heading", 60, ["Close the service gap and defend four", "flanks"])])
+        self.assertEqual([f["code"] for f in found], ["STRAY_WORD"])
+        self.assertIn('"flanks" alone', found[0]["repair"])
+        self.assertEqual(self.gates([self.node("node-label", 60, ["Chief operating", "officer"])]), [])

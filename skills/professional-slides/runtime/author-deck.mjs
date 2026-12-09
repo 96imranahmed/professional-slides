@@ -95,6 +95,22 @@ export async function composeForAuthoring(spec, baseDir, { slideCache = null } =
  * from the measures it plots and the ones its tokens print (`printed`), where
  * they carry one.
  */
+/**
+ * A chart that runs out of height on a page whose points are set under it: the repair names the page's own setting, not
+ * "enlarge the exhibit", which the author cannot do directly. A scatter or a bubble chart searches for clear places for
+ * its labels and keeps the taller frame the side column leaves it (compose-layouts.mjs); the BA benchmark's bubble page
+ * asked for its points below, and once a tracker took a line the plot was a pixel short.
+ */
+const SHORT_OF_HEIGHT = /insufficient plot height|leaves no plot|enlarge the exhibit/i;
+function shorterRepair(message, doc) {
+  if (!SHORT_OF_HEIGHT.test(String(message))) return message;
+  const id = idOfMessage(message);
+  const page = [...(doc?.pages ?? []), ...(doc?.appendix ?? [])].find((p) => p && String(p.id) === String(id));
+  if (!page || !(page.commentary === "below" || page.layout === "exhibit-top")) return message;
+  const asked = page.commentary === "below" ? '`commentary: "below"`' : '`layout: "exhibit-top"`';
+  return `${message}. ${id} sets its points under the chart (${asked}), which takes the height the chart needs: set them beside it (\`commentary: "beside"\`), or cut the points to two short ones`;
+}
+
 export function withoutDependencies(pageIn, registry = new Map(), printed = []) {
   if (!pageIn || typeof pageIn !== "object" || !pageIn.type) return { page: pageIn, dependencies: null };
   const page = structuredClone(pageIn);
@@ -295,7 +311,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
     add([{ code: "PAGE_ADJUSTED", id: String(slide.id), severity: "advisory", repair: `${slide.id}: ${String(note).replace(/^PAGE_ADJUSTED:\s*/, "")}` }]);
   // A chart refused for what it shows says so by its own code (chart-sense.mjs, chart-line.mjs): the page composes, its chart compares nothing.
   const composeCode = (message) => String(message).match(/(?:^|: )(NO_COMPARISON|SERIES_FLAT|ONE_COMPARISON|AREA_BASELINE|RANK_FILLED): /)?.[1] ?? "PAGE_DOES_NOT_COMPOSE";
-  const composing = (composed.pageErrors ?? (composed.error ? [composed.error] : [])).map((message) => ({ code: composeCode(message), id: idOfMessage(message), severity: "blocker", repair: message }));
+  const composing = (composed.pageErrors ?? (composed.error ? [composed.error] : [])).map((message) => ({ code: composeCode(message), id: idOfMessage(message), severity: "blocker", repair: shorterRepair(message, doc) }));
   add(composing);
   // A page the composer drew as two slides or more: a table past the rows a page holds is continued, its title marked.
   const splitInto = new Map();

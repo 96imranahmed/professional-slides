@@ -87,7 +87,8 @@ console.log(JSON.stringify({ spaced: step(spaced.xs), even: step(even.xs), area:
         self.assertAlmostEqual(steps[0] / steps[7], 2, delta=0.1)
         self.assertAlmostEqual(steps[1] / steps[7], 3, delta=0.1)
         self.assertEqual(len(set(result["even"])), 1)  # an even series keeps equal slots
-        self.assertEqual(result["area"], steps)
+        # An area keeps the same spacing in proportion; a line also stands a step in from a drawn value axis (chart-line.mjs).
+        self.assertEqual([round(a / result["area"][-1], 1) for a in result["area"]], [round(b / steps[-1], 1) for b in steps])
         self.assertGreaterEqual(result["labels"], 4)
         self.assertFalse(result["overlap"])
         # PowerPoint's category axis would respace them, so those stay drawn.

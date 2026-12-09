@@ -156,7 +156,8 @@ console.log(JSON.stringify({ first, root: root.pages, part: part.pages[0].choice
         self.assertEqual(first['pages'], ['three'])
         self.assertEqual(first['recorded'], 'complete')
         # The choice is on the page in its part; the pages file keeps its include and gains no copy of the page.
-        self.assertEqual(result['part'], first['chosen']['three'])
+        # Recorded with the frame it was judged in (core.mjs CHOICE_FRAME).
+        self.assertEqual({k: v.split(' @ ')[0] for k, v in result['part'].items()}, first['chosen']['three'])
         self.assertEqual(result['root'], [{'include': 'pages/part.json'}])
 
     def test_an_appendix_page_is_judged_and_its_choice_recorded_on_it(self):
@@ -175,8 +176,8 @@ console.log(JSON.stringify({ first, four: root.appendix.find((p) => p.id === 'fo
         self.assertIn('four', first['pages'])
         self.assertIn('five', first['pages'])
         self.assertEqual(first['recorded'], 'complete')
-        self.assertEqual(result['four'], first['chosen']['four'])
-        self.assertEqual(result['five'], first['chosen']['five'])
+        self.assertEqual({k: v.split(' @ ')[0] for k, v in result['four'].items()}, first['chosen']['four'])
+        self.assertEqual({k: v.split(' @ ')[0] for k, v in result['five'].items()}, first['chosen']['five'])
         self.assertEqual(result['include'], {'include': 'appendix/part.json'})
 
 
