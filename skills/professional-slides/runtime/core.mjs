@@ -3,7 +3,7 @@ import { resolvePalette, heatScaleTokens, groundTokens, GROUNDS } from "./palett
 import { contrastRatio, relativeLuminance } from "./color.mjs";
 import { activeDesignTokens, withDesignTokens } from "./design-context.mjs";
 import { resolveTypography } from "./typography.mjs";
-import { lineBox, accentRuns } from "./text-layout.mjs";
+import { lineBox, accentRuns, RUN_FLAGS } from "./text-layout.mjs";
 import { timePositions } from "./time-axis.mjs";
 import { citationRoomOf } from "./derive-content.mjs";
 import { readFileSync } from "node:fs";
@@ -439,7 +439,7 @@ export function primitive({ type, id, role, frame, style = {}, text = null, data
 
 export function textPrimitive({ id, role = "text", frame, text, runs, style = {}, data = {}, tokens = [] }) {
   const value = String(text ?? "");
-  if (runs !== undefined && (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || (run.accent !== undefined && typeof run.accent !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', 'accent'].includes(key))) || runs.map(run => run.text).join('') !== value)) throw new Error('Measured text runs must reconstruct the exact text and may vary only bold and accent');
+  if (runs !== undefined && (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || RUN_FLAGS.some(flag => run[flag] !== undefined && typeof run[flag] !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', ...RUN_FLAGS].includes(key))) || runs.map(run => run.text).join('') !== value)) throw new Error('Measured text runs must reconstruct the exact text and may vary only bold, accent and muted');
   const node = primitive({ type: "text", id, role, frame, text: value, style, data, tokens });
   return runs === undefined ? node : { ...node, runs: runs.map(run => ({ ...run })) };
 }
@@ -1109,13 +1109,16 @@ function solve(root, frame, registry, { inRow = false, layout = null, arranged =
         const slack = (policy === "distribute" || pinned) && m.held?.size && !lengths.some((_, index) => fraction(m.specs[index]) > 0 && !m.held.has(index)) ? leftover : 0;
         // `spread`: the gaps open evenly as far as the page's loosest (`space.loose`), so points that divide the height
         // neatly run its length; what is left past that falls to the foot, so the group starts level with what stands
-        // beside it (a column of points tops out with the chart it reads, not halfway down it).
+        // beside it. `spread-center` opens the gaps the same way and splits what is left above and below, which is how a
+        // column of points beside an exhibit is set by default (compose-arrangements.mjs besideAlign): a short column
+        // hung from the top of a full-height chart left the eye an empty lower half.
         const free = Math.max(0, leftover - slack), between = lengths.length - 1;
         const extraGap = between < 1 ? 0 : policy === "distribute" ? free / between : policy === "spread" || policy === "spread-center" ? Math.min(free / between, Math.max(0, tokenValue(token("space.loose")) - m.gap)) : 0;
         // A near miss reads as a mistake: an exhibit that stops at its ceiling less than a major gap short of the top
-        // starts at the top, as a section's group does (`placeSection`). Blocks centred in a small cell are aligned, not missed.
+        // starts at the top (`centredLead`). Blocks centred in a small cell are aligned, not missed. A section beside an
+        // exhibit is judged by its leftover instead (`placeSection`).
         const middle = policy === "center" ? free / 2 : policy === "spread-center" ? Math.max(0, free - extraGap * between) / 2 : 0;
-        const lead = policy === "end" ? leftover : m.held?.size && middle <= tokenValue(token("space.major")) ? 0 : middle;
+        const lead = policy === "end" ? leftover : m.held?.size ? centredLead(middle) : middle;
         const box = layout && layoutBox(layout, parent, { kind, id: item.id, frame: placedAt, area, padding,
           tracks: lengths.map(px), template: m.specs.map(trackTemplate), gap: px(m.gap + extraGap), baseGap: px(m.gap),
           content: lead && policy !== "end" ? "center" : policy === "end" ? "end" : "start", ...(policy === "distribute" ? { spread: true } : {}) });
@@ -1740,6 +1743,17 @@ function renderSlideChrome({ slideSpec, slideIndex, slideId, registry, pageTempl
   return rendered;
 }
 
+/**
+ * How far a centred group drops from the top of its frame. A drop no deeper
+ * than a major gap reads as a near miss of the top line, not as a placement,
+ * so it is taken back to the top; past that the group sits in the middle.
+ * The flow solver judges a held block by it; `placeSection` judges a section
+ * beside an exhibit by its leftover, and says why.
+ */
+function centredLead(offset) {
+  return offset <= tokenValue(token("space.major")) ? 0 : offset;
+}
+
 /** A section placement: the section drawn with its shared header band, and its children's placements added to the slide's. */
 function placeSection({ slideId, registry, slideTokens, nodes, componentInstances, placements, headerBandHeight, instanceBoxes, decisions }, { node, frame: given, ancestors, inRowPlacement, box }) {
   // A heading belongs to what it heads. Where the section's blocks open to the page's loosest gap and still leave height
@@ -1749,6 +1763,10 @@ function placeSection({ slideId, registry, slideTokens, nodes, componentInstance
   if (standsAsGroup(node, registry)) {
     const tall = groupHeight(node, registry, frame.width, frame.height);
     // A group centred on what stands beside it (`spread-center`) takes the middle of its frame, heading and ground with it.
+    // The leftover, not the drop, is what is judged here: a section beside an exhibit is read against the exhibit's
+    // whole height, and with more than a major gap to spare it sits in the middle even where half of that is less
+    // than one - snapped to the top, a column of points beside a map starts above the map's land and leaves its foot
+    // short. A held block in a flow cell is another matter (`centredLead`): there a shallow drop is a near miss.
     const centred = node.composition.leftover === "spread-center";
     if (frame.height - tall > tokenValue(token("space.major"))) { frame = { ...frame, y: frame.y + (centred ? (frame.height - tall) / 2 : 0), height: tall }; if (box) Object.assign(box, { frame: pxFrame(frame) }); }
   }

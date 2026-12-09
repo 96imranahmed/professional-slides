@@ -266,7 +266,7 @@ const POINT_STYLES = {
   "icon-framed": { marker: "icon-ring" },
   // A bold lead and its paragraph, nothing in the gutter.
   prose: { marker: "none" },
-  // A hairline between items instead of a mark beside them.
+  // A hairline over each item, the first too, instead of a mark beside it.
   ruled: { marker: "rule" },
   // A / B / C: options, not steps.
   lettered: { marker: "letter" },
@@ -278,7 +278,7 @@ const POINT_STYLES = {
   // A bullet whose bold lead runs into its sentence after a colon - "Engines: the XWB-97 is shared ..." - the
   // fourth way a strong deck sets a point, beside a lead above its sentence, a highlighted sentence and a lead over bullets.
   inline: { marker: "dot", inlineLead: true, leadStop: ":", leadAccent: false },
-  // Each point in a tinted panel under its exhibit, its lead the panel's heading; in a column, a hairline between items.
+  // Each point in a tinted panel under its exhibit, its lead the panel's heading; in a column, a hairline over each item.
   boxed: { marker: "rule" },
   // Under an exhibit, a row-header table: each lead a side head down the left, its sentence beside it, a hairline
   // between the rows - the commonest way well-made decks set led findings. In a column too narrow for a side head, the
@@ -296,7 +296,7 @@ export const POINT_STYLE_NAMES = Object.freeze(Object.keys(POINT_STYLES));
  */
 // The ways a page's points are set when the author does not say, varied page by page: a deck that set every page's
 // points the one way read as one template from cover to close. Led findings under an exhibit take a lead over its
-// sentence or a tinted panel a point; in a column, a lead over its paragraph, a hairline between points, or the house
+// sentence or a tinted panel a point; in a column, a lead over its paragraph, a hairline over each point, or the house
 // bullet. Plain points take the house bullet or hairlines. Numbered discs are not in the rotation: a numeral says the
 // points run in order or key to marks on the exhibit (`mark`), and on findings that do neither it is decoration the
 // reader tries to decode. Points that carry a `number` or a `state`, or that the author numbers, keep them.

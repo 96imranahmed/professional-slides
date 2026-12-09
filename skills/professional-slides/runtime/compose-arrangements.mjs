@@ -485,7 +485,7 @@ export function labelledRows(items, { id, slide, baseDir, fill }) {
     const text = { id: `${id}-text-${at}`, layout: "flow.column", leftover: "center", size: { width: { fr: 1 }, height: "fill" },
       items: [pointsItem(block.points, `${id}-points-${at}`, "open", fill, null)] };
     const side = block.metric
-      ? { id: `${id}-metric-${at}`, component: "metric", props: { value: String(block.metric.value), label: block.metric.label, ...(block.metric.delta ? { delta: block.metric.delta } : {}), ...(block.metric.better ? { better: block.metric.better } : {}) },
+      ? { id: `${id}-metric-${at}`, component: "metric", props: { value: String(block.metric.value), label: block.metric.label },
           size: { width: BLOCK_SIDE_WIDTH, height: "fill" } }
       : block.exhibit ? { ...exhibitItem(block.exhibit, `${id}-exhibit-${at}`, baseDir), size: { width: BLOCK_SIDE_WIDTH, height: "fill" } } : null;
     return { id: `${id}-block-${at}`, layout: "flow.row", size: SIZE, items: [label, text, side].filter(Boolean) };

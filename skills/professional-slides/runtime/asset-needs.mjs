@@ -23,8 +23,7 @@
 // the build result, the reviewer's packet and the delivery report all say
 // which files were not available and why. Photographs are covered the same
 // way: with none supplied in assets/pictures/ the deck is expected to carry
-// no picture page (gates/craft_gates.mjs advises CRAFT_NO_PICTURES instead of
-// holding it), and the build result and the reviewers are told so - `noPictures`
+// no picture page, and the build result and the reviewers are told so - `noPictures`
 // stays what it was, the sentence of a deck whose subject has nothing to look
 // at. A photograph a page still plans as `{ alt }` is an empty frame, and
 // delivery refuses it (BAR_UNSOURCED_PICTURES) whatever the deck declares. Nothing verifies the reason: the
@@ -32,7 +31,7 @@
 // had a network. So it is a statement the reviewer is shown, not a waiver of
 // the reviewer's judgement: a page that fails without its marks is still a
 // finding, and a player still has to be named in a page's content (not in a
-// source line or a note) to count as introduced (gates/craft_gates.mjs).
+// source line or a note) to count as introduced.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { readJson } from "./cli.mjs";

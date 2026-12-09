@@ -79,7 +79,7 @@ const chart=REGISTRY.get('chart.bar'),frame={x:60,y:60,width:1100,height:600};
 const props={categories:['Group A','Group B'],series:[{name:'Net change',values:[163,-63]}],unit:'Thousand workers'};
 for(const heading of [undefined,'','  ']) assert.throws(()=>chart.render({id:'units',frame,props:{...props,heading}}),/unit requires a nonempty chart heading/);
 const rendered=chart.render({id:'visible',frame,props:{...props,heading:'Net demand minus supply, 2030'}}).nodes;
-assert.equal(rendered.filter(n=>n.role==='chart-unit'&&n.text.trim()==='Thousand workers').length,1);
+assert.equal(rendered.filter(n=>(n.role==='chart-unit'&&n.text.trim()==='Thousand workers')||(n.runs||[]).some(r=>r.muted&&r.text.trim()==='Thousand workers')).length,1);
 assert.doesNotThrow(()=>chart.render({id:'parent-title',frame,props:{categories:props.categories,series:props.series}}));
 console.log(JSON.stringify({accepted:true}));
 """)
@@ -197,7 +197,8 @@ assert.equal(title.find(n=>n.role==='chart-unit').style.fontSize.tokenId,'type.c
 assert.equal(title.find(n=>n.role==='chart-unit').style.color.tokenId,'color.chartUnit');
 assert.equal(title.find(n=>n.role==='chart-unit').data.chartUnitPlacement,'stacked');
 const ruledTitle=REGISTRY.get('chart-title').render({id:'title',frame:{x:60,y:60,width:800,height:90},props:{heading:'Performance',unit:'USD millions, 2026'}}).nodes;
-assert.equal(ruledTitle.find(n=>n.role==='chart-unit').data.chartUnitPlacement,'inline');
+assert.equal(ruledTitle.find(n=>n.role==='section-heading').data.chartUnitPlacement,'inline');
+assert.deepEqual(ruledTitle.find(n=>n.role==='section-heading').runs.filter(r=>r.muted).map(r=>r.text.trim()),['USD millions, 2026']);
 assert.equal(ruledTitle.filter(n=>n.role==='section-heading-rule').length,1);
 const cover=REGISTRY.get('cover').render({id:'cover',frame:{x:0,y:0,width:1280,height:720},props:{title:'Strategy',subtitle:'Priorities for the planning cycle'}}).nodes;
 assert.equal(cover.find(n=>n.role==='cover-subtitle').style.fontSize.tokenId,'type.heading');

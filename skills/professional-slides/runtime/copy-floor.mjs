@@ -22,10 +22,14 @@ export const COPY_FLOOR = Object.freeze({ "pre-read": 80, executive: 50 });
  * A chart page that carries its point on the chart (`commentary: "on-exhibit"`) - the title says the finding and two
  * notes or more on the marks say why - is held to what its notes say, not to a column's length: three callouts hold
  * about thirty words, and a floor of eighty made a page carried by its exhibit impossible in a pre-read, though
- * well-made decks read alone set about a third of their exhibit pages that way. A deck may carry up to this share of
- * its evidence pages so; past it, each further page is held to the floor.
+ * well-made decks set about a third of their exhibit pages that way (34% on the census's reference, exhibitAloneShare in
+ * gates/deck-targets.json). A deck may carry up to this share of its evidence pages so - 35%, a point over that
+ * reference, rounded down to whole pages - and past it each further page is held to the floor. The messages print the
+ * share from this number, so the words and the bar cannot part.
  */
 export const ON_EXHIBIT_NOTES = 2, ON_EXHIBIT_WORDS = 12, ON_EXHIBIT_SHARE = 0.35;
+/** The share as the messages say it: "35%". */
+export const ON_EXHIBIT_PERCENT = `${Math.round(ON_EXHIBIT_SHARE * 100)}%`;
 /**
  * The floor is how much a page read alone usually needs to say what its evidence means, not a quota: a page refused at
  * 79 words was padded to 80 with "along the way". A pre-read page is refused only well short of it - under this share
@@ -110,24 +114,55 @@ function carriedOnChart(page) {
   return notes.length >= ON_EXHIBIT_NOTES && notes.reduce((sum, text) => sum + words(text), 0) >= ON_EXHIBIT_WORDS;
 }
 
+// A page held to the floor: an evidence page of the body, not navigation and not one whose words are its structure.
+const heldToFloor = (page) => Boolean(page && page.kind === undefined && page.type && !EXEMPT_TYPES.has(page.type));
+// How a granted page is known again: the compile reads each page after its references are bound, a new object, so the
+// page is matched by its id (or, written without one, its title), not by identity.
+const pageKey = (page) => (page?.id !== undefined && page?.id !== null ? `id:${page.id}` : `title:${page?.title ?? ""}`);
+// A page of figures that says nothing of them is refused for that (INSIGHT_MISSING) before its length is read.
+const figuresUnsaid = (page) => page.type === NUMBERS && !((page.points || []).length
+  || [page.bar, page.rail, typeof page.takeaway === "string" ? page.takeaway : null].some((t) => typeof t === "string" && t.trim()));
+
 /**
- * The pages a deck may carry on their charts: a share of its evidence pages (those held to the floor), counted as they
- * are compiled - `take()` grants one while the share lasts. Null where no floor applies.
+ * The pages a deck may carry on their charts, decided once from the pages as written: in page order, each body page
+ * held to the floor that falls short of it and is carried on its chart's notes is granted a place while the share
+ * lasts. `{ limit, pages }` (a set of page keys), or null where no floor applies.
+ *
+ * A pure function of the pages, so the compile and the advisory pass read the same grant. They each used to count
+ * their own: the compile took a place as it reached each page, skipping pages that failed to compile, and the advisory
+ * pass took one for every page written - so a page refused for another reason held a place only in the second pass,
+ * and the later page the compile had granted it to was then advised COPY_THIN for a place it had been given.
  */
-export function carriedAllowance(doc) {
-  const density = doc?.deck?.density;
-  if (!COPY_FLOOR[density]) return null;
-  const held = (doc.pages || []).filter((page) => page && page.kind === undefined && page.type && !EXEMPT_TYPES.has(page.type)).length;
-  let left = Math.floor(held * ON_EXHIBIT_SHARE);
-  return { limit: left, take: () => (left > 0 ? (left -= 1, true) : false) };
+export function carriedPages(doc) {
+  const floor = COPY_FLOOR[doc?.deck?.density];
+  if (!floor) return null;
+  const held = (doc.pages || []).filter(heldToFloor);
+  const limit = Math.floor(held.length * ON_EXHIBIT_SHARE);
+  const pages = new Set();
+  for (const page of held) {
+    if (pages.size >= limit) break;
+    if (!figuresUnsaid(page) && carriedOnChart(page) && pageCommentary(page).words < floor) pages.add(pageKey(page));
+  }
+  return { limit, pages };
 }
 
-/** What an executive deck is advised of what its pages say: advisory findings, one a page held short. */
-export function copyAdvisories(doc) {
+/**
+ * The grant as the compile reads it: `take(page)` says whether that page is one of the deck's granted pages. Asking
+ * changes nothing, so the answer is the same however often, and in whatever order, a page is asked about.
+ */
+export function carriedAllowance(doc) {
+  const granted = carriedPages(doc);
+  return granted && { limit: granted.limit, pages: granted.pages, take: (page) => granted.pages.has(pageKey(page)) };
+}
+
+/**
+ * What an executive deck is advised of what its pages say: advisory findings, one a page held short. `carried` is the
+ * grant the compile read (carriedAllowance), so a page granted its place there is not advised for it here.
+ */
+export function copyAdvisories(doc, { carried = carriedAllowance(doc) } = {}) {
   const density = doc?.deck?.density;
   if (density !== "executive" && density !== "pre-read") return [];
   const pages = [...(doc.pages || []).map((page) => [page, false]), ...(doc.appendix || []).map((page) => [page, true])];
-  const carried = carriedAllowance(doc);
   return pages.flatMap(([page, appendix]) => { const found = copyFinding(page, density, { appendix, carried });
     // A pre-read is advised only what it is not refused (copyProblem): a page a little under the floor.
     if (!found || (density === "pre-read" && (found.code !== "COPY_THIN" || found.words < COPY_FLOOR[density] * COPY_REFUSAL_SHARE))) return [];
@@ -143,14 +178,13 @@ function copyFinding(page, density, { appendix = false, carried = null } = {}) {
   // A page with a `kind` - a section divider, a contents page - is the runtime's navigation, not a page of argument.
   if (!floor || appendix || !page || page.kind !== undefined || EXEMPT_TYPES.has(page.type)) return null;
   const id = page.id ?? "page";
-  if (page.type === NUMBERS) {
-    const says = (page.points || []).length || [page.bar, page.rail, typeof page.takeaway === "string" ? page.takeaway : null].some((t) => typeof t === "string" && t.trim());
-    if (!says) return { code: "INSIGHT_MISSING", message: `${id}: a page of figures in a deck read as a ${density} says nothing of what they mean. The figures are the evidence; the page still owes the reader the finding - what they add up to, what changed, what follows for the decision. Write it as points under the figures (\`points\` with \`commentary: "below"\`), a \`takeaway\`, or a filled \`bar\` (INSIGHT_MISSING)` };
+  if (figuresUnsaid(page)) {
+    return { code: "INSIGHT_MISSING", message: `${id}: a page of figures in a deck read as a ${density} says nothing of what they mean. The figures are the evidence; the page still owes the reader the finding - what they add up to, what changed, what follows for the decision. Write it as points under the figures (\`points\` with \`commentary: "below"\`), a \`takeaway\`, or a filled \`bar\` (INSIGHT_MISSING)` };
   }
   const { words: count, thin } = pageCommentary(page);
   if (count >= floor) return null;
-  if (carriedOnChart(page) && carried?.take()) return null;
-  const share = carriedOnChart(page) && carried ? ` The deck already carries ${carried.limit} page${carried.limit === 1 ? "" : "s"} on their charts' notes, the most a deck read alone takes (about a third of its evidence pages).` : "";
+  if (carriedOnChart(page) && carried?.take(page)) return null;
+  const share = carriedOnChart(page) && carried ? ` The deck already carries ${carried.limit} page${carried.limit === 1 ? "" : "s"} on their charts' notes, the most a deck read alone takes (${ON_EXHIBIT_PERCENT} of its evidence pages, rounded down).` : "";
   const short = thin.length ? ` ${thin.length} of its points run under ${POINT_WORDS_MIN} words and read as captions (${thin.slice(0, 2).map((t) => `"${t.length > 60 ? `${t.slice(0, 57)}...` : t}"`).join(", ")}): develop each into a claim with its evidence and what follows, 20 to 40 words.` : "";
-  return { code: "COPY_THIN", words: count, message: `${id}: says ${count} words of commentary, under the ${floor} a page of a ${density} deck carries - read without a presenter, the page has to say what its evidence means.${short} Add what the exhibit cannot show: the mechanism, the cause, the consequence for the reader's decision - as points beside or below it, a rail, a takeaway, or an implication column in a table. A callout on the chart counts, but one callout alone is a caption; a chart page set \`on-exhibit\` with two notes or more saying why may stand on them, on up to a third of the deck's evidence pages.${share} (COPY_THIN)` };
+  return { code: "COPY_THIN", words: count, message: `${id}: says ${count} words of commentary, under the ${floor} a page of a ${density} deck carries - read without a presenter, the page has to say what its evidence means.${short} Add what the exhibit cannot show: the mechanism, the cause, the consequence for the reader's decision - as points beside or below it, a rail, a takeaway, or an implication column in a table. A callout on the chart counts, but one callout alone is a caption; a chart page set \`on-exhibit\` with two notes or more saying why may stand on them, on up to ${ON_EXHIBIT_PERCENT} of the deck's evidence pages.${share} (COPY_THIN)` };
 }

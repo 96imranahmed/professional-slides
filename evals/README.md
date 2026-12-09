@@ -67,8 +67,8 @@ needs Playwright's Chromium and Pillow (`RUNTIME_NODE_MODULES`,
 The page gates read one page at a time, and a deck can pass every one of them
 and still read as one page turned over. `runtime/gates/deck_census.py` reads a
 composed deck as a whole and sets it against figures measured on well-made
-decks (`runtime/gates/deck-targets.json`, numbers only, restored from the
-weight contract the deck gates read before they were cut):
+decks (`runtime/gates/deck-targets.json`, numbers only, set under the deck
+rules' version 13 and kept unchanged since):
 
 - **What carries the pages:** the share of content pages carried by a chart, a
   table, measured tiles, a diagram, a photograph or words alone.
@@ -90,13 +90,19 @@ reference.
 python skills/professional-slides/runtime/gates/deck_census.py <work>/build/scene.json [--json]
 ```
 
+Content pages are the deck less its navigation (the cover, dividers, contents,
+agendas, trackers, the closing statement and takeaways), the build's own pages
+(picture credits, source limits) and the appendix. A share is a count of pages,
+so it is met to the nearest whole page.
+
 It reports and refuses nothing. `check` and `build` run it on the composed deck
 and return its `census` block, and each measure short of its bar is advised as
 `DECK_CENSUS_SHORT` with the pages it is about. The storyline reads the same
 targets before a page is written: its approval message counts what will carry
 each planned page, and `STORYLINE_EVIDENCE_THIN` and `STORYLINE_DIAGRAMS_MANY`
-advise a storyline under the evidence bar or over the diagram bar
-(`evals/tests/test_evidence_mix.py`). No bar applies to a deck of fewer than
+advise a storyline under the evidence bar or over the diagram bar, by the
+census's own whole-page rule and over the same page set
+(`evals/tests/test_evidence_mix.py`, `evals/tests/test_census_rules.py`). No bar applies to a deck of fewer than
 `minimumPages` content pages.
 
 `evals/tests/test_deck_census.py` holds it to the failure it exists to see: a

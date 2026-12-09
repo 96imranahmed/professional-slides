@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from gate_config import GENERATED_PAGE, PHOTO_MIN_AREA, SOURCE_ROLES, STRUCTURAL_COMPONENTS  # noqa: E402
+from gate_config import GENERATED_PAGE, PHOTO_MIN_AREA, SOURCE_ROLES, STRUCTURAL_COMPONENTS, is_cover  # noqa: E402
 
 _TARGETS = json.loads((HERE / "deck-targets.json").read_text(encoding="utf-8"))
 TARGETS = _TARGETS["measures"]
@@ -90,12 +90,22 @@ def names(slide):
     return [str(c.get("component") or "") for c in components(slide)]
 
 
+# An agenda page (`summary/agenda`) draws its rows, not the `agenda` component the runtime's contents page draws: it is
+# navigation all the same, and the storyline (public/storyline.mjs) leaves it out of the deck's content too.
+NAVIGATION_COMPONENTS = {"agenda-rows"}
+# The appendix is the workings behind the story - the model grid, the full table - and its slides are composed at this
+# density (compose-deck.mjs): reference, not the pages that argue, so not held to what carries a deck's argument.
+APPENDIX_DENSITY = "appendix"
+
+
 def is_structural(slide, index):
-    """Navigation, not content: the cover, dividers, contents, trackers, the closing statement, and the build's own pages."""
-    if GENERATED_PAGE.match(str(slide.get("id") or "")):
+    """Not content: the cover, dividers, contents, trackers and agendas, the closing statement (gate_config.is_cover),
+    the build's own pages (picture credits, source limits) and the appendix."""
+    if GENERATED_PAGE.match(str(slide.get("id") or "")) or slide.get("density") == APPENDIX_DENSITY:
         return True
-    present = {str(c.get("component") or "") for c in slide.get("componentInstances", [])}
-    return bool(present & STRUCTURAL_COMPONENTS) or (index == 0 and "slide-chrome" not in present)
+    if any(str(c.get("component") or "") in NAVIGATION_COMPONENTS for c in slide.get("componentInstances", [])):
+        return True
+    return is_cover(slide, index)
 
 
 def photos(slide):
@@ -212,10 +222,16 @@ def column_device(slide):
     return None
 
 
+# The frame a page's layout starts from (core.mjs CONTENT_FRAME: the canvas inside its 60px side margins, from under the
+# top chrome to over the footer). Every composed slide records its own `contentFrame`, its title band taken; this is read
+# only for a scene built without one, where the whole body is the fairest denominator.
+DEFAULT_CONTENT_FRAME = {"width": 1160, "height": 632}
+
+
 def boxed(slide):
     """The share of the content frame filled by boxes and tinted panels."""
     frame = slide.get("contentFrame") or {}
-    body = float(frame.get("width") or 1160) * float(frame.get("height") or 506)
+    body = float(frame.get("width") or DEFAULT_CONTENT_FRAME["width"]) * float(frame.get("height") or DEFAULT_CONTENT_FRAME["height"])
     area = 0.0
     for node in slide.get("nodes", []):
         if node.get("type") not in ("rect", "shape"):
@@ -310,7 +326,8 @@ def census(scene):
     # The pages an exhibit carries - with words beside or under it, or alone - against which the placement shares are read.
     exhibit_pages = sum(1 for a in architectures if a in ALONE or a.startswith(("evidence-with", "diagram-with")))
     top_chart = Counter(charts).most_common(1)[0] if charts else (None, 0)
-    column_run, column_value = longest_run([column_device(s) if column_device(s) in ("icon", "numbered") else None for s in content])
+    devices = [column_device(s) for s in content]
+    column_run, column_value = longest_run([d if d in ("icon", "numbered") else None for d in devices])
     image_run, _ = longest_run([True if flag else None for flag in image_pages])
     page_id = lambda s: str(s.get("sourceSlideId") or s.get("id"))
     # A phrase highlighted inside a sentence, or a block led by a bold lead (a node of its own, `*-lead`): either tells

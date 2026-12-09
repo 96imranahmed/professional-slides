@@ -9,6 +9,7 @@ import {
   tokenValue
 } from "./core.mjs";
 import { setText, drawText, TEXT_ROLE_TOKENS } from "./text-roles.mjs";
+import { quoteMarkInkBottom } from "./validate-overlap.mjs";
 
 const SURFACE = token("color.surface");
 const MUTED = token("color.surfaceMuted");
@@ -81,6 +82,14 @@ function settings(props = {}) {
 // colour - a verdict being what the status colours are kept for - the words in ink.
 const QUOTE_TONES = Object.freeze({ positive: token("color.positive"), negative: token("color.negative"), neutral: token("color.chartComparator") });
 
+/** A byline and its role line: the role as given, or the words after the byline's first comma where none is given. */
+export function splitByline(attribution, detail) {
+  if (detail || !attribution.includes(",")) return [attribution, detail];
+  const at = attribution.indexOf(",");
+  const name = attribution.slice(0, at).trim(), role = attribution.slice(at + 1).trim();
+  return name && role ? [name, role] : [attribution, detail];
+}
+
 function items(props = {}) {
   const raw = Array.isArray(props.quotes)
     ? props.quotes
@@ -93,8 +102,11 @@ function items(props = {}) {
       return (value ?? "").trim();
     };
     const quote = stringField(item.quote ?? item.text, "quotation");
-    const attribution = stringField(item.attribution, "attribution");
-    const detail = stringField(item.detail, "subtitle");
+    // A byline is who said it, and under it what they are: "Jane Doe, Chief Operating Officer, Northwind" written on one
+    // line runs the role into the name, bold, as long as both. Without a `detail` of its own the name is the line up to
+    // the first comma and the role the rest, set as the detail under it.
+    const [said, role] = splitByline(stringField(item.attribution, "attribution"), stringField(item.detail, "subtitle"));
+    const attribution = said, detail = role;
     if (!quote || !attribution) throw new Error(`Quote ${index + 1} requires exact quote text and attribution`);
     const avatarText = stringField(item.avatarText, "initials");
     if (Array.from(avatarText).length > 3) throw new Error("Quote initials must contain at most three characters");
@@ -122,8 +134,13 @@ const quoteSize = (count, placement, treatment) => (placement === "section" ? "t
 const markSizeOf = (count) => (count === 1 ? "type.quoteMarkHero" : count <= 2 ? "type.quoteMark" : "type.deckTitle");
 const markFrameOf = (count) => (count === 1 ? { width: 96, height: 116 } : count <= 2 ? { width: 66, height: 76 } : { width: 50, height: 58 });
 // An opening mark inks the top of its line and leaves the rest of it blank: measured from the line's foot, a quotation
-// under a hero mark started 70px below a mark 25px tall. The quotation starts a step under the mark's ink instead.
-const QUOTE_MARK_INK = 0.45;
+// under a hero mark started 70px below a mark 25px tall. The quotation starts a step under the mark's ink instead, read
+// from the mark as it is set (its size token, its line) by the rule the overlap check reads it by, so a quote-mark size
+// changed in a theme moves the quotation with the glyph rather than under or onto it.
+const markInkOf = (count) => {
+  const mark = setText("mark", "“", markFrameOf(count).width, { size: markSizeOf(count), face: "font.display" });
+  return Math.round(quoteMarkInkBottom(tokenValue(token(markSizeOf(count))), mark.lineHeight));
+};
 /**
  * The quotation's rhythm down its box: where it starts under the mark, and what the box keeps under it (the attribution
  * inside it, or the box's padding). quoteNeed measures a box by it and quoteItemNodes draws by it, so a box drawn at its
@@ -131,7 +148,7 @@ const QUOTE_MARK_INK = 0.45;
  */
 function quoteRhythm(count, treatment, attributionPlacement, avatar, avatarSize, attribution) {
   const inset = tokenValue(token("space.4")), step = tokenValue(token("space.2"));
-  const bodyTop = step + Math.round(markFrameOf(count).height * QUOTE_MARK_INK) + step;
+  const bodyTop = step + markInkOf(count) + step;
   const attributionBlock = Math.max(attributionHeight(count, attribution), avatar ? avatarSize : 0);
   const under = attributionPlacement === "inside" ? Math.max(attributionBlock + step + tokenValue(token(treatment === "speech-bubble" ? "space.1" : "space.3")), inset) : inset;
   return { bodyTop, under, attributionBlock };
@@ -297,8 +314,10 @@ function attributionNodes({ id, frame, item, count, treatment, attributionPlacem
   }
   const sets = attributionSets(item, count, columns.contentWidth);
   const column = { x: columns.contentX, width: columns.contentWidth };
-  nodes.push(drawText(stableId(id, "attribution"), "quote-attribution", { ...column, y }, sets.name, { color: INK, align, data }));
-  if (sets.detail) nodes.push(drawText(stableId(id, "detail"), "quote-detail", { ...column, y: y + sets.name.height }, sets.detail, { color: SECONDARY, align, data }));
+  // Beside a portrait the name and role stand on its middle, as a caption beside a face does, not along its top.
+  const top = y + Math.max(0, (avatarSize - sets.height) / 2);
+  nodes.push(drawText(stableId(id, "attribution"), "quote-attribution", { ...column, y: top }, sets.name, { color: INK, align, data }));
+  if (sets.detail) nodes.push(drawText(stableId(id, "detail"), "quote-detail", { ...column, y: top + sets.name.height }, sets.detail, { color: SECONDARY, align, data }));
   return nodes;
 }
 

@@ -844,7 +844,7 @@ const showsAssumed = (page, registry) => [...exhibitsIn(page), ...exhibitsIn(pag
  * words do not say it, and recorded (`bound.assumed`) for the notes the critic
  * and the reviewer read:
  *
- *   a metric         its sublabel says "Assumed"
+ *   a metric         its sublabel says "Assumed"; a row block's, its label
  *   an exhibit       over periods with the assumed run bracketed (the runtime's
  *                    bracket, or the author's `forecastFrom` or `periods`), it is
  *                    said already; otherwise - a peer set, a rule across the plot,
@@ -854,11 +854,15 @@ const showsAssumed = (page, registry) => [...exhibitsIn(page), ...exhibitsIn(pag
 function markAssumed(page, { exhibits, metrics, registry, bound }) {
   const assumedOf = (item) => [...new Set([...basisRefs(item), ...(bound.shown.get(item) ?? [])])].filter((ref) => registry.get(ref)?.assumed);
   const record = [];
+  // A row block's figure is two lines, the figure and what it counts, with no line under them (page-types.mjs
+  // checkBlocks): it says so in its label. A tile or a hero figure has a sublabel for it.
+  const rowFigures = new Set((Array.isArray(page.blocks) ? page.blocks : []).map((block) => block?.metric).filter(Boolean));
   for (const metric of metrics) {
     const refs = assumedOf(metric);
     if (!refs.length) continue;
     const said = saysAssumed(`${metric.label ?? ""} ${metric.sublabel ?? ""}`);
-    if (!said) metric.sublabel = typeof metric.sublabel === "string" && metric.sublabel.trim() ? `${metric.sublabel.trim()} (assumed)` : "Assumed";
+    if (!said && rowFigures.has(metric)) metric.label = `${String(metric.label ?? "").trim()} (assumed)`.trim();
+    else if (!said) metric.sublabel = typeof metric.sublabel === "string" && metric.sublabel.trim() ? `${metric.sublabel.trim()} (assumed)` : "Assumed";
     record.push(...refs.map((ref) => ({ ref, said: "a metric's label" })));
   }
   const noted = [];

@@ -45,7 +45,7 @@ import { carriedEntries, carriedFindings, carriedProblem, isCarried, revisionCha
 import { ICONS, ICON_NAMES, ICON_ALIASES } from "./icons.mjs";
 import { deckLimits, pageLimits } from "./limits.mjs";
 import { storylineHold, holdRefusal } from "./public/storyline.mjs";
-import { playerNames } from "./players.mjs";
+import { playerNames, tableRowLabels } from "./players.mjs";
 import { comparesTooLittle } from "./chart-sense.mjs";
 import { readPagesFile, withParts, compiledFrom, staleCompile } from "./pages-file.mjs";
 import { exhibitKinds, formFields, kindFields, unreadKeys } from "./form-fields.mjs";
@@ -251,7 +251,7 @@ export function deckCensus(deck, python = pythonBin()) {
     const run = spawnSync(python, [fileURLToPath(new URL("./gates/deck_census.py", import.meta.url)), scene, "--json"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     if (run.error || run.status !== 0) return { ran: false, census: null, findings: [], reason: String(run.error?.message ?? run.stderr ?? `exit ${run.status}`).trim().split("\n").slice(-3).join(" ") };
     const census = JSON.parse(run.stdout);
-    // A floor well-made decks clear without trying, never a number to raise: a count of devices is reported, not advised,
+    // A bar well-made decks clear without trying, never a number to raise: a count of devices is reported, not advised,
     // and the advice changes what carries a page only where the claim asks for it. A rebuild told it drew too few kinds of
     // mark added a pill column and a status column for the count.
     const findings = census.short.filter((key) => census.measures[key].advise !== false).map((key) => {
@@ -260,7 +260,7 @@ export function deckCensus(deck, python = pythonBin()) {
       const pages = m.pages ?? [];
       return { code: "DECK_CENSUS_SHORT", measure: key, severity: "advisory", ...(pages.length ? { pages } : {}),
         measured: { value: m.value, of: m.of, target: m.target, reference: m.reference },
-        repair: `Across the deck, ${m.say}: ${pct(m.value)} against ${m.op === "min" ? "at least" : "at most"} ${pct(m.target)}${m.reference != null ? ` (well-made decks: ${pct(m.reference)})` : ""}, a floor well-made decks clear without aiming at it. ${m.fix ?? ""} Change a page only where its claim asks for it, never to move the number.${pages.length ? ` Pages: ${pages.slice(0, 12).join(", ")}${pages.length > 12 ? ", ..." : ""}.` : ""}`.trim() };
+        repair: `Across the deck, ${m.say}: ${pct(m.value)} against ${m.op === "min" ? "at least" : "at most"} ${pct(m.target)}${m.reference != null ? ` (well-made decks: ${pct(m.reference)})` : ""}, ${m.op === "min" ? "a floor" : "a ceiling"} well-made decks clear without aiming at it. ${m.fix ?? ""} Change a page only where its claim asks for it, never to move the number.${pages.length ? ` Pages: ${pages.slice(0, 12).join(", ")}${pages.length > 12 ? ", ..." : ""}.` : ""}`.trim() };
     });
     return { ran: true, census, findings };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -333,7 +333,7 @@ export async function authorDeck(docIn, { baseDir = null, insights = null, pages
   // The pages that did not compile, bind or compose.
   const failedIds = new Set([...failed, ...composing].map((f) => f.id).filter((id) => id !== undefined && id !== null).map(String));
   return { spec, deck: composed.deck ?? null, composed, complete, failed, failedIds, blocking: listed.filter(isBlocker), advisories: listed.filter((f) => !isBlocker(f)),
-    gates: { ran: gates.ran, reason: gates.reason ?? null }, census: census.census, assets: assets.statement, revision: revisionStatement(spec, imported), readAsChanged: revised };
+    gates: { ran: gates.ran, reason: gates.reason ?? null }, census: census.census, ...(census.ran === false ? { censusReason: census.reason || "no reason given" } : {}), assets: assets.statement, revision: revisionStatement(spec, imported), readAsChanged: revised };
 }
 
 /**
@@ -366,6 +366,9 @@ function twoValueFindings(spec, scene) {
  * frame on its own (registry-process.mjs); the rest are advised here, read off the composed page.
  */
 const STRIPS = new Set(["process", "chevron-process", "timeline", "roadmap", "journey", "spectrum"]);
+// A strip floats when what it draws fills under half its frame (0.45: a one-row strip with its labels fills about a
+// third of a body-height frame, and one that has run down or wrapped fills more than half), in a frame at least a third
+// of the 720px page tall (240px) - a shorter frame is a band the strip was meant to sit in.
 const STRIP_FILL = 0.45, STRIP_FRAME = 240;
 // How each strip runs down the page, where it can: a timeline and a roadmap take `orientation: "down"`; a process turns
 // down on its own beside its commentary. A chevron row, a journey and a spectrum read across only.
@@ -389,6 +392,9 @@ export function dividersWithoutContents(doc) {
 // tracker names a section the reader leaves on the next page.
 const SECTION_FEWEST = 3, SECTION_MEAN = 4;
 export function sectionsThin(doc) {
+  // A deck without a contents page is already told to drop its dividers (DIVIDERS_WITHOUT_CONTENTS); its sections are
+  // the tracker's alone, and how long they run is no reason for a page it will not have.
+  if (doc?.deck?.contents === false) return [];
   const pages = (doc?.pages ?? []).filter((page) => page && typeof page === "object");
   const sections = [];
   for (const page of pages) {
@@ -406,17 +412,18 @@ export function sectionsThin(doc) {
 // A table whose rows are organisations - customers, competitors, vendors, partners - is read by their marks before
 // their names, as the reader knows them. A column of plain names there means no one declared them: the compiler
 // draws a declared player's logo in every cell that names it (page-types.mjs markPlayerCells), and nothing else does.
-const ORGANISATION_HEADER = /\b(customers?|clients?|compan(y|ies)|competitors?|vendors?|providers?|partners?|brands?|insurers?|banks?|carriers?|airlines?|retailers?|operators?|platforms?|firms?|peers?|accounts?|logos?)\b/i;
+// The header must be the organisations themselves ("Customer", "Top competitors"), not a thing about them
+// ("Customer segment", "Account type", "Platform features"), whose labels are not names.
+const ORGANISATION_HEADER = /^((top|key|main|selected|leading|our|named|reference)\s+)?(customer|client|compan(y|ies)|competitor|vendor|provider|partner|brand|insurer|bank|carrier|airline|retailer|operator|firm|organi[sz]ation|supplier|lender|manufacturer|investor|player|rival|logo)s?$/i;
 export function namesWithoutMarks(doc) {
   const declared = playerNames(doc?.deck?.players ?? []);
   const out = [];
   for (const page of doc?.pages ?? []) {
     for (const table of [page?.exhibit, ...(page?.exhibits ?? [])]) {
       if (!table || typeof table !== "object" || !Array.isArray(table.columns) || !Array.isArray(table.rows)) continue;
-      const head = table.columns[0], header = typeof head === "string" ? head : head?.label ?? "";
-      if (!ORGANISATION_HEADER.test(String(header)) || (typeof head === "object" && head?.type === "logo")) continue;
-      const names = table.rows.map((row) => (Array.isArray(row) ? row[0] : row?.cells?.[0])).filter((cell) => typeof cell === "string" && cell.trim());
-      const plain = names.filter((name) => !declared.has(name.trim().toLowerCase()));
+      const head = table.columns[0], header = String(typeof head === "string" ? head : head?.label ?? "").trim();
+      if (!ORGANISATION_HEADER.test(header) || (typeof head === "object" && head?.type === "logo")) continue;
+      const plain = tableRowLabels(table).map(({ text }) => text).filter((name) => name && !declared.has(name.toLowerCase()));
       if (plain.length < 2) continue;
       out.push({ code: "PLAYERS_UNMARKED", severity: "advisory", pages: [String(page.id)], measured: { column: header, names: plain },
         repair: `${page.id}: the "${header}" column names ${plain.length} organisations as plain text (${plain.slice(0, 4).join(", ")}${plain.length > 4 ? ", ..." : ""}). A reader knows them by their marks: declare them in the deck's \`players\` (\`compared: false\` where the deck does not choose between them) and each row carries its logo - the build fetches it, or reads the file its \`logo\` names - or keep the names where the column is read, not recognised` });
@@ -777,6 +784,7 @@ async function main(argv) {
   if (authored.revision) notice(revisionLine(authored.revision));
   notice(unheldLine(authored.readAsChanged));
   if (authored.assets) notice(assetNotice(authored.assets));
+  if (authored.censusReason) notice(`The deck census did not run: ${authored.censusReason} (the build runs it; \`node runtime/doctor.mjs\` finds a Python that can).`);
   if (!authored.gates.ran) notice(`The page gates did not run: ${authored.gates.reason || "no reason given"} (the build runs them; \`node runtime/doctor.mjs\` finds a Python that can).`);
   const rendered = values.render ? await renderCheck(authored, { dir, stem, named }) : null;
   const blocking = [...authored.blocking, ...withParts(doc, rendered?.blockers ?? [])];

@@ -13,7 +13,6 @@ import { contrastRatio } from "./color.mjs";
 
 // The contrast a rule, a non-text mark, needs against the surface it is drawn on (WCAG 1.4.11).
 const MARK_CONTRAST = 3;
-/** The colour a cover's rule takes: the first that reads on the cover's surface. */
 
 // The organisation's logo file on its cover, in the slot its wordmark takes: as tall as a heading line and no wider
 // than the wordmark's slot, its own proportions kept.
@@ -23,6 +22,7 @@ function coverLogoImage(id, logo, at, align) {
   return mediaNode({ id: stableId(id, "logo"), frame: logoFrame(box, logo.width, logo.height, { area: box.width * box.height, align }), props: logo, role: "cover-logo" });
 }
 
+/** The colour a cover's rule takes: the first that reads on the cover's surface. */
 export function coverRuleColor(dark) {
   const surface = tokenValue(dark ? INK : token("color.canvas"));
   const candidates = [PRIMARY, token("color.accent"), dark ? token("color.onPrimary") : INK];

@@ -36,12 +36,14 @@ export const RUBRIC = Object.freeze([
 // A candidate's score is the engine's cost for it (tasteful-layout): lower is better, and it measures only what a frame
 // can tell - overflow, cramped measures, unclaimed space, uneven blocks. Where every candidate costs the same the
 // measures do not separate them (a choice of column proportions often does not), and a row of equal scores reads as a
-// broken judge: the sheet says so instead, and the judge chooses by the rubric alone.
+// broken judge: the sheet says so instead, and the judge chooses by the rubric alone. The note carries `separated`, so
+// the message to the judge reads whether the scores differ from the note itself, not from the words it happens to say.
 const SAME = 0.005;
 export const scoreNote = (candidates) => {
   const scores = candidates.map((candidate) => Number(candidate.score) || 0);
-  if (Math.max(...scores) - Math.min(...scores) < SAME) return () => "no measured difference: choose by eye";
-  return (candidate) => `cost ${candidate.score} (lower is better)`;
+  const separated = Math.max(...scores) - Math.min(...scores) >= SAME;
+  const note = separated ? (candidate) => `cost ${candidate.score} (lower is better)` : () => "no measured difference: choose by eye";
+  return Object.assign(note, { separated });
 };
 // The measures that tell the candidates apart, and only those: a column of zeros says nothing.
 export const telling = (candidates) => {
@@ -115,7 +117,7 @@ export async function judgeWorkspace(work, out) {
   const requiredInputs = [];
   for (const entry of open) {
     const candidates = telling(entry.candidates.map(({ slide: _slide, label, score, ...measures }) => ({ label, score, measures, ...(render.renders ? { image: render.renders[at++] } : {}) })));
-    const note = scoreNote(candidates), separated = note(candidates[0]) !== "no measured difference: choose by eye";
+    const note = scoreNote(candidates), { separated } = note;
     let sheet = null;
     if (render.renders) {
       sheet = path.join(directory, `${entry.page}.png`);

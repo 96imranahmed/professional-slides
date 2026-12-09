@@ -79,7 +79,7 @@ export const SLIDE_KEYS = Object.freeze({
   pointsHeading: "the heading over that column, or false for none",
   pointsStyle: "how the column is marked: icon-lead, icon-framed, prose, ruled, boxed (under an exhibit, a tinted panel a point), ledger (under an exhibit, a row-header table: each lead a side head, its sentence beside it), lettered, numbered, bulleted, inline (a bullet, its bold lead before a colon) or checklist; unset, led findings vary page by page",
   pointsTone: "open, dark, muted, tint or primary",
-  pointsAlign: "top to start a column beside an exhibit, a photograph or a stack level with its top (it centres on it by default); middle to centre the points elsewhere",
+  pointsAlign: "top starts a column beside an exhibit, photograph or stack level with its top; middle centres it (the default) and sets points under a stair, not over its steps",
   paragraphs: "body prose, on a text page",
   textColumns: "1, 2 or 3: how many columns a text page sets its paragraphs in (default by length)",
   panel: "on a sidebar page, { text, kicker, tone }: the statement the side panel carries",
@@ -214,6 +214,9 @@ export function composeSlide(slide, index, baseDir, fill = "balanced", elements 
 function composePage(slide, index, baseDir, fill = "balanced", elements = 1, recent = [], recentStyles = [], deck = {}) {
   const id = slide.id || `s${String(index + 1).padStart(2, "0")}`;
   assertKnownSlideKeys(slide, id);
+  // Any other value read as the default, without a word, on every page that reads the key.
+  if (slide.pointsAlign !== undefined && !["top", "middle"].includes(slide.pointsAlign))
+    throw new Error(`${id}: \`pointsAlign\` is "top" or "middle"; it was given ${JSON.stringify(slide.pointsAlign)}`);
   if (slide.kind === "reference") return referencePlan(slide, baseDir);
   // `deck`: what the deck holds across its pages - its conventions and the players they name (conventions.mjs).
   const ctx = { id, baseDir, fill, conventions: deck.conventions ?? null, players: deck.players ?? null };

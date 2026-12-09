@@ -364,17 +364,17 @@ export function logosLayout(frame, props) {
   const items = normalizeLogos(props);
   const gap = v("space.3"), rowGap = v("space.5"), captionGap = v("space.2");
   const columns = logoColumns(items.length, frame), rows = Math.ceil(items.length / columns);
-  const width = (frame.width - gap * (columns - 1)) / columns, inner = width;
-  if (inner < 60) throw new Error("Logo cells are too narrow; use fewer logos");
+  const width = (frame.width - gap * (columns - 1)) / columns;
+  if (width < 60) throw new Error("Logo cells are too narrow; use fewer logos");
   const measured = items.map((item) => {
-    const name = item.image ? null : set("lead", item.name, inner, { face: "font.display" });
-    const caption = item.caption ? set("note", item.caption, inner) : null;
+    const name = item.image ? null : set("lead", item.name, width, { face: "font.display" });
+    const caption = item.caption ? set("note", item.caption, width) : null;
     return { item, name, caption };
   });
   const slot = Math.max(LOGO_WALL_SLOT, ...measured.map((m) => (m.name ? m.name.height : 0)));
   const captionHeight = Math.max(0, ...measured.map((m) => (m.caption ? captionGap + m.caption.height : 0)));
   const cell = slot + captionHeight;
-  return { items: measured, columns, rows, gap, rowGap, captionGap, width, inner, slot, cell, content: cell, height: rows * cell + rowGap * (rows - 1) };
+  return { items: measured, columns, rows, gap, rowGap, captionGap, width, slot, cell, height: rows * cell + rowGap * (rows - 1) };
 }
 
 export function logosNodes({ id, frame, props }) {

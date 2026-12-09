@@ -4,9 +4,10 @@ A list beside an exhibit hugged the top of its column over an empty foot; spread
 from edge to edge instead, three short points stood a hundred pixels apart down
 a column and read as labels adrift in it. A list is as tall as its points, and
 the column it sits in opens the gaps between its blocks evenly, as far as the
-page's loosest (`space.loose`), then sets them as one group from the top of
-the column, level with the exhibit beside it; what height is left is a margin
-at the foot. Centred, a column of points started halfway down the chart it reads.
+page's loosest (`space.loose`), then sets them as one group centred on the
+exhibit beside it, the height left split above and below. Set from the top, a
+short column ended halfway down a full-height chart over an empty lower half;
+`pointsAlign: "top"` keeps the top line level with the exhibit's instead.
 """
 import unittest
 

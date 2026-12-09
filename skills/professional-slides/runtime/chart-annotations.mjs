@@ -1489,7 +1489,10 @@ export function renderChangeAnnotations({ id, plot, props, pointMap, obstacles =
     // The span runs a short drop above the highest mark it spans, and its bubble sits on the span, the line running
     // into it from either side: a bubble floating over the span reads as a second label, and a span set at a fixed
     // height under the plot's top could fall below a tall bar's mark and send that end's drop up rather than down.
-    const lift = compact ? 18 : BRACKET_DROP;
+    // Compact or full, the span stands the one drop above its marks: the compact bubble sits on top of its span rather
+    // than across it, so it asks no more room under the span than the full one does, and lifted further it read as the
+    // louder of the two.
+    const lift = BRACKET_DROP;
     const bracketY = Math.min(evidenceBand ? plot.y - evidenceBand - lift : intervalTop - lift, Math.min(start.y, end.y) - MIN_BRACKET_DROP);
     const frame = compact ? compactLabelFrame(annotation.text, (leftX + rightX) / 2, bracketY - 10, plot) : labelFrame(annotation.text, (leftX + rightX) / 2, bracketY, plot);
     nodes.push(line(id, index, "span", leftX, bracketY, rightX, bracketY, false, style, color));

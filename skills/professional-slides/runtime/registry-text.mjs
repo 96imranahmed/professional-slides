@@ -279,9 +279,9 @@ export function resolveListMarker(props) {
   // `bullet`: the house bullet whatever the items carry - led points too, which `auto` numbers.
   if (marker === "bullet") return house;
   // `none` is the prose column (a bold lead and its paragraph, nothing in the
-  // gutter), `rule` separates items with a hairline instead of marking them,
-  // and `letter` is A / B / C for options rather than steps - the devices a
-  // strong deck uses where we only ever reached for the numbered disc.
+  // gutter), `rule` sets a hairline over each item, the first too, instead of
+  // marking it, and `letter` is A / B / C for options rather than steps - the
+  // devices a strong deck uses where we only ever reached for the numbered disc.
   if (!["dot", "dash", "number", "letter", "icon", "icon-ring", "check", "none", "rule"].includes(marker)) throw new Error(`Unknown list marker: ${marker}`);
   return marker;
 }

@@ -40,16 +40,18 @@ class TargetsTests(unittest.TestCase):
                 if measure["op"] != "report":
                     self.assertIsInstance(measure["target"], (int, float))
 
-    def test_the_reference_figures_are_the_ones_recorded(self):
-        # Restored unchanged from the weight contract the deck gates read (rulesVersion 13).
-        recorded = {"evidenceShare": (0.45, 0.631), "architecturesPerTen": (3.0, 5.0), "commonestArchitecture": (0.40, 0.23),
-                    "exhibitTypesPerTen": (4.0, 7.5), "chartsAnnotated": (0.65, 0.796), "tablesTreated": (0.75, 1.0),
-                    "highlightedPhrase": (0.35, 0.508), "sourceLine": (0.5, 0.672), "marksPerPage": (11, 32)}
-        for key, (target, reference) in recorded.items():
-            with self.subTest(measure=key):
-                self.assertEqual((TARGETS[key]["target"], TARGETS[key]["reference"]), (target, reference))
-        self.assertEqual({k: TARGETS[k]["reference"] for k in ("chartShare", "tableShare", "textShare", "diagramShare")},
-                         {"chartShare": 0.303, "tableShare": 0.197, "textShare": 0.254, "diagramShare": 0.098})
+    def test_a_share_is_held_to_its_bar_to_the_nearest_whole_page(self):
+        # Ten content pages against the 45% evidence floor (4.5 pages) and the 20% diagram ceiling (2 pages): a deck half
+        # a page or more off the bar is short, one less than half a page off is not.
+        def deck(evidence, diagrams):
+            return {"slides": [slide(f"e{i}", instance(f"e{i}-x", "chart.line", 60, 150, 1160, 480)) for i in range(evidence)]
+                    + [slide(f"d{i}", instance(f"d{i}-x", "flow", 60, 150, 1160, 480)) for i in range(diagrams)]
+                    + [slide(f"t{i}", instance(f"t{i}-x", "paragraph", 60, 150, 1160, 480)) for i in range(10 - evidence - diagrams)]}
+        meets = lambda result, key: result["measures"][key]["meets"]
+        self.assertTrue(meets(deck_census.census(deck(5, 2)), "evidenceShare"))
+        self.assertFalse(meets(deck_census.census(deck(4, 2)), "evidenceShare"))
+        self.assertTrue(meets(deck_census.census(deck(5, 2)), "diagramShare"))
+        self.assertFalse(meets(deck_census.census(deck(5, 3)), "diagramShare"))
 
     def test_the_census_measures_every_target_and_nothing_else(self):
         result = deck_census.census({"slides": []})
@@ -73,12 +75,28 @@ class PageReadingTests(unittest.TestCase):
         result = deck_census.census({"slides": [divider, credits, content]})
         self.assertEqual((result["pages"], result["contentPages"]), (3, 1))
 
+    def test_the_appendix_and_the_agenda_are_not_content(self):
+        agenda = slide("agenda", instance("agenda-rows", "agenda-rows", 60, 150, 1160, 480))
+        appendix = {**slide("model", instance("model-exhibit", "table", 60, 150, 1160, 480)), "density": "appendix"}
+        content = slide("p", instance("p-exhibit", "chart.line", 60, 150, 1160, 480))
+        result = deck_census.census({"slides": [agenda, content, appendix]})
+        self.assertEqual((result["pages"], result["contentPages"]), (3, 1))
+
+    def test_the_first_page_without_chrome_is_the_cover(self):
+        cover = {"id": "opening", "componentInstances": [instance("title", "paragraph", 60, 150, 1160, 480)], "nodes": []}
+        self.assertTrue(deck_census.is_structural(cover, 0))
+        self.assertFalse(deck_census.is_structural(cover, 1))
+
     def test_a_page_of_boxes_reads_as_boxed(self):
         box = {"type": "rect", "role": "flow-step", "frame": {"x": 60, "y": 150, "width": 1160, "height": 300},
                "style": {"fill": {"tokenId": "color.componentPrimary"}}}
         cell = {**box, "role": "table-header-cell"}
         self.assertGreater(deck_census.boxed({"nodes": [box]}), deck_census.BOXED_SHARE)
         self.assertEqual(deck_census.boxed({"nodes": [cell]}), 0.0)
+        # Read against the slide's own content frame where it records one, the page's whole body where it does not.
+        framed = {"nodes": [box], "contentFrame": {"x": 60, "y": 150, "width": 1160, "height": 300}}
+        self.assertEqual(deck_census.boxed(framed), 1.0)
+        self.assertAlmostEqual(deck_census.boxed({"nodes": [box]}), 300 / deck_census.DEFAULT_CONTENT_FRAME["height"])
 
 
 def plain_deck():

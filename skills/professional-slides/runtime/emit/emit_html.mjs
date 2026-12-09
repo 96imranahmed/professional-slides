@@ -115,7 +115,7 @@ function textElement(node, at, z, bind) {
   const align = style.align || "left", valign = style.valign || "mid";
   const bold = style.fontWeight ? Boolean(style.fontFamily?.nativeBold) : Boolean(style.bold);
   const content = node.runs
-    ? node.runs.map((run) => `<span${attrs({ style: css({ "font-weight": run.bold ? 700 : undefined, color: run.accent ? "var(--accent)" : undefined }) || undefined })}>${escapeHtml(run.text)}</span>`).join("")
+    ? node.runs.map((run) => `<span${attrs({ style: css({ "font-weight": run.bold ? 700 : undefined, color: run.accent ? "var(--accent)" : run.muted ? "var(--chart-unit-color)" : undefined }) || undefined })}>${escapeHtml(run.text)}</span>`).join("")
     : escapeHtml(node.text);
   const rotate = Number(style.rotate || 0);
   return `<div class="ps-node ps-text"${attrs({ "data-node-id": node.id, "data-role": node.role, role: HEADING_ROLES.test(node.role) ? "heading" : undefined, "aria-level": HEADING_ROLES.test(node.role) ? 1 : undefined,

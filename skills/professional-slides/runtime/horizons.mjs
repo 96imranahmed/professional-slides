@@ -256,7 +256,13 @@ function renderStepped({ id, frame, horizons, minimal }) {
   const narrativeOf = (horizon) => (minimal ? horizon.summary || horizon.description : horizon.description);
   // A step names its horizon above its title ("Horizon 1"), unless the title is the label itself.
   const kicker = (horizon) => horizon.title !== horizon.label;
-  const content = Math.max(contentReserve, ...horizons.map((horizon) => 18 + (kicker(horizon) ? 20 : 0) + 28 + (horizon.timeframe ? (!minimal && horizon.details.length ? 24 : 28) : 0)
+  // The kicker is measured at its column's width, not held to one 20px line:
+  // a long label wraps in a narrow column, and a frame one line tall then
+  // refuses it. The estimate and the drawing take the same height.
+  const kickerHeight = (horizon) => (kicker(horizon)
+    ? Math.max(20, Math.ceil(measureText(horizon.label, columnWidth - 16, { fontFamily: tokenValue(BODY_FONT), fontSize: tokenValue(BODY) }).height))
+    : 0);
+  const content = Math.max(contentReserve, ...horizons.map((horizon) => 18 + kickerHeight(horizon) + 28 + (horizon.timeframe ? (!minimal && horizon.details.length ? 24 : 28) : 0)
     + (!minimal && horizon.details.length ? 2 * sectionGap + horizon.details.length * 26 - 2 : 0)
     // The narrative is held to the room the drawing asks of it (24px at least), so the estimate and the drawing agree.
     + (narrativeOf(horizon) ? Math.max(24, measureText(narrativeOf(horizon), columnWidth - 16, { fontFamily: tokenValue(BODY_FONT), fontSize: tokenValue(BODY) }).height) + 6 : 0)));
@@ -286,12 +292,12 @@ function renderStepped({ id, frame, horizons, minimal }) {
     if (kicker(horizon)) {
       nodes.push(measuredTextNode({
         id: stableId(id, horizon.id, "label"), role: "horizon-label",
-        frame: { x: x + 8, y: cursor, width: columnWidth - 16, height: 20 },
+        frame: { x: x + 8, y: cursor, width: columnWidth - 16, height: kickerHeight(horizon) },
         text: horizon.label,
         style: textStyle(BODY, SECONDARY),
         data: { horizonId: horizon.id, order: index + 1 }
       }));
-      cursor += 20;
+      cursor += kickerHeight(horizon);
     }
     nodes.push(measuredTextNode({
       id: stableId(id, horizon.id, "title"), role: "horizon-title",

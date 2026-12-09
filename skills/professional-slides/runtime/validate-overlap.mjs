@@ -34,9 +34,25 @@ const TEXT_CLEAR = 1.5;
 // ascent and descent centred in its leading; figures and capitals reach the
 // cap height above the baseline, and only a descending glyph goes below it.
 const ASCENT = 0.905, DESCENT = 0.212, CAP = 0.716;
-// Quotation marks hang from the cap line and ink about its upper two fifths (measured on the display face's hero mark).
-const QUOTES_ONLY = /^\s*["'\u2018\u2019\u201C\u201D\u00AB\u00BB\u201E]+\s*$/, QUOTE_INK = 0.45;
+// Curly quotation marks hang from the cap line and ink about its upper two fifths (measured on the display face's hero
+// mark). Only they do: a straight mark or an apostrophe is the text's own, a low mark („) inks on the baseline and a
+// guillemet round the x-height, so a line of those is read to its baseline like any other.
+const QUOTES_ONLY = /^\s*[\u2018\u2019\u201C\u201D]+\s*$/, QUOTE_INK = 0.45;
 const DESCENDING = /[gjpqyQ,;()[\]{}|/_]/;
+
+/**
+ * How far below the top of its line box a line of quotation marks alone stops
+ * inking, for marks set at `pt` in a line `line` px tall: the cap line, placed
+ * as the face's ascent and descent sit centred in the leading, and the upper
+ * share of the cap height the marks ink. inkBox reads a mark's ink by it, and a
+ * quote cluster starts its quotation a step under it (quote-cluster.mjs
+ * quoteRhythm), so a mark set at another size is cleared by the layout exactly
+ * as far as this check asks.
+ */
+export function quoteMarkInkBottom(pt, line = lineBox(pt)) {
+  const px = pt * 96 / 72, gap = (line - (ASCENT + DESCENT) * px) / 2;
+  return gap + ASCENT * px - CAP * px + QUOTE_INK * CAP * px;
+}
 
 /** The width `text` sets at in the node's face and size, or an estimate where the face cannot be measured. */
 function setWidth(text, style, px) {
@@ -66,8 +82,8 @@ export function inkBox(node) {
   const gap = (line - (ASCENT + DESCENT) * px) / 2, baseline = gap + ASCENT * px;
   const top = baseline - CAP * px;
   // A line of quotation marks alone inks the top of its cap height and nothing under it: read to the baseline, a hero
-  // mark claimed a 70px band and refused the quotation set a step under the glyph (quote-cluster.mjs QUOTE_MARK_INK).
-  const bottom = lines.length === 1 && QUOTES_ONLY.test(lines[0]) ? top + QUOTE_INK * CAP * px : (lines.length - 1) * line + baseline + (DESCENDING.test(lines.at(-1)) ? DESCENT * px : 0);
+  // mark claimed a 70px band and refused the quotation set a step under the glyph (quoteMarkInkBottom).
+  const bottom = lines.length === 1 && QUOTES_ONLY.test(lines[0]) ? quoteMarkInkBottom(pt, line) : (lines.length - 1) * line + baseline + (DESCENDING.test(lines.at(-1)) ? DESCENT * px : 0);
   return placed(node, width, lines.length * line, top, bottom);
 }
 

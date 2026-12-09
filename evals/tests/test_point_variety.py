@@ -107,7 +107,7 @@ console.log(JSON.stringify({ rows: heads.length, beside: heads.every((h, i) => t
 
 
 class CarriedOnChartTests(unittest.TestCase):
-    def test_a_pre_read_may_carry_a_third_of_its_evidence_pages_on_notes_on_their_charts(self):
+    def test_a_pre_read_may_carry_its_on_exhibit_share_of_evidence_pages_on_notes_on_their_charts(self):
         result = run_node("""
 import { compileDeck } from './skills/professional-slides/runtime/author-deck.mjs';
 const chart = { heading: 'Calls handled', unit: 'thousands', categories: ['2022', '2023', '2024'], series: [{ name: 'Calls', values: [10, 20, 40] }],
@@ -115,10 +115,12 @@ const chart = { heading: 'Calls handled', unit: 'thousands', categories: ['2022'
 const noted = (at) => ({ id: `n${at}`, type: 'trend', form: 'column', commentary: 'on-exhibit', title: `Calls doubled each year, page ${at}`, exhibit: chart });
 const pages = Array.from({ length: 6 }, (_, at) => noted(at));
 const { failed } = compileDeck({ deck: { schema: 'professional-slides.deck/v3', id: 'd', density: 'pre-read', assets: { fetch: 'none', reason: 't' } }, pages }, { partial: true });
-console.log(JSON.stringify(failed.filter((f) => f.code === 'COPY_THIN').map((f) => f.id)));
+const thin = failed.filter((f) => f.code === 'COPY_THIN');
+console.log(JSON.stringify({ ids: thin.map((f) => f.id), says: thin[0].message.includes('on up to 35% of the deck') }));
 """)
-        # Six evidence pages: two may stand on their notes (a third, rounded down); the other four are held to the floor.
-        self.assertEqual(result, ["n2", "n3", "n4", "n5"])
+        # Six evidence pages: two may stand on their notes (35%, rounded down); the other four are held to the floor,
+        # and the refusal says the share the bar is.
+        self.assertEqual(result, {"ids": ["n2", "n3", "n4", "n5"], "says": True})
 
 
 class PlacementTests(unittest.TestCase):
@@ -138,16 +140,26 @@ console.log(JSON.stringify({
         self.assertEqual(result["mixed"], [])
         self.assertEqual(result["few"], [])
 
-    def test_the_census_reports_exhibit_pages_alone_and_with_a_column_beside(self):
+    def test_the_census_reads_exhibit_pages_alone_and_with_a_column_beside(self):
         import sys
         from node_probe import RUNTIME
         sys.path.insert(0, str(RUNTIME / "gates"))
         import deck_census
-        measures = deck_census.TARGETS
-        for key in ("exhibitAloneShare", "columnBesideShare"):
-            self.assertEqual(measures[key]["op"], "report")
-            self.assertIn("reference", measures[key])
-
+        part = lambda ident, component, x, y, w, h: {"id": ident, "component": component, "frame": {"x": x, "y": y, "width": w, "height": h}}
+        chrome = part("chrome", "slide-chrome", 0, 0, 1280, 720)
+        alone = lambda ident: {"id": ident, "componentInstances": [chrome, part(f"{ident}-x", "chart.bar", 60, 150, 1160, 480)], "nodes": []}
+        beside = lambda ident: {"id": ident, "componentInstances": [chrome, part(f"{ident}-x", "chart.bar", 60, 150, 700, 480),
+                                                                    part(f"{ident}-p", "bullet-list", 800, 150, 420, 480)], "nodes": []}
+        under = lambda ident: {"id": ident, "componentInstances": [chrome, part(f"{ident}-x", "chart.bar", 60, 150, 1160, 300),
+                                                                   part(f"{ident}-p", "bullet-list", 60, 480, 1160, 150)], "nodes": []}
+        words = {"id": "w", "componentInstances": [chrome, part("w-p", "paragraph", 60, 150, 1160, 480)], "nodes": []}
+        # Eight exhibit pages - three alone, three with a column beside, two with words under - and a page of words,
+        # which is not an exhibit page and is not counted in either share.
+        slides = [alone("a1"), beside("b1"), under("u1"), alone("a2"), beside("b2"), words, alone("a3"), beside("b3"), under("u2")]
+        measures = deck_census.census({"slides": slides})["measures"]
+        self.assertEqual((measures["exhibitAloneShare"]["value"], measures["exhibitAloneShare"]["of"]), (0.375, 8))
+        self.assertEqual((measures["columnBesideShare"]["value"], measures["columnBesideShare"]["of"]), (0.375, 8))
+        self.assertIsNone(measures["exhibitAloneShare"]["meets"], "reported against its reference, never held to a bar")
 
 if __name__ == "__main__":
     unittest.main()

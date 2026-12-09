@@ -85,8 +85,13 @@ function measureTextPrepared(ctx, text, width, wrapWidthRatio, fontSize) {
 
 // Styled runs share a single font family, point size and line box. Only emphasis
 // varies; neither the author nor an adapter may independently reflow a run.
+// What a run may vary beside its weight: `accent`, a phrase in the accent colour; `muted`, words in the secondary
+// text colour beside the run before them (a chart heading's inline unit, set in the heading's own text box so the
+// pair flows as one line in any font a viewer substitutes).
+export const RUN_FLAGS = ['accent', 'muted'];
+const runFlags = (run) => Object.fromEntries(RUN_FLAGS.filter((flag) => run[flag]).map((flag) => [flag, true]));
 export function measureTextRuns(runs, width, { fontFamily = activeDesignTokens()?.["font.body"].value ?? "Arial", fontSize = 16, wrapWidthRatio = 1 } = {}) {
-  if (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || (run.accent !== undefined && typeof run.accent !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', 'accent'].includes(key)))) throw new Error('Text runs require text and boolean bold (and optional boolean accent) only');
+  if (!Array.isArray(runs) || !runs.length || runs.some(run => !run || typeof run.text !== 'string' || typeof run.bold !== 'boolean' || RUN_FLAGS.some(flag => run[flag] !== undefined && typeof run[flag] !== 'boolean') || Object.keys(run).some(key => !['text', 'bold', ...RUN_FLAGS].includes(key)))) throw new Error('Text runs require text and boolean bold (and optional boolean accent or muted) only');
   if (!(width > 0) || !(wrapWidthRatio > 0 && wrapWidthRatio <= 1)) throw new Error('Text runs require a positive width and valid wrap ratio');
   const ctx = fontContext();
   if (!ctx.hasFont(fontFamily)) throw new Error(`Required font is not installed: ${fontFamily}`);
@@ -95,22 +100,22 @@ export function measureTextRuns(runs, width, { fontFamily = activeDesignTokens()
   const ranges = runs.map(run => { const start = offset; offset += run.text.length; return { ...run, start, end: offset }; });
   const merge = parts => parts.reduce((result, part) => {
     if (!part.text) return result;
-    if (result.at(-1)?.bold === part.bold && Boolean(result.at(-1)?.accent) === Boolean(part.accent)) result.at(-1).text += part.text;
-    else result.push({ text: part.text, bold: part.bold, ...(part.accent ? { accent: true } : {}) });
+    if (result.at(-1)?.bold === part.bold && RUN_FLAGS.every(flag => Boolean(result.at(-1)?.[flag]) === Boolean(part[flag]))) result.at(-1).text += part.text;
+    else result.push({ text: part.text, bold: part.bold, ...runFlags(part) });
     return result;
   }, []);
   const runWidth = parts => merge(parts).reduce((total, part) => {
     ctx.font = `${part.bold ? 'bold' : 'normal'} ${fontSize * 96 / 72}px "${fontFamily}"`;
     return total + measureWidth(ctx,part.text).width;
   }, 0);
-  const wordRuns = (start, end) => ranges.filter(run => run.end > start && run.start < end).map(run => ({ text: source.slice(Math.max(start, run.start), Math.min(end, run.end)), bold: run.bold, ...(run.accent ? { accent: true } : {}) }));
+  const wordRuns = (start, end) => ranges.filter(run => run.end > start && run.start < end).map(run => ({ text: source.slice(Math.max(start, run.start), Math.min(end, run.end)), bold: run.bold, ...runFlags(run) }));
   const lineRuns = [];
   offset = 0;
   for (const paragraph of source.split('\n')) {
     let line = [];
     for (const match of paragraph.matchAll(/\S+/g)) {
       const word = wordRuns(offset + match.index, offset + match.index + match[0].length);
-      const candidate = merge([...line, ...(line.length ? [{ text: ' ', bold: line.at(-1).bold, ...(line.at(-1).accent ? { accent: true } : {}) }] : []), ...word]);
+      const candidate = merge([...line, ...(line.length ? [{ text: ' ', bold: line.at(-1).bold, ...runFlags(line.at(-1)) }] : []), ...word]);
       if (line.length && runWidth(candidate) > width * wrapWidthRatio) { lineRuns.push(line); line = merge(word); }
       else line = candidate;
       if (runWidth(line) > width + 0.01) throw new Error(`Unbreakable text exceeds its width: ${match[0]} (${Math.ceil(runWidth(line))}px in ${Math.floor(width)}px); widen its box, or shorten or hyphenate the word`);

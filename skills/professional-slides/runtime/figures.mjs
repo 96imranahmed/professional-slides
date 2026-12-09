@@ -1153,7 +1153,17 @@ export function capsulesNodes({ id, frame, props }) {
 // an optional icon and an optional gauge - the dense "by the numbers" page a
 // strong report runs. Every tile is one fact; a tile with two numbers in it
 // is two tiles.
-const RATIO_FIGURE = /%|\d\s*\/\s*\d|\bout of\b/i;
+// A figure that is itself a share or a score: the whole value a percentage (47%, ~60%), or a part over a whole no
+// larger than it (4.8/5, 9 out of 10, 3 in 4). A signed change (+12%), a date (3/4/2025), a schedule (24/7) or a
+// count that carries a percentage somewhere in its words is not one.
+const SHARE_FIGURE = /^[~≈<>]?\s*\d+(?:[.,]\d+)?\s*%$/;
+const PART_OF_WHOLE = /^(\d+(?:\.\d+)?)\s*(?:\/|\bout of\b|\bof\b|\bin\b)\s*(\d+(?:\.\d+)?)$/i;
+const statesShare = (value) => {
+  const said = String(value).trim();
+  if (SHARE_FIGURE.test(said)) return true;
+  const part = PART_OF_WHOLE.exec(said);
+  return Boolean(part) && Number(part[1]) <= Number(part[2]) && Number(part[2]) > 0;
+};
 function normalizeFacts(props) {
   return between(props.items, 3, 9, "A fact grid").map((item, i) => {
     if (!clean(item?.value) || !clean(item?.label)) throw new Error(`Fact ${i + 1} needs a value and a label`);
@@ -1162,7 +1172,7 @@ function normalizeFacts(props) {
     if (gauge !== null && !(gauge >= 0 && gauge <= 1)) throw new Error(`Fact ${i + 1}: a gauge is a fraction from 0 to 1`);
     // A gauge draws a share the figure does not state - 32.5m passengers in a terminal built for 45m. Under a figure
     // that is itself the share or the score (47%, 4.8/5, 9 out of 10) it draws the same number twice, as a bar.
-    if (gauge !== null && RATIO_FIGURE.test(String(item.value))) throw new Error(`Fact ${i + 1}: "${item.value}" already states its share, so a gauge under it draws the figure again - drop \`gauge\`, or keep it where the figure is a count and the gauge its share of a capacity`);
+    if (gauge !== null && statesShare(item.value)) throw new Error(`Fact ${i + 1}: "${item.value}" already states its share, so a gauge under it draws the figure again - drop \`gauge\`, or keep it where the figure is a count and the gauge its share of a capacity`);
     return { value: clean(item.value), label: clean(item.label), text: clean(item.text), icon: item.icon ?? null, gauge };
   });
 }

@@ -15,7 +15,7 @@
 
 import { REGISTRY } from "./registry.mjs";
 import { readablePeriod, isPeriodLabel } from "./time-axis.mjs";
-import { playerEntries, playerNames, plannedMark, planPlayerMarks } from "./players.mjs";
+import { playerEntries, playerNames, plannedMark, planPlayerMarks, plainCellText, listsPlayers } from "./players.mjs";
 import { isTable, rowCells, finite, cellText, rowLabel, resultCells } from "./evidence.mjs";
 import { textWordList, proseParts } from "./text-contract.mjs";
 import { measureInsight } from "./registry-text.mjs";
@@ -1404,7 +1404,7 @@ export function markPlayerCells(slide, players) {
   };
   const mark = (value) => {
     // A cell that carries its own accent stays text: a mark cannot be accented.
-    const text = typeof value === "string" ? value : value && typeof value === "object" && !value.type && typeof value.text === "string" && value.highlight === undefined && value.accent === undefined ? value.text : null;
+    const text = plainCellText(value);
     const name = text === null ? null : names.get(text.trim().toLowerCase());
     if (name) return { type: "logo", player: name, media: markOf(name) };
     // A status pill saying who leads ("Firm A" in green, "Firm B" in green)
@@ -1432,21 +1432,19 @@ export function markPlayerCells(slide, players) {
   // where the mark does not spell it (tables.mjs drops the name beside a
   // wordmark). It takes two such rows and no label that is not a player, so a
   // column of criteria that happens to open with a firm's name stays words.
-  const labelOf = (row) => Array.isArray(row) ? row[0] : row && Array.isArray(row.cells) && row.label === undefined ? row.cells[0] : undefined;
-  const labelName = (cell) => {
-    const text = typeof cell === "string" ? cell : cell && typeof cell === "object" && !cell.type && typeof cell.text === "string" && cell.highlight === undefined && cell.accent === undefined ? cell.text : null;
-    return text === null ? null : names.get(text.trim().toLowerCase()) ?? null;
+  // The label keeps its own keys (an icon, a note) and becomes the mark, its name the words beside it.
+  const markLabel = (cell) => {
+    const text = plainCellText(cell)?.trim(), name = text ? names.get(text.toLowerCase()) : null;
+    if (!name) return cell;
+    const { text: _text, ...rest } = typeof cell === "string" ? {} : cell;
+    return { ...rest, type: "logo", player: name, media: markOf(name), text };
   };
-  const playerLabels = (rows) => {
-    const labels = rows.map(labelOf).filter((cell) => cell !== undefined && cell !== null && !(typeof cell === "string" && !cell.trim()));
-    return labels.length >= 2 && labels.every((cell) => labelName(cell));
-  };
-  const markLabel = (cell) => { const name = labelName(cell); return name ? { type: "logo", player: name, media: markOf(name), text: String(typeof cell === "string" ? cell : cell.text).trim() } : cell; };
+  const band = (row, ex) => ["group", "total"].includes(row?.style ?? ex.rowStyle);
   for (const ex of exhibitsOf(slide).filter(isTable)) {
-    const labels = playerLabels(ex.rows);
-    const first = (cell) => labels ? markLabel(cell) : cell;
-    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? first(cell) : mark(cell))
-      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? first(cell) : mark(cell)) } : row);
+    const labels = listsPlayers(ex, names);
+    const first = (cell, row) => labels && !band(row, ex) ? markLabel(cell) : cell;
+    ex.rows = ex.rows.map((row) => Array.isArray(row) ? row.map((cell, c) => c === 0 ? first(cell, row) : mark(cell))
+      : row && Array.isArray(row.cells) ? { ...row, cells: row.cells.map((cell, c) => c === 0 && row.label === undefined ? first(cell, row) : mark(cell)) } : row);
     if (Array.isArray(ex.columns)) ex.columns = markHeaders(ex.columns, 1);
   }
   // Bars or columns whose categories are all declared players carry each player's mark beside its name (`categoryIcons`),

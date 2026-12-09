@@ -23,6 +23,7 @@
 // and the fetches - fetch-logos.mjs for the
 // logos alone, fetch-pictures.mjs for the photographs, nothing for an outline.
 import { placeOutline } from "./maps.mjs";
+import { rowLabel } from "./evidence.mjs";
 
 /** The kinds of mark an entity declares, and what each is for. */
 export const MARK_KINDS = Object.freeze({
@@ -67,6 +68,39 @@ export const playerEntries = (players) => (Array.isArray(players) ? players.map(
  * All three read this one map, so a player declared as "Southgate Labs" with
  * short "Southgate" is the same player to each.
  */
+/**
+ * A table cell's words where the cell is plain words - a string, or an untyped `{ text }` carrying no accent of its own -
+ * and null otherwise: a typed cell (a pill, a mark, a figure) or an accented phrase is already drawn as something, and
+ * a mark cannot be accented.
+ */
+export const plainCellText = (cell) => typeof cell === "string" ? cell
+  : cell && typeof cell === "object" && !cell.type && typeof cell.text === "string" && cell.highlight === undefined && cell.accent === undefined ? cell.text : null;
+
+// A row that spans the table as a band - a group's heading, a total - is not one of the rows the label column lists.
+const BAND_ROWS = new Set(["group", "total"]);
+
+/**
+ * The row labels of a table's body, band rows left out, each `{ row, cell, text }` - its words where it is plain words,
+ * null where it is drawn as something else. Read from where the label is: an array row's first cell, an object row's
+ * `label` or, without one, its first cell (evidence.mjs rowLabel).
+ */
+export function tableRowLabels(table) {
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  return rows.filter((row) => row && !BAND_ROWS.has(row.style ?? table.rowStyle))
+    .map((row) => ({ row, cell: rowLabel(row) }))
+    .filter(({ cell }) => cell !== undefined && cell !== null && String(plainCellText(cell) ?? "x").trim())
+    .map(({ row, cell }) => ({ row, cell, text: plainCellText(cell)?.trim() ?? null }));
+}
+
+/**
+ * Whether a table's row-label column lists the declared players themselves: two labels or more, every one a player's
+ * name, short name or alias. A column of criteria that happens to open with a firm's name stays words.
+ */
+export function listsPlayers(table, names) {
+  const labels = tableRowLabels(table);
+  return labels.length >= 2 && labels.every(({ text }) => text !== null && names.has(text.toLowerCase()));
+}
+
 export function playerNames(players) {
   const names = new Map();
   for (const player of playerEntries(players))

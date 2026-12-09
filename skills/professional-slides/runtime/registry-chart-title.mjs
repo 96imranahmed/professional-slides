@@ -3,7 +3,7 @@
 // the unit inline), and the ruled band peers in a row share. Registered after
 // the core components, before the charts that draw it.
 import { houseStyle, token, tokenValue, rectPrimitive, stableId, textPrimitive, STYLE_TOKENS } from "./core.mjs";
-import { ENGINE_RESERVE, measureText } from "./text-layout.mjs";
+import { ENGINE_RESERVE, measureText, measureTextRuns } from "./text-layout.mjs";
 import { textWordList } from "./text-contract.mjs";
 import { FONT, COMPACT, INK, SECONDARY, WHITE, HAIRLINE, textStyle, boxStyle, openLine, SECTION_HEADING_TOKENS } from "./registry-shared.mjs";
 import { iconMarker, markerSize, MARK_TOKENS } from "./marks.mjs";
@@ -35,6 +35,10 @@ function chartTitleLayout(frame, props) {
   // sits on the heading's line at the heading's size, after a comma in the heading.
   // The inline unit is tried first and falls back to the stacked line — at the
   // compact size — when the heading wraps or the pair will not fit on the line.
+  // `icon`: a line icon in a ring over the heading, as a card sets one over its title - the panel named by its picture
+  // before its words. It stands in the band, so peers that share the band keep their headings and rules level.
+  if (props.icon !== undefined && !iconDefinition(props.icon)) throw new Error(unknownIcon(props.icon, "chart heading icon"));
+  const iconSize = props.icon ? HEADING_ICON() : 0, iconBand = props.icon ? iconSize + tokenValue(token("space.2")) : 0;
   const inlineGap = tokenValue(token("space.2"));
   const measureUnit = (size) => props.unit ? measureText(props.unit, frame.width, { fontFamily: tokenValue(FONT), fontSize: tokenValue(size) }) : null;
   // A ruled heading takes the unit inline wherever the pair fits: a second
@@ -42,10 +46,22 @@ function chartTitleLayout(frame, props) {
   // band, below). The stacked unit line otherwise belongs to headings that
   // carry no rule.
   const underlined = resolveChartTitleVariant(props) === "underlined" && !band;
-  const wanted = (props.unitPlacement === "inline" || underlined) && !band && heading.lines.length === 1;
-  const inlineHeading = wanted ? measureHeading(`${headingText},`) : null;
+  const wanted = (props.unitPlacement === "inline" || underlined) && !band && heading.lines.length === 1 && Boolean(props.unit);
+  // The inline pair is one text box of two runs - the heading in bold, then the unit in the muted colour - so it
+  // flows as one line in whatever font a viewer substitutes. Two boxes placed by measured width collide where the
+  // substitute runs wider: "Call minutes at Northwind,thousand minutes".
+  const inlineRuns = wanted ? [{ text: `${headingText},`, bold: true }, { text: ` ${props.unit}`, bold: false, muted: true }] : null;
+  const inlineHeading = wanted ? measureTextRuns(inlineRuns, frame.width - 2 * padX, { fontFamily: tokenValue(FONT), fontSize: tokenValue(token("type.heading")), wrapWidthRatio: ENGINE_RESERVE }) : null;
   const inlineMeasure = wanted ? measureUnit(token("type.heading")) : null;
-  const inline = Boolean(inlineMeasure) && inlineHeading.lines.length === 1 && inlineMeasure.lines.length === 1 && inlineHeading.width + inlineGap + inlineMeasure.width <= frame.width - 2 * padX;
+  const fitsInline = Boolean(inlineHeading) && inlineHeading.lines.length === 1;
+  // Peers in a row set their units alike. Where the band they share is taller
+  // than this heading's one line - a peer's heading wraps, or its unit fell
+  // back under it - an inline unit here would read in another style from its
+  // neighbour's: one heading with "% of organizations" in grey on a second
+  // line, the next with it at heading size after a comma. It moves under the
+  // heading too, at the compact size, and both bands read the same way.
+  const inlineBlock = iconBand + (inlineHeading?.height ?? 0) + 2 * padY;
+  const inline = fitsInline && !(props.headerBandHeight > inlineBlock + 0.5);
   if (inline) heading = inlineHeading;
   const unitSize = inline ? token("type.heading") : COMPACT;
   const unit = inline ? inlineMeasure : measureUnit(COMPACT);
@@ -56,10 +72,6 @@ function chartTitleLayout(frame, props) {
   // falls back to the stacked unit line when the heading wraps or the unit
   // would not fit beside it.
   const unitGap = unit && !inline ? (band ? tokenValue(token("space.2")) : tokenValue(token("space.1")) / 2) : 0;
-  // `icon`: a line icon in a ring over the heading, as a card sets one over its title - the panel named by its picture
-  // before its words. It stands in the band, so peers that share the band keep their headings and rules level.
-  if (props.icon !== undefined && !iconDefinition(props.icon)) throw new Error(unknownIcon(props.icon, "chart heading icon"));
-  const iconSize = props.icon ? HEADING_ICON() : 0, iconBand = props.icon ? iconSize + tokenValue(token("space.2")) : 0;
   const block = iconBand + heading.height + 2 * padY + (unit && !inline ? unitGap + unit.height : 0);
   const bandHeight = Math.max(block, props.headerBandHeight || 0);
   const ruled = variant === "underlined" && !band;
@@ -99,16 +111,16 @@ function chartTitleNodes({ id, frame, props }) {
     id: stableId(id, "heading"),
     role: "section-heading",
     frame: { x: frame.x + layout.padX, y: blockTop, width: frame.width - 2 * layout.padX, height: layout.heading.height },
-    text: layout.heading.text,
-    style: { ...textStyle(token("type.heading"), layout.band ? WHITE : INK, !layout.band, "left", "top"), lineHeight: layout.heading.lineHeight, wrap: false },
+    text: layout.inline ? layout.heading.source : layout.heading.text,
+    ...(layout.inline ? { runs: layout.heading.sourceRuns } : {}),
+    style: { ...textStyle(token("type.heading"), layout.band ? WHITE : INK, !layout.band && !layout.inline, "left", "top"), lineHeight: layout.heading.lineHeight, wrap: false },
     data: { textLayout: layout.heading, headerTop: frame.y, headerBandHeight: layout.bandHeight, ruleGap: layout.ruleGap, chartTitleVariant: layout.variant, chartUnitPlacement: layout.unitPlacement, ...(layout.wrapped ? { headingWrapped: layout.wrapped } : {}) }
   }));
-  if (layout.unit) nodes.push(textPrimitive({
+  // An inline unit is the heading's second run (above); a stacked one is its own line under the heading.
+  if (layout.unit && !layout.inline) nodes.push(textPrimitive({
     id: stableId(id, "unit"),
     role: "chart-unit",
-    frame: layout.inline
-      ? { x: frame.x + layout.padX + layout.heading.width + layout.inlineGap, y: blockTop, width: Math.max(layout.unit.width + 4, frame.width - layout.padX - layout.heading.width - layout.inlineGap), height: layout.unit.height }
-      : { x: frame.x, y: blockTop + layout.heading.height + layout.padY + layout.unitGap, width: frame.width, height: layout.unit.height },
+    frame: { x: frame.x, y: blockTop + layout.heading.height + layout.padY + layout.unitGap, width: frame.width, height: layout.unit.height },
     text: props.unit,
     style: { ...textStyle(layout.unitSize, token("color.chartUnit"), false, "left", "top"), lineHeight: layout.unit.lineHeight, wrap: false },
     data: { textLayout: layout.unit, chartTitleVariant: layout.variant, chartUnitPlacement: layout.unitPlacement }

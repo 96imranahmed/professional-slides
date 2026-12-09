@@ -356,7 +356,7 @@ class Emitter:
             p.alignment = align
             styled = layout.get("runs") if (layout.get("sourceRuns") or node.get("runs")) else [{"text": "\n".join(layout["lines"]), "bold": bold}]
             for r in styled:
-                accent = rgb(self.colors.get("color.accent") or self.colors.get("color.componentPrimary")) if r.get("accent") else None
+                accent = self._run_color(r)
                 for i, piece in enumerate(str(r["text"]).split("\n")):
                     if i:
                         p.add_line_break()
@@ -367,7 +367,7 @@ class Emitter:
             p.line_spacing = 1.0
             return
         if runs:
-            # Runs vary only in bold; rebuild them per paragraph from the source text.
+            # Runs vary in bold and colour (accent, muted); rebuild them per paragraph from the source text.
             text_all = "".join(r["text"] for r in runs)
             src_paras = text_all.split("\n")
             offset = 0
@@ -385,8 +385,7 @@ class Emitter:
                         continue
                     run = p.add_run()
                     run.text = text_all[lo:hi]
-                    accent = rgb(self.colors.get("color.accent") or self.colors.get("color.componentPrimary")) if r.get("accent") else None
-                    self._font(run.font, family, size, bold or r.get("bold", False), accent or color)
+                    self._font(run.font, family, size, bold or r.get("bold", False), self._run_color(r) or color)
                 offset = end + 1
         else:
             for para_text in paragraphs:
@@ -398,6 +397,15 @@ class Emitter:
                 self._font(run.font, family, size, bold, color)
         for p in tf.paragraphs:
             p.line_spacing = 1.0  # font-native line box; matches the engine's 1.12em for Arial
+
+    def _run_color(self, run):
+        """A run's own colour where it sets one: an accented phrase in the accent, a muted one (a chart heading's
+        inline unit) in the secondary text colour; None leaves it the node's."""
+        if run.get("accent"):
+            return rgb(self.colors.get("color.accent") or self.colors.get("color.componentPrimary"))
+        if run.get("muted"):
+            return rgb(self.colors.get("color.chartUnit") or self.colors.get("color.textSecondary"))
+        return None
 
     @staticmethod
     def _font(font, family, size, bold, color):

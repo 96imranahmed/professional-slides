@@ -29,10 +29,11 @@ class StorylineEvidenceTests(unittest.TestCase):
     def test_each_planned_page_is_read_in_the_censuss_families(self):
         result = run_node(STORY + """
 console.log(JSON.stringify(['trend/line', 'ranking', 'scorecard/harvey', 'lookup/table', 'numbers/hero-number', 'panels/row', 'mechanism/flow',
-  'schedule/roadmap', 'schedule/horizons', 'picture/picture-hero', 'profiles/logos', 'profiles/logo-table', 'parallel/cards', 'argument/memo'].map(plannedFamily)));
+  'schedule/roadmap', 'schedule/horizons', 'schedule/gantt', 'picture/picture-hero', 'profiles/logos', 'profiles/logo-table', 'parallel/cards', 'argument/memo'].map(plannedFamily)));
 """)
+        # A gantt is a schedule on a time axis: a chart, as the census counts it; a roadmap of stages is a diagram to both.
         self.assertEqual(result, ["chart", "chart", "table", "table", "metrics", "chart", "diagram",
-                                  "diagram", "chart", "image", "image", "table", "text", "text"])
+                                  "diagram", "chart", "chart", "image", "image", "table", "text", "text"])
 
     def test_a_storyline_of_drawn_assertions_is_advised_and_one_of_evidence_is_not(self):
         result = run_node(STORY + """

@@ -17,7 +17,21 @@ import { readFileSync } from "node:fs";
 
 // The figures the deck census holds a built deck to (gates/deck-targets.json), read here so the storyline is held to the
 // same bars before a page is written, when changing what carries a page costs a line.
-const DECK_TARGETS = JSON.parse(readFileSync(new URL("../gates/deck-targets.json", import.meta.url), "utf8")).measures;
+const DECK_TARGETS_FILE = JSON.parse(readFileSync(new URL("../gates/deck-targets.json", import.meta.url), "utf8"));
+const DECK_TARGETS = DECK_TARGETS_FILE.measures;
+// A deck shorter than this has no mix to read: the census holds it to no deck bar, and neither does the storyline.
+const MINIMUM_PAGES = DECK_TARGETS_FILE.minimumPages;
+
+/**
+ * Whether `count` pages of `of` meet a share's bar, by the census's own rule (deck_census.py, meets_bar): a share is a
+ * count of pages, so it is met to the nearest whole page. Four evidence pages of nine meet a 45% floor of 4.05 pages,
+ * and two diagrams of eight a 20% ceiling of 1.6. The storyline compared the raw fractions and advised both, and the
+ * built deck's census then passed them: the author was told to change a page the deck was never short of.
+ */
+export function meetsBar(target, count, of) {
+  const bar = target.target * of;
+  return target.op === "min" ? count > bar - 0.5 : count < bar + 0.5;
+}
 
 export const ROLES = Object.freeze(["opening", "setup", "finding", "closing", "appendix"]);
 const DENSITIES = ["live-pitch", "executive", "pre-read"];
@@ -75,6 +89,8 @@ export const STORYLINE_SCHEMA = Object.freeze({
 
 const formOf = (type) => { const [name, form] = String(type || "").split("/"); return { name, form: form ?? (PAGE_TYPES[name] ? Object.keys(PAGE_TYPES[name].forms)[0] : undefined) }; };
 const drawnBy = (type) => { const { name, form } = formOf(type); return PAGE_TYPES[name]?.forms?.[form]; };
+// "an argument/memo page", "a trend/line page": the article the type's name is read with.
+const article = (word) => (/^[aeiou]/i.test(String(word)) ? "an" : "a");
 const isChart = (type) => String(drawnBy(type) ?? "").startsWith("chart.");
 const holdsData = (type) => isChart(type) || ["lookup", "scorecard", "matrix"].includes(formOf(type).name);
 
@@ -121,14 +137,14 @@ export function storylineProblems(storyline) {
       const { name, form } = formOf(page?.type);
       if (!PAGE_TYPES[name] || !PAGE_TYPES[name].forms[form]) { problems.push(`${at}: \`type\` "${page?.type ?? ""}" is not a type/form from \`catalog\``); continue; }
       if (PLANNED_PLACEMENTS.includes(page?.commentary) && !placementsOf(name, form).includes(page.commentary))
-        problems.push(`${at}: a ${name}/${form} page takes \`commentary\` ${placementsOf(name, form).join(", ")}, not "${page.commentary}"`);
-      // What people said is drawn as quotes (a quote-cluster, or a speech of two to four turns), and only a page that
-      // sets exhibits side by side or is made of quotes draws one: planned as a chart page's commentary, the quote had
-      // nowhere to go until the build refused it.
+        problems.push(`${at}: ${article(name)} ${name}/${form} page takes \`commentary\` ${placementsOf(name, form).join(", ")}, not "${page.commentary}"`);
       // A photograph is drawn by a picture page or as one panel of a row; planned on any other form it was dropped
       // when the pages were written, and the page that was to carry it went without.
       if (text(page?.picture) && name !== "picture" && name !== "panels")
-        problems.push(`${at}: \`picture\` plans a photograph, and a ${name}/${form} page draws none: plan it as a \`picture\` page (picture-hero beside its words, picture-pair, picture-strip, photo-backdrop) or a \`panels/row\` with the picture beside the evidence, or drop \`picture\``);
+        problems.push(`${at}: \`picture\` plans a photograph, and ${article(name)} ${name}/${form} page draws none: plan it as a \`picture\` page (picture-hero beside its words, picture-pair, picture-strip, photo-backdrop) or a \`panels/row\` with the picture beside the evidence, or drop \`picture\``);
+      // What people said is drawn as quotes (a quote-cluster, or a speech of two to four turns), and only a page that
+      // sets exhibits side by side or is made of quotes draws one: planned as a chart page's commentary, the quote had
+      // nowhere to go until the build refused it.
       if (page?.says?.shape === "quotes" && name !== "panels" && !(name === "statement" && form === "quotes"))
         problems.push(`${at}: quotes are drawn as an exhibit of their own: plan the page as \`panels/row\` (the evidence and a \`quote-cluster\` side by side) or \`statement/quotes\`, not ${name}/${form}`);
       if (holdsData(page.type)) {
@@ -362,7 +378,8 @@ export function uniformPlacements(storyline) {
 export function thinPlans(storyline) {
   if (storyline?.reader?.density !== "pre-read") return [];
   const held = storylinePages(storyline).filter((page) => !["summary", "statement", "picture", "argument"].includes(formOf(page.type).name));
-  // A chart page may stand on two notes or more on its marks, on up to a third of the deck's evidence pages (copy-floor.mjs).
+  // A chart page may stand on two notes or more on its marks, on up to ON_EXHIBIT_SHARE (35%) of the deck's evidence
+  // pages, rounded down (copy-floor.mjs).
   const room = Math.floor(held.length * ON_EXHIBIT_SHARE);
   const onNotes = held.filter((page) => page.says?.shape === "callouts" && isChart(page.type));
   const thin = [...held.filter((page) => page.says?.shape === "none" || (page.says?.shape === "callouts" && !isChart(page.type))), ...onNotes.slice(room)];
@@ -380,17 +397,24 @@ const FAMILY_OF_TYPE = { lookup: "table", scorecard: "table", matrix: "table", n
   picture: "image", place: "diagram", mechanism: "diagram", schedule: "diagram",
   parallel: "text", options: "text", argument: "text", statement: "text", summary: "text", reference: "text" };
 const FAMILY_OF_FORM = { "profiles/logos": "image", "profiles/people": "image", "profiles/logo-table": "table", "profiles/cards": "text",
-  "trend/model": "table", "ranking/aligned-bars": "chart", "composition/pictogram": "chart", "composition/radial-bars": "chart", "schedule/horizons": "chart" };
+  "trend/model": "table", "ranking/aligned-bars": "chart", "composition/pictogram": "chart", "composition/radial-bars": "chart", "schedule/horizons": "chart",
+  // A schedule drawn on a time axis is a chart of time, as the census counts a gantt (TIME_CHART_COMPONENTS); a roadmap
+  // or a timeline of stages is a diagram to both.
+  "schedule/gantt": "chart" };
 export function plannedFamily(type) {
   const { name, form } = formOf(type);
   return FAMILY_OF_FORM[`${name}/${form}`] ?? (isChart(type) ? "chart" : FAMILY_OF_TYPE[name] ?? "text");
 }
 const EVIDENCE = new Set(["chart", "table", "metrics"]);
-// The pages the census reads as content: not the appendix, the closing statement or the agenda.
-const contentPlanned = (storyline) => storylinePages(storyline).filter((page) => {
-  const { name, form } = formOf(page.type);
-  return page.role !== "appendix" && name !== "statement" && !(name === "summary" && form === "agenda");
-});
+// What the census reads as navigation, by what a page draws (gate_config.py STRUCTURAL_COMPONENTS, and the agenda's
+// rows, deck_census.py): a statement page (`statement/statement`), the closing takeaways (`summary/takeaways`) and the
+// agenda (`summary/agenda`). A page of quotes (`statement/quotes`) draws a quote-cluster, words the census counts.
+const NAVIGATION_DRAWN = new Set(["statement", "takeaways", "agenda-rows"]);
+// The pages the census reads as content: not the appendix (its slides are set at `density: "appendix"`) and not the
+// navigation above. The page sets differ only where the storyline cannot see the built deck: the cover and the build's
+// own pages (picture credits, source limits) are never in a storyline, and a table the composer continues onto a
+// second slide is one planned page and two built ones.
+export const contentPlanned = (storyline) => storylinePages(storyline).filter((page) => page.role !== "appendix" && !NAVIGATION_DRAWN.has(drawnBy(page.type)));
 
 /** What will carry the deck's pages, in one line of the approval message, against what carries a well-made deck's. */
 function evidenceTally(storyline) {
@@ -416,14 +440,15 @@ function evidenceTally(storyline) {
 export function thinEvidence(storyline) {
   const pages = contentPlanned(storyline);
   const bar = DECK_TARGETS.evidenceShare, diagrams = DECK_TARGETS.diagramShare;
-  if (pages.length < bar.from) return [];
+  // Held as the census holds the built deck: from the deck's minimum and the measure's own `from`, to whole pages.
+  const applies = (target) => pages.length >= Math.max(MINIMUM_PAGES, target.from ?? 0);
   const asserted = pages.filter((page) => !EVIDENCE.has(plannedFamily(page.type)) && !["summary", "picture"].includes(formOf(page.type).name));
   const drawn = pages.filter((page) => plannedFamily(page.type) === "diagram");
   const evidence = pages.filter((page) => EVIDENCE.has(plannedFamily(page.type))).length;
   const found = [];
-  if (evidence / pages.length < bar.target) found.push({ code: "STORYLINE_EVIDENCE_THIN", severity: "advisory", pages: asserted.map((page) => page.id),
+  if (applies(bar) && !meetsBar(bar, evidence, pages.length)) found.push({ code: "STORYLINE_EVIDENCE_THIN", severity: "advisory", pages: asserted.map((page) => page.id),
     repair: `${evidence} of ${pages.length} pages are carried by a chart, a table or figures; well-made decks carry ${Math.round(bar.reference * 100)}% and the deck is held to ${Math.round(bar.target * 100)}%. For each page that asserts a claim, name the evidence a sceptic would ask for and draw it: a result as the before-and-after measures (\`trend\`, \`bridge\`, \`ranking\`), a capability or option against criteria as a scorecard, a claim about customers or a market as the counts or shares behind it, a case as its figures beside the chart that proves them. Keep words or a diagram where the claim is an argument or a structure. Pages to look at first: ${asserted.slice(0, 10).map((page) => page.id).join(", ")}${asserted.length > 10 ? ", ..." : ""}` });
-  if (drawn.length / pages.length > diagrams.target) found.push({ code: "STORYLINE_DIAGRAMS_MANY", severity: "advisory", pages: drawn.map((page) => page.id),
+  if (applies(diagrams) && !meetsBar(diagrams, drawn.length, pages.length)) found.push({ code: "STORYLINE_DIAGRAMS_MANY", severity: "advisory", pages: drawn.map((page) => page.id),
     repair: `${drawn.length} of ${pages.length} pages are diagrams (${Math.round((100 * drawn.length) / pages.length)}%; well-made decks draw about ${Math.round(diagrams.reference * 100)}%). A diagram is evidence only where the structure is the claim - how a system works, what happens when. Where it lists the parts of an offer or the steps of a pitch, the claim behind it wants its measure: what each part delivers, as figures or a scored table. Diagrams: ${drawn.slice(0, 10).map((page) => page.id).join(", ")}${drawn.length > 10 ? ", ..." : ""}` });
   return found;
 }
