@@ -11,12 +11,12 @@ Give Claude Code or Codex your brief and your evidence. You get back a storyline
 [![npm](https://img.shields.io/npm/v/professional-slides?color=2e54dc&label=npm)](https://www.npmjs.com/package/professional-slides)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-skill-d97757)](#-get-started-in-three-steps)
 [![Codex](https://img.shields.io/badge/Codex-skill-10a37f)](#-get-started-in-three-steps)
-[![Output](https://img.shields.io/badge/output-editable%20PPTX-c43e1c)](#-rendering-editability-and-verification)
+[![Output](https://img.shields.io/badge/output-editable%20PPTX%20%7C%20HTML-c43e1c)](#-rendering-editability-and-verification)
 [![Renderer](https://img.shields.io/badge/renders%20with-PowerPoint%20%7C%20LibreOffice-021b41)](#-what-you-need-installed)
 
 [**Explore the gallery**](https://shiphappens.xyz/slides) · [**Download a sample deck**](https://shiphappens.xyz/professional-slides/decks/british-airways-europe.pptx)
 
-<img src="assets/readme-hero.png" alt="Six pages built by Professional Slides, each with its section tracker: a market projection, an EBITDA bridge, a programme gantt, a prioritisation matrix, a bubble chart and a market-entry map" width="100%" />
+<img src="assets/readme-hero.png" alt="Six pages of an illustrative growth plan built by Professional Slides: an executive summary table with its reasoning, a journeys bridge with callouts, a chart set over a photograph, four lever cards with owners and risks, a three-panel capital and payback page, and a programme gantt with its critical path" width="100%" />
 
 </div>
 
@@ -30,6 +30,7 @@ Give Claude Code or Codex your brief and your evidence. You get back a storyline
 | 📊 | **The right exhibit for each claim.** Over 100 page forms and 27 chart types, from waterfalls and gantts to maps, scorecards and bubble charts. The subject is highlighted and the point is annotated on the chart. | Pages read like a strategy firm's: the title states the finding, and the exhibit proves it. |
 | 🔢 | **Every number traced.** Figures are bound to an insight log with their sources, and the source line is written for you. | A number typed in the wrong place, or with no source, is flagged before the deck ships. |
 | ✏️ | **Genuinely editable output.** Native text, tables and charts with embedded data, never a picture of a slide. | Your team keeps working in PowerPoint, Keynote or Google Slides. |
+| 🌐 | **HTML export too.** The same deck as one self-contained HTML page, laid out from the same scene as the PowerPoint and checked the same way, with no Office install needed. | Drop it into Claude Design, an artifact or a web page, or share a link instead of a file. |
 | ✅ | **Checked before you see it.** The saved file is rendered by real PowerPoint or LibreOffice, read back and checked for overlaps, overflow, contrast and missing sources. | You review the content, not misaligned boxes. |
 | 🎨 | **Your house style.** Import a reference deck, website or brand assets into a named profile with template slides. | Every deck looks like yours, not like a generic theme. |
 
@@ -52,7 +53,7 @@ Use `--agent codex` for Codex, or `--agent both` for both. Setup makes a persist
 
 **3. Ask for what you want.** In Claude Code, use `/professional-slides`; in Codex, use `$professional-slides`. Attach your source files and describe the outcome. You do not need to describe the pipeline or run each CLI command yourself. If the skill does not appear, restart the agent. Plugin installations keep their namespaced Claude command, `/professional-slides:professional-slides`.
 
-You receive previews to inspect, then an editable PPTX with a PDF and slide images. For alternatives, you pick the displayed option before it is applied.
+You receive previews to inspect, then an editable PPTX with a PDF and slide images. Ask for HTML and you get the deck as one self-contained web page as well ([`--format html`](#-cli-and-result-contract)). For alternatives, you pick the displayed option before it is applied.
 
 ## 🧩 Choose the work you want
 
